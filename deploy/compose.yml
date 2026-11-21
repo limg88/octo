@@ -60,12 +60,6 @@ services:
       OCTO_LLM_MONTHLY_CAP_USD: ${OCTO_LLM_MONTHLY_CAP_USD:-}
       OCTO_LLM_RESERVATION_USD: ${OCTO_LLM_RESERVATION_USD:-}
       OCTO_RUN_CONCURRENCY: ${OCTO_RUN_CONCURRENCY:-}
-    # What the sandbox of the calculations needs (docs/prove-arresto.md, S2): Docker's default
-    # seccomp profile plus the five calls of bubblewrap, and /proc without Docker's masks. The
-    # server does not have them. Without them questions are answered, calculations are refused.
-    security_opt:
-      - seccomp=server/seccomp-recinto.json
-      - systempaths=unconfined
     volumes:
       - data:/data
     depends_on:

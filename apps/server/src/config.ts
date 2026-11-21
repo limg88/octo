@@ -48,8 +48,6 @@ const workerSchema = commonSchema.extend({
   /** The credential of the provider, paid by use: never the subscription of a person. */
   OCTO_LLM_API_KEY: z.string().min(1),
   OCTO_LLM_BASE_URL: z.url().optional(),
-  /** The interpreter for calculations; without it no question is answered with calculations. */
-  OCTO_PYTHON_PATH: z.string().min(1).optional(),
   OCTO_RUN_CONCURRENCY: z.coerce
     .number()
     .int()
@@ -63,7 +61,6 @@ export type WorkerConfig = {
   dataFolder: string
   budget: UsageBudget
   provider: { apiKey: string; baseUrl: string | null }
-  interpreter: string | null
   concurrency: number
 }
 
@@ -101,6 +98,22 @@ const budgetOf = (found: z.infer<typeof commonSchema>): UsageBudget => ({
   reservationUsd: found.OCTO_LLM_RESERVATION_USD,
 })
 
+/** What a run of the model is started with, of all the worker has in its environment. */
+const RUN_VARIABLES = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR'] as const
+
+/**
+ * The environment a run of the model is given: where its programs are and how it speaks, and
+ * nothing else. The address of the database and every other secret of the worker stay with it.
+ */
+export function runEnvironmentOf(env: Record<string, string | undefined>): Record<string, string> {
+  const kept: Record<string, string> = {}
+  for (const name of RUN_VARIABLES) {
+    const value = env[name]
+    if (value) kept[name] = value
+  }
+  return kept
+}
+
 /** The configuration of the worker, or an error naming what is missing or wrong (never a value). */
 export function workerConfigOf(env: Record<string, string | undefined>): WorkerConfig {
   const found = read(workerSchema, env, 'worker')
@@ -109,7 +122,6 @@ export function workerConfigOf(env: Record<string, string | undefined>): WorkerC
     dataFolder: found.OCTO_DATA_FOLDER,
     budget: budgetOf(found),
     provider: { apiKey: found.OCTO_LLM_API_KEY, baseUrl: found.OCTO_LLM_BASE_URL ?? null },
-    interpreter: found.OCTO_PYTHON_PATH ?? null,
     concurrency: found.OCTO_RUN_CONCURRENCY,
   }
 }

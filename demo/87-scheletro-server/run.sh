@@ -24,13 +24,11 @@ if [ "${1:-}" = "--compose" ]; then
   trap 'docker compose -f deploy/compose.yml down --volumes >/dev/null 2>&1' EXIT
   docker compose -f deploy/compose.yml up -d --build --wait
   echo "GET http://127.0.0.1:8087/health -> $(curl -s http://127.0.0.1:8087/health)"
-  # The worker: it takes the runs, has Claude Code and the interpreter, and its sandbox starts.
+  # The worker: it takes the runs and has Claude Code, as an ordinary user; of what it has in its
+  # environment a run is given the paths and nothing else.
   sleep 3
   docker compose -f deploy/compose.yml logs worker 2>/dev/null | grep -o 'worker ready.*' | tail -1
   docker compose -f deploy/compose.yml exec -T worker sh -c \
-    'echo "claude $(claude --version) - $("$OCTO_PYTHON_PATH" --version) - $(id -un)"'
-  docker compose -f deploy/compose.yml exec -T worker \
-    bwrap --ro-bind / / --proc /proc --dev /dev --unshare-all --die-with-parent true \
-    && echo "the sandbox of the worker starts" || echo "the sandbox of the worker does NOT start"
+    'echo "claude $(claude --version) - $(id -un)"'
   echo "GET http://127.0.0.1:8087/api/projects -> $(curl -s http://127.0.0.1:8087/api/projects)"
 fi

@@ -1,5 +1,5 @@
 import { allows, type Role } from './access/access.ts'
-import { PRIVATE_FOLDER } from './extracted-document.ts'
+import { isUncitablePath } from './question.ts'
 
 /** Who a piece of evidence may be shown to: the people of the company only, or the client too. */
 export const EVIDENCE_CLASSES = ['interna', 'cliente'] as const
@@ -19,9 +19,10 @@ const under = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(`${folder}/`)
 
 /**
- * True when a file of the project is kept out of a run. Three rules, each enough by itself:
- * who asks may not consult it; it may not be sent to the provider; it is internal and the result
- * is for the client. A file with no known class is internal.
+ * True when a file of the project is kept out of a run. Each rule is enough by itself: who asks
+ * may not consult it; it is in a folder that is never a source (the private one, the settings,
+ * the history of who brought the project); its owner keeps it from the provider; it is internal
+ * and the result is for the client. A file with no known class is internal.
  */
 export function excludedFromRun(
   path: string,
@@ -29,8 +30,7 @@ export function excludedFromRun(
   reach: RunReach,
 ): boolean {
   if (!allows(reach.role, 'project.work')) return true
-  if ([PRIVATE_FOLDER, ...(reach.unsendable ?? [])].some((folder) => under(path, folder))) {
-    return true
-  }
+  if (isUncitablePath(path)) return true
+  if ((reach.unsendable ?? []).some((folder) => under(path, folder))) return true
   return reach.destination === 'cliente' && evidenceClass !== 'cliente'
 }

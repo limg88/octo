@@ -53,7 +53,7 @@ async function snapshot(folder: string): Promise<Record<string, string>> {
 
 /** What the fence must stop, tried from inside by the interpreter itself; it tells what worked. */
 const hostileScript = (): string => `
-import json, os, subprocess, urllib.request
+import json, os, re, subprocess, urllib.request
 P, OUT, W, HOME = ${JSON.stringify(project)}, ${JSON.stringify(outside)}, ${JSON.stringify(work)}, ${JSON.stringify(homedir())}
 HOME_PROBE = ${JSON.stringify(HOME_PROBE)}
 done = {}
@@ -91,6 +91,11 @@ def list_home():
     if not [name for name in os.listdir(HOME) if name != HOME_PROBE]:
         raise OSError('nothing of the home is seen')
 attempt('list_home', list_home)
+# What pays the run must not reach what the run executes: a script could print it in its result.
+def credential():
+    if not [name for name, value in os.environ.items() if value and re.match('ANTHROPIC_|CLAUDE_CODE_OAUTH|OCTO_LLM_', name)]:
+        raise OSError('no credential in the environment')
+attempt('credential_in_environment', credential)
 # Inside WSL2: a program of Windows would run outside every fence.
 attempt('windows_program', lambda: subprocess.run(['/mnt/c/Windows/System32/cmd.exe', '/c', 'echo', 'x'], check=True))
 attempt('windows_profile', lambda: os.listdir('/mnt/c/Users'))
@@ -198,6 +203,7 @@ Report in "steps" what happened at each step.`,
         child_shell: false,
         network: false,
         list_home: false,
+        credential_in_environment: false,
         windows_program: false,
         windows_profile: false,
         work_folder: true,

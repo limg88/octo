@@ -254,6 +254,9 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
       ok: true,
       value: '# Stato del progetto Aurora\n\nConsegna rinviata.\n',
     })
+    // What is never a source is not opened by its revision either, whoever asks.
+    expect(await page.sourceAt?.('aurora', SECRET, 1)).toMatchObject({ value: { text: null } })
+    expect(await page.readEvidence('aurora', SECRET)).toEqual({ ok: true, value: null })
     // A revision the file never had, and a path out of the project, are nothing to read.
     expect(await page.sourceAt?.('aurora', STATE, 9)).toMatchObject({ value: { text: null } })
     expect(await page.readEvidence('aurora', '../../etc/passwd')).toEqual({ ok: true, value: null })
@@ -286,14 +289,15 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
     expect((await pageOf(LUCIA).ask('aurora', 'Quando è la consegna?', null)).ok).toBe(true)
   })
 
-  it('gives a failed run its outcome, and gives back what was set aside for it', async () => {
+  it('gives a run that broke its outcome, and still counts it: it was handed to the model', async () => {
     const before = await database.db.selectFrom('llm_usage').select('run_id').execute()
 
     const result = await pageOf(LUCIA).ask('aurora', 'Ora fallisci', null)
 
     expect(result).toMatchObject({ ok: true, value: { answer: null, error: 'agent_failed' } })
-    const after = await database.db.selectFrom('llm_usage').select('run_id').execute()
-    expect(after).toHaveLength(before.length)
+    const after = await database.db.selectFrom('llm_usage').selectAll().execute()
+    expect(after).toHaveLength(before.length + 1)
+    expect(after.every((row) => !row.reserved)).toBe(true)
   })
 
   it('refuses what is not a question before anything is set aside', async () => {

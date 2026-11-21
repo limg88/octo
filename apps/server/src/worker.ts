@@ -2,40 +2,31 @@
 // the server put in line, few at a time, and answers each on a view of its project.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import {
-  createClaudeCliRunner,
-  createFsRunViews,
-  createFsWorkFolders,
-  locateClaude,
-} from '@octo/infrastructure'
+import { createClaudeCliRunner, createFsRunViews, locateClaude } from '@octo/infrastructure'
 import { openDatabase, openRunQueue } from '@octo/persistence'
-import { sharedAskOf, viewsFolderOf, workFolderOf } from './asking.ts'
-import { workerConfigOf } from './config.ts'
+import { sharedAskOf, viewsFolderOf } from './asking.ts'
+import { runEnvironmentOf, workerConfigOf } from './config.ts'
 
 const config = workerConfigOf(process.env)
 const db = openDatabase(config.databaseUrl)
 const queue = await openRunQueue(config.databaseUrl)
 const ask = sharedAskOf(db, config.dataFolder, config.budget, queue)
 
-const agent = createClaudeCliRunner({
-  command: locateClaude({
-    platform: process.platform,
-    env: process.env,
-    home: homedir(),
-    exists: existsSync,
-  }),
-  env: process.env,
-  provider: config.provider,
-  interpreter: config.interpreter,
-})
+// «Con calcoli» is not offered here: the sandbox keeps a run from writing outside its work folder,
+// not from reading the folders of the other projects (docs/prove-arresto.md, S2). Without a work
+// folder a question with calculations is refused, as on a computer with no sandbox.
 const run = {
-  agent,
+  agent: createClaudeCliRunner({
+    command: locateClaude({
+      platform: process.platform,
+      env: process.env,
+      home: homedir(),
+      exists: existsSync,
+    }),
+    env: runEnvironmentOf(process.env),
+    provider: config.provider,
+  }),
   views: createFsRunViews(viewsFolderOf(config.dataFolder)),
-  // Calculations need the interpreter and the sandbox: without the first none is offered, and
-  // without the second the run itself refuses.
-  ...(config.interpreter === null
-    ? {}
-    : { work: createFsWorkFolders(workFolderOf(config.dataFolder)) }),
 }
 
 // One worker in the pilot: what was being answered when it last stopped has no one answering it.

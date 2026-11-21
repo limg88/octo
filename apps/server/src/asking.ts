@@ -11,9 +11,8 @@ import {
 } from '@octo/persistence'
 import { contentsFolderOf, projectFolderOf } from './today.ts'
 
-/** Where the views of the runs and what they compute are kept: beside the projects, never inside. */
+/** Where the views of the runs are kept: beside the projects, never inside one. */
 export const viewsFolderOf = (dataFolder: string): string => join(dataFolder, 'viste')
-export const workFolderOf = (dataFolder: string): string => join(dataFolder, 'lavoro')
 
 /**
  * «Chiedi» on the shared projects, wired the same way for the server that takes the questions

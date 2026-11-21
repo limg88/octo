@@ -3,6 +3,9 @@ import {
   countedCost,
   excludedFromRun,
   fitsBudget,
+  HISTORY_FOLDER,
+  isUncitablePath,
+  mayHaveSpent,
   PRIVATE_FOLDER,
   usageMonthOf,
 } from '../src/index.ts'
@@ -21,6 +24,14 @@ describe('the budget of a person', () => {
     expect(countedCost(0, BUDGET)).toBe(0)
     expect(countedCost(null, BUDGET)).toBe(0.5)
     expect(countedCost(undefined, BUDGET)).toBe(0.5)
+  })
+
+  it('counts a run handed to the model whatever its outcome, but for what stops before the model', () => {
+    expect(mayHaveSpent(null)).toBe(true)
+    expect(mayHaveSpent('agent_failed')).toBe(true)
+    expect(mayHaveSpent('agent_limit_reached')).toBe(true)
+    expect(mayHaveSpent('agent_not_signed_in')).toBe(false)
+    expect(mayHaveSpent('fence_unavailable')).toBe(false)
   })
 
   it('counts by the month of the calendar, in UTC', () => {
@@ -55,6 +66,14 @@ describe('what a run may reach of a project', () => {
     const kept = { ...internal, unsendable: ['contratti'] }
     expect(excludedFromRun('contratti/quadro.md', undefined, kept)).toBe(true)
     expect(excludedFromRun('wiki/contratti.md', undefined, kept)).toBe(false)
+  })
+
+  it('never reaches what is never a source: the history of who brought the project, the settings', () => {
+    expect(excludedFromRun(`${HISTORY_FOLDER}/2026-11.jsonl`, undefined, internal)).toBe(true)
+    expect(isUncitablePath(`${HISTORY_FOLDER}/2026-11.jsonl`)).toBe(true)
+    expect(isUncitablePath(HISTORY_FOLDER)).toBe(true)
+    expect(isUncitablePath('wiki/stato.md')).toBe(false)
+    expect(isUncitablePath(`${HISTORY_FOLDER}-vecchia/nota.md`)).toBe(false)
   })
 
   it('makes a result for the client only from what is for the client', () => {

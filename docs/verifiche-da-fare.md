@@ -174,7 +174,7 @@ Esiti in `prove-arresto.md`.
 |---|---|---|---|---|
 | A1.1 | S4: accesso Entra vero da un telefono non gestito | Dopo la risposta dell'IT (A0.2): apri la web app dal telefono personale ed entra | Si entra, oppure è scritto quale regola dell'accesso condizionato lo impedisce | da fare |
 | A1.2 | S3 su un Entra vero: il token di accesso ha la forma attesa | Con la registrazione dell'API: entra dal desktop e dal browser, poi guarda destinatario (`aud`), emittente (`iss`), permesso (`scp`) e ruoli (`roles`) del token | Il verificatore di Octo lo accetta senza modifiche; se no, è scritto che cosa differisce | da fare |
-| A1.3 | S2 sull'host vero: la sandbox parte nel container | Sull'host dei container: `bash deploy/prove/run.sh sandbox` | Parte con il profilo del recinto e `systempaths=unconfined` (terza riga dell'uscita), o è scritto che non parte | da fare |
+| A1.3 | S2 sull'host vero: la sandbox parte nel container | Sull'host dei container: `bash deploy/prove/run.sh sandbox` | Parte con il profilo del recinto e `systempaths=unconfined` (terza riga dell'uscita), o è scritto che non parte | sospesa il 21/11/2026: sul server i calcoli non sono offerti (quarto esito di S2), quindi la sandbox non serve sull'host |
 | A1.4 | S1 con la credenziale a consumo del pilota | Con `OCTO_LLM_API_KEY` del provider scelto: `bash deploy/prove/run.sh s1` | La prova passa con `credential: provider`; il costo della domanda è confrontato con quello fatturato | da fare |
 
 ## A2 — scheletro del server
@@ -197,6 +197,6 @@ Esiti in `prove-arresto.md`.
 | # | Che cosa provare | Come | Esito che chiude | Esito |
 |---|---|---|---|---|
 | A6.1 | Una domanda con il modello vero, pagata a consumo | Con `OCTO_LLM_API_KEY` del provider: `docker compose … up`, importa «Aurora», chiedi dalla web app | Risposta con citazioni verificate; in `llm_usage` una riga con modello, token e costo dichiarati dalla corsa; è scritto il costo medio di una domanda | da fare |
-| A6.2 | «Con calcoli» nel container del worker | Sull'host vero, dopo A1.3: una domanda con `compute: true` all'API (l'interfaccia web non lo offre ancora) | La tabella calcolata arriva e nulla è scritto fuori dalla cartella di lavoro; se la sandbox non parte la risposta è `fence_unavailable` | da fare |
+| A6.2 | La chiave a consumo non arriva a ciò che una corsa esegue | Con `OCTO_LLM_API_KEY`: `bash deploy/prove/run.sh s2` (la prova ostile cerca la credenziale nell'ambiente) | `credential_in_environment: false` anche con la chiave a consumo. Riguarda solo le corse con calcoli, che sul server oggi non sono offerte | da fare |
 | A6.3 | La vista della corsa su un progetto di misura vera | Su un progetto sintetico di qualche migliaio di file, sul volume del server | Il tempo per aprire la vista è scritto; i collegamenti fisici funzionano sul volume (altrimenti i file sono copiati, ed è scritto quanto costa) | da fare |
 | A6.4 | Tetto del mese e quota riservata del pilota | Dopo A6.1, con il costo medio vero | Sono scritti i valori di `OCTO_LLM_MONTHLY_CAP_USD` e `OCTO_LLM_RESERVATION_USD` scelti per il pilota (oggi 50 e 0,5 dollari, non misurati) | da fare |

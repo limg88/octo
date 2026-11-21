@@ -43,21 +43,17 @@ RUN mkdir /data && chown node:node /data
 VOLUME /data
 ENV NODE_ENV=production OCTO_DATA_FOLDER=/data
 
-# The worker: Claude Code, what its sandbox needs on Linux (bubblewrap, socat), its search
-# (ripgrep) and the interpreter Octo ships for calculations, with its pinned checksum.
+# The worker: Claude Code and its search (ripgrep). No sandbox and no interpreter: on the server
+# the model reads and never computes (docs/prove-arresto.md, S2).
 FROM runtime AS worker
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends bubblewrap socat ripgrep ca-certificates unzip \
+  && apt-get install -y --no-install-recommends ripgrep ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 # A version published at least 14 days before it was pinned here: the one of the stop tests.
 ARG CLAUDE_CODE_VERSION=2.1.319
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
-COPY apps/desktop/scripts/fetch-python.mjs apps/desktop/scripts/
-RUN node apps/desktop/scripts/fetch-python.mjs \
-  && ln -s /octo/apps/desktop/resources/python/linux-* /octo/python
-# Never as root: Claude Code and its sandbox run as an ordinary user.
+# Never as root.
 USER node
-ENV OCTO_PYTHON_PATH=/octo/python/bin/python3
 CMD ["node", "apps/server/src/worker.ts"]
 
 FROM runtime
