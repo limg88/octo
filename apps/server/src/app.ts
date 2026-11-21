@@ -126,6 +126,10 @@ const MAX_STATE_CHARS = 200
 const state = z.string().min(1).max(MAX_STATE_CHARS)
 const stateAskedSchema = z.object({ to: state })
 const stateConfirmedSchema = z.object({ from: state, to: state })
+const newProjectSchema = z.object({
+  name: z.string().max(MAX_PATH_CHARS),
+  codes: z.array(z.string().max(MAX_STATE_CHARS)).max(MAX_OWNERS),
+})
 const unitSchema = z.object({ unit: z.string().max(MAX_STATE_CHARS) })
 const delegationSchema = z.object({ delegate: z.string().min(1).max(MAX_PATH_CHARS) })
 const ownersSchema = z.object({ owners: z.array(z.string().max(MAX_PATH_CHARS)).max(MAX_OWNERS) })
@@ -176,6 +180,7 @@ const BAD_REQUEST = 400
 const NOT_FOUND = 404
 const CONFLICT = 409
 const ACCEPTED = 202
+const CREATED = 201
 const TOO_MANY = 429
 const OK = 200
 /** How often a question that waits is looked at again for who follows it. */
@@ -191,6 +196,7 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = {
   acquisition_incomplete: CONFLICT,
   conflict: CONFLICT,
   usage_cap_reached: TOO_MANY,
+  project_code_taken: CONFLICT,
   question_not_found: NOT_FOUND,
 }
 
@@ -290,6 +296,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get(`${API}projects`, { config: { action: 'project.see' } }, (request) =>
     sharedProjectsOf(deps.projects, request.granted ?? []),
   )
+
+  /** Any person of the organization may share a project: the company system then says whose it is. */
+  app.post(`${API}projects`, { config: { signedIn: true } }, async (request, reply) => {
+    const { name, codes } = sent(newProjectSchema, request.body, 'shared_project_invalid')
+    const made = await deps.company.createProject(callerOf(request).identity, name, codes)
+    return reply.status(CREATED).send(made)
+  })
 
   app.get(`${API}projects/:projectId`, { config: { action: 'project.see' } }, grantedProject)
 

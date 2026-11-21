@@ -1,6 +1,6 @@
 import type { AgentProgress, FeedingStep, SheetStep } from '@octo/application'
 import type { Deliverable, UpdateProgress } from '@octo/domain'
-import { CHANNELS, type OctoApi } from '@octo/ui/api'
+import { CHANNELS, type OctoApi, type ServerBridge } from '@octo/ui/api'
 import { contextBridge, ipcRenderer } from 'electron'
 
 const api: OctoApi = {
@@ -242,6 +242,10 @@ const api: OctoApi = {
   updateRisk: (projectId, riskId, change) =>
     ipcRenderer.invoke(CHANNELS.risksUpdate, { projectId, riskId, change }),
   assignment: (projectId) => ipcRenderer.invoke(CHANNELS.assignmentGet, { projectId }),
+  sharing: (projectId) => ipcRenderer.invoke(CHANNELS.sharingView, { projectId }),
+  shareProject: (projectId, codes) =>
+    ipcRenderer.invoke(CHANNELS.sharingShare, { projectId, codes }),
+  shareMail: (projectId, path) => ipcRenderer.invoke(CHANNELS.sharingMail, { projectId, path }),
   onProgress: (listener) => {
     const handler = (_event: unknown, projectId: string, progress: AgentProgress) =>
       listener(projectId, progress)
@@ -250,4 +254,23 @@ const api: OctoApi = {
   },
 }
 
+/** The server of Octo, reached through the main process: the token never comes here. */
+const server: ServerBridge = {
+  origin: () => ipcRenderer.invoke(CHANNELS.serverOrigin),
+  call: (method, path, body) => ipcRenderer.invoke(CHANNELS.serverCall, { method, path, body }),
+  async stream(path, onChunk) {
+    const id = crypto.randomUUID()
+    const handler = (_event: unknown, stream: string, text: string) => {
+      if (stream === id) onChunk(text)
+    }
+    ipcRenderer.on(CHANNELS.serverChunk, handler)
+    try {
+      return await ipcRenderer.invoke(CHANNELS.serverStream, { id, path })
+    } finally {
+      ipcRenderer.removeListener(CHANNELS.serverChunk, handler)
+    }
+  },
+}
+
 contextBridge.exposeInMainWorld('octo', api)
+contextBridge.exposeInMainWorld('octoServer', server)

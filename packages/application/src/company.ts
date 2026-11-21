@@ -10,6 +10,7 @@ import {
   type ProjectIndicators,
   type SharedProject,
   signInAddressOf,
+  slugOf,
 } from '@octo/domain'
 import type { Clock, CompanyRecords, Delegations, SharedProjects } from './ports.ts'
 
@@ -18,6 +19,8 @@ export type CompanyDeps = {
   records: CompanyRecords
   delegations: Delegations
   clock: Clock
+  /** A few random characters: two projects of the same name get different ids. */
+  suffix: () => string
 }
 
 /**
@@ -33,6 +36,12 @@ export type Company = {
   /** `delegation_invalid` for what is not an address, and for the owner's own. */
   delegate(projectId: string, owner: Identity, to: string): Promise<Delegation[]>
   takeBack(projectId: string, delegate: string): Promise<Delegation[]>
+  /**
+   * Makes a shared project of who asks. They own it until the company system says who manages
+   * its codes: then the owners are those, whoever made it. `shared_project_invalid` for no name
+   * or no code; `project_code_taken` for a code another shared project has.
+   */
+  createProject(person: Identity, name: string, codes: readonly string[]): Promise<SharedProject>
   /** For the remote reader: the projects and their codes, and nothing else of them. */
   toPublish(): Promise<Array<Pick<SharedProject, 'id' | 'codes'>>>
   /** For the remote reader: who manages the codes of a project now. */
@@ -46,6 +55,9 @@ export type Company = {
 }
 
 const MAX_UNIT_CHARS = 80
+const MAX_NAME_CHARS = 120
+const PROJECT_CODE = /^PRJ\d{6}$/
+const isProjectCode = (code: string): boolean => PROJECT_CODE.test(code)
 const authorOf = (person: Identity): Author => ({ id: person.id, name: person.name })
 
 export function createCompany(deps: CompanyDeps): Company {
@@ -79,6 +91,18 @@ export function createCompany(deps: CompanyDeps): Company {
     async takeBack(projectId, delegate) {
       await deps.delegations.takeBack(projectId, delegateAddress(delegate) ?? delegate)
       return deps.delegations.of(projectId)
+    },
+
+    async createProject(person, name, codes) {
+      const named = name.trim().slice(0, MAX_NAME_CHARS)
+      const owner = signInAddressOf(person)
+      const listed = [...new Set(codes.map((code) => code.trim().toUpperCase()))]
+      if (named === '' || owner === null || listed.length === 0 || !listed.every(isProjectCode)) {
+        throw new DomainError('shared_project_invalid')
+      }
+      const project = { id: `${slugOf(named)}-${deps.suffix()}`, name: named, codes: listed }
+      if (!(await deps.records.create(project, owner))) throw new DomainError('project_code_taken')
+      return project
     },
 
     async toPublish() {

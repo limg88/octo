@@ -31,6 +31,7 @@ import { serverConfigOf } from './config.ts'
 import { serverReadingsOf } from './readings.ts'
 import { contentsFolderOf, createTodayOnServer, projectFolderOf } from './today.ts'
 
+const ID_SUFFIX_CHARS = 8
 const config = serverConfigOf(process.env)
 const db = openDatabase(config.databaseUrl)
 await migrate(db)
@@ -61,6 +62,7 @@ const company = createCompany({
   records: createPgCompanyRecords(db),
   delegations: createPgDelegations(db),
   clock,
+  suffix: () => randomUUID().slice(0, ID_SUFFIX_CHARS),
 })
 
 const app = buildApp({

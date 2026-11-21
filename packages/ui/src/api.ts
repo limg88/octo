@@ -17,6 +17,7 @@ import type {
   MailSourceView,
   MeetingsSourceView,
   ProjectOverview,
+  Published,
   ReadingView,
   Reminder,
   ScriptedCorrection,
@@ -24,6 +25,7 @@ import type {
   ScriptedRun,
   ScriptedSummary,
   SessionView,
+  SharingView,
   SheetStep,
   SourcePassage,
   TicketOutcome,
@@ -223,6 +225,13 @@ export const CHANNELS = {
   risksAdd: 'risks:add',
   risksUpdate: 'risks:update',
   assignmentGet: 'assignment:get',
+  sharingView: 'sharing:view',
+  sharingShare: 'sharing:share',
+  sharingMail: 'sharing:mail',
+  serverOrigin: 'server:origin',
+  serverCall: 'server:call',
+  serverStream: 'server:stream',
+  serverChunk: 'server:chunk',
   preferencesGet: 'preferences:get',
   preferencesSave: 'preferences:save',
 } as const
@@ -622,6 +631,15 @@ export type OctoApi = {
   /** Shared projects only: every version a point had, and who chose between two. */
   /** Only where the sources have revisions: a source as it was at one, and where it is now. */
   sourceAt?(projectId: string, path: string, revision: number): Promise<Result<SourcePassage>>
+  /** Only on a computer: how a project of this computer stands toward the server. */
+  sharing?(projectId: string): Promise<Result<SharingView>>
+  /** Only on a computer: shares the project under these codes and publishes what may go. */
+  shareProject?(
+    projectId: string,
+    codes: string[],
+  ): Promise<Result<SharingView & { published: Published }>>
+  /** Only on a computer: lets one proposed mail go to the server. */
+  shareMail?(projectId: string, path: string): Promise<Result<SharingView>>
   openPointHistory?(projectId: string, pointId: string): Promise<Result<HistoryEntry<OpenPoint>[]>>
   /** Whether the project is of who is signed in, by its project codes in the company system. */
   assignment(projectId: string): Promise<Result<Assignment>>
@@ -649,4 +667,20 @@ export type OpenPointDraft = {
   due?: string | null
   /** The signal of the page the point is opened from. */
   signal?: { key: string; kind: TodayKind }
+}
+
+/**
+ * The server of Octo as the desktop app reaches it for its window: the token of who is signed in
+ * stays in the main process, which makes the calls. Only addresses under `/api/` are taken.
+ */
+export type ServerBridge = {
+  /** Where the server is; null: this computer was told of none. */
+  origin(): Promise<Result<string | null>>
+  call(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<Result<{ status: number; body: unknown }>>
+  /** Follows an address that answers a little at a time; each piece is told as it comes. */
+  stream(path: string, onChunk: (text: string) => void): Promise<Result<null>>
 }

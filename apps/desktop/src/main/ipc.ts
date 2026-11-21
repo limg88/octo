@@ -27,6 +27,7 @@ import type {
   Risks,
   ScriptedDeliverables,
   Session,
+  Sharing,
   Sources,
   Team,
   Today,
@@ -65,9 +66,12 @@ import {
 import { CHANNELS, DELIVERABLE_INPUT_LIMIT, type Result, UNEXPECTED_ERROR } from '@octo/ui/api'
 import { type BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { z } from 'zod'
+import type { DesktopServerBridge } from './server-bridge.ts'
 
 export type IpcDeps = {
   window: BrowserWindow
+  sharing: Sharing
+  server: DesktopServerBridge
   agent: AgentRunner
   projects: Projects
   questions: QuestionLog
@@ -439,6 +443,14 @@ const riskUpdateInput = byProject.extend({
     severity: z.enum(IMPORTANCES).nullable().optional(),
   }),
 })
+
+const MAX_CODES = 50
+const sharingShareInput = byProject.extend({ codes: z.array(rule).max(MAX_CODES) })
+const sharingMailInput = byProject.extend({ path: z.string().min(1).max(MAX_QUESTION_LENGTH) })
+const MAX_SERVER_PATH = 2000
+const serverPath = z.string().min(1).max(MAX_SERVER_PATH)
+const serverCallInput = z.object({ method: rule, path: serverPath, body: z.unknown().optional() })
+const serverStreamInput = z.object({ id, path: serverPath })
 
 /**
  * Every request from the interface is validated here, and every failure leaves as a code. But for
@@ -832,9 +844,36 @@ export function registerIpc(deps: IpcDeps): void {
     deps.sources.mail(await deps.projects.get(projectId)),
   )
 
-  /** What is linked changed: every part of the page that shows it reads it again. */
-  const sourcesChanged = (projectId: string) =>
+  /**
+   * What is linked changed: every part of the page that shows it reads it again, and a project
+   * that is shared publishes what the reading brought.
+   */
+  const sourcesChanged = (projectId: string) => {
     deps.window.webContents.send(CHANNELS.sourcesChanged, projectId)
+    void deps.projects
+      .get(projectId)
+      .then((project) => deps.sharing.publish(project))
+      .catch((error: unknown) => console.error('[octo] publishing to the server failed', error))
+  }
+
+  handle(CHANNELS.sharingView, byProject, async ({ projectId }) =>
+    deps.sharing.view(await deps.projects.get(projectId)),
+  )
+  handle(CHANNELS.sharingShare, sharingShareInput, async ({ projectId, codes }) =>
+    deps.sharing.share(await deps.projects.get(projectId), codes),
+  )
+  handle(CHANNELS.sharingMail, sharingMailInput, async ({ projectId, path }) =>
+    deps.sharing.shareMail(await deps.projects.get(projectId), path),
+  )
+  handle(CHANNELS.serverOrigin, none, () => deps.server.origin())
+  handle(CHANNELS.serverCall, serverCallInput, ({ method, path, body }) =>
+    deps.server.call(method, path, body),
+  )
+  handle(CHANNELS.serverStream, serverStreamInput, ({ id: stream, path }) =>
+    deps.server.stream(path, (text) =>
+      deps.window.webContents.send(CHANNELS.serverChunk, stream, text),
+    ),
+  )
 
   handle(CHANNELS.mailSave, mailSaveInput, async ({ projectId, config }) => {
     const view = await deps.sources.saveMail(await deps.projects.get(projectId), config)

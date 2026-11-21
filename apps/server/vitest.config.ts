@@ -18,6 +18,7 @@ export default defineConfig({
             'test/asking.test.ts',
             'test/readings.test.ts',
             'test/company.test.ts',
+            'test/sharing.test.ts',
           ]),
     ],
     testTimeout: 30_000,

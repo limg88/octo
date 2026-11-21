@@ -149,6 +149,7 @@ describe('the company system on the server: owners, delegates, the unit and its 
         records: createPgCompanyRecords(database.db),
         delegations: createPgDelegations(database.db),
         clock: { now: () => new Date() },
+        suffix: () => randomUUID().slice(0, 8),
       }),
       publisher: { key: KEY, record: audit.record },
       web: null,
