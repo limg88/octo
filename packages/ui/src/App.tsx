@@ -91,9 +91,9 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
   const [reading, setReading] = useState<SourceAsked | null>(null)
   /** The api the sections use: a text source is read here, anything else goes to the system. */
   const shown = useMemo<OctoApi>(() => {
-    const openEvidence: OctoApi['openEvidence'] = async (projectId, path, quote) => {
+    const openEvidence: OctoApi['openEvidence'] = async (projectId, path, quote, revision) => {
       if (!readableHere(path)) return api.openEvidence(projectId, path)
-      setReading({ projectId, path, quote: quote ?? null })
+      setReading({ projectId, path, quote: quote ?? null, revision: revision ?? null })
       return { ok: true, value: null }
     }
     // An object standing on the api, not a copy: an api may answer by name what it does not list.
@@ -404,10 +404,15 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           canCompute={agent?.available === true && agent.computes === true}
           seed={askSeed}
           onSeedUsed={() => setAskSeed(null)}
-          onDraft={(next) => {
-            setHandoff(next)
-            setTab('deliverables')
-          }}
+          canAttach={served.local}
+          {...(served.sections.includes('deliverables')
+            ? {
+                onDraft: (next: Handoff) => {
+                  setHandoff(next)
+                  setTab('deliverables')
+                },
+              }
+            : {})}
         />
       )
     }

@@ -11,10 +11,16 @@ const text = messages.reader
 const PLUGINS = [remarkGfm]
 
 /** A source asked to be read: the file, and the sentence quoted from it when there is one. */
-export type SourceAsked = { projectId: string; path: string; quote: string | null }
+export type SourceAsked = {
+  projectId: string
+  path: string
+  quote: string | null
+  /** The revision to read, where the sources have revisions; absent or null: as it is now. */
+  revision?: number | null
+}
 
 type Props = {
-  api: Pick<OctoApi, 'readEvidence' | 'openEvidence'>
+  api: Pick<OctoApi, 'readEvidence' | 'openEvidence' | 'sourceAt'>
   source: SourceAsked
   onClose: () => void
 }
@@ -25,18 +31,31 @@ type Props = {
  */
 export function SourceReader({ api, source, onClose }: Props) {
   const [content, setContent] = useState<string | null | undefined>(undefined)
+  /** The revision the file is at now, when the one read is an earlier one. */
+  const [newer, setNewer] = useState<number | null>(null)
   const quoted = useRef<HTMLDivElement>(null)
+  const revision = source.revision ?? null
 
   useEffect(() => {
     let current = true
     setContent(undefined)
-    void api.readEvidence(source.projectId, source.path).then((result) => {
-      if (current) setContent(result.ok ? result.value : null)
-    })
+    setNewer(null)
+    if (revision !== null && api.sourceAt) {
+      void api.sourceAt(source.projectId, source.path, revision).then((result) => {
+        if (!current) return
+        setContent(result.ok ? result.value.text : null)
+        const now = result.ok ? result.value.current : null
+        setNewer(now !== null && now > revision ? now : null)
+      })
+    } else {
+      void api.readEvidence(source.projectId, source.path).then((result) => {
+        if (current) setContent(result.ok ? result.value : null)
+      })
+    }
     return () => {
       current = false
     }
-  }, [api, source.projectId, source.path])
+  }, [api, source.projectId, source.path, revision])
 
   const blocks = content ? sourceBlocks(content) : []
   const at = source.quote === null ? -1 : quotedBlock(blocks, source.quote)
@@ -57,6 +76,11 @@ export function SourceReader({ api, source, onClose }: Props) {
           </span>
         )}
       </div>
+      {newer !== null && revision !== null && (
+        <p className="hint" role="status">
+          {text.superseded(revision, newer)}
+        </p>
+      )}
       {content === undefined && <Waiting>{text.loading}</Waiting>}
       {content === null && (
         <p className="warning" role="alert">

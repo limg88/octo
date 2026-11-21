@@ -4662,6 +4662,52 @@ button.marker[aria-pressed="true"] {
  * side goes one under the other. The desktop window never gets this narrow (minimum 900).
  */
 @media (max-width: 720px) {
+  /* «Chiedi» on a phone: the conversations in a strip above, the source under the answer. */
+  .ask {
+    flex-direction: column;
+  }
+
+  .ask-chats {
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .ask-chats ul {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .ask-chats-age {
+    display: none;
+  }
+
+  .ask-chats button {
+    width: auto;
+    max-width: 200px;
+    white-space: nowrap;
+  }
+
+  .ask-reading {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .ask-reading .conversation {
+    flex: none;
+    overflow: visible;
+  }
+
+  .ask-source {
+    width: auto;
+    padding: 0 16px 16px;
+    overflow: visible;
+  }
+
   .shell {
     display: flex;
     flex-direction: column;

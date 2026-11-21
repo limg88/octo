@@ -602,7 +602,10 @@ describe('App', () => {
     render(<App api={api} served={SERVED_BY_SERVER} />)
 
     expect(await screen.findByRole('heading', { name: 'Aurora' })).toBeTruthy()
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([messages.todayTab])
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      messages.todayTab,
+      messages.ask,
+    ])
     expect(screen.queryByText(messages.shell.folder)).toBeNull()
     expect(screen.queryByText(messages.agentMissingTitle)).toBeNull()
     await openMenu()

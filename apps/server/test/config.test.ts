@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serverConfigOf } from '../src/config.ts'
+import { serverConfigOf, workerConfigOf } from '../src/config.ts'
 
 const ENV = {
   OCTO_DATABASE_URL: 'postgres://octo:segreto@db:5432/octo',
@@ -21,6 +21,7 @@ describe('the configuration of the server', () => {
       },
       allowLoopbackAuthority: false,
       dataFolder: '/dati',
+      budget: { monthlyCapUsd: 50, reservationUsd: 0.5 },
       web: null,
       webFolder: null,
       host: '0.0.0.0',
@@ -71,6 +72,49 @@ describe('the configuration of the server', () => {
 
     expect(() => serverConfigOf(wrong)).toThrow(
       'The server is not configured: check OCTO_DATABASE_URL, OCTO_PORT',
+    )
+  })
+})
+
+describe('the configuration of the worker', () => {
+  const WORKER = {
+    OCTO_DATABASE_URL: ENV.OCTO_DATABASE_URL,
+    OCTO_DATA_FOLDER: '/dati',
+    OCTO_LLM_API_KEY: 'chiave-del-provider',
+  }
+
+  it('is read from the environment: the provider is paid by use, few runs at a time', () => {
+    expect(workerConfigOf(WORKER)).toEqual({
+      databaseUrl: ENV.OCTO_DATABASE_URL,
+      dataFolder: '/dati',
+      budget: { monthlyCapUsd: 50, reservationUsd: 0.5 },
+      provider: { apiKey: 'chiave-del-provider', baseUrl: null },
+      interpreter: null,
+      concurrency: 2,
+    })
+  })
+
+  it('takes the address of the provider, the interpreter and the budget when they are set', () => {
+    const config = workerConfigOf({
+      ...WORKER,
+      OCTO_LLM_BASE_URL: 'https://llm.example/v1',
+      OCTO_PYTHON_PATH: '/opt/python/bin/python3',
+      OCTO_RUN_CONCURRENCY: '4',
+      OCTO_LLM_MONTHLY_CAP_USD: '20',
+      OCTO_LLM_RESERVATION_USD: '0.25',
+    })
+
+    expect(config).toMatchObject({
+      provider: { baseUrl: 'https://llm.example/v1' },
+      interpreter: '/opt/python/bin/python3',
+      concurrency: 4,
+      budget: { monthlyCapUsd: 20, reservationUsd: 0.25 },
+    })
+  })
+
+  it('does not start without the credential of the provider, and never says a value', () => {
+    expect(() => workerConfigOf({ ...WORKER, OCTO_LLM_API_KEY: '' })).toThrow(
+      'The worker is not configured: check OCTO_LLM_API_KEY',
     )
   })
 })

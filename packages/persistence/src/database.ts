@@ -63,6 +63,36 @@ export type Database = {
     over_id: string | null
     over_name: string | null
   }
+  /** A question a person asked of a shared project: in line, being answered, or with its outcome. */
+  asked_question: {
+    project_id: string
+    id: string
+    person_id: string
+    person_name: string
+    role: string
+    question: string
+    conversation_id: string | null
+    compute: boolean
+    asked_at: Date
+    status: Generated<string>
+    progress: unknown | null
+    record: unknown | null
+  }
+  /** What a run of the model used, or what is set aside for it while `reserved` is true. */
+  llm_usage: {
+    run_id: string
+    person_id: string
+    project_id: string
+    purpose: string
+    at: Date
+    reserved: boolean
+    model: string | null
+    input_tokens: Generated<string>
+    output_tokens: Generated<string>
+    cache_write_tokens: Generated<string>
+    cache_read_tokens: Generated<string>
+    cost_usd: string
+  }
   audit_event: {
     id: Generated<string>
     at: Date

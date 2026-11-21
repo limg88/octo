@@ -54,6 +54,7 @@ import type {
   Release,
   ReleaseAsset,
   RiskRegister,
+  Role,
   SharedProject,
   SharedReading,
   SheetGrid,
@@ -68,6 +69,9 @@ import type {
   TodaySettings,
   TrackerHours,
   UpdateProgress,
+  UsageBudget,
+  UsageEntry,
+  UsagePurpose,
   Versioned,
   WarehouseFeedConfig,
   WritingKind,
@@ -995,6 +999,12 @@ export interface Acquisitions {
   parts(projectId: string, acquisitionId: string): Promise<EvidencePart[]>
   /** Every file of the project as the register knows it now. */
   register(projectId: string): Promise<RegisteredEvidence[]>
+  /** The content a file had at a revision, and the revision it is at now; null: never had it. */
+  revision(
+    projectId: string,
+    path: string,
+    revision: number,
+  ): Promise<{ sha256: string; current: number } | null>
   /** All or nothing: the revisions enter the register and the acquisition has its outcome. */
   publish(
     acquisition: Acquisition,
@@ -1084,4 +1094,73 @@ export interface UpdateApplier {
    * is. When it returns, the running Octo is closing.
    */
   apply(filePath: string): Promise<void>
+}
+
+/** A question a person asked of a shared project, as it waits for its run. */
+export type AskedQuestion = {
+  id: string
+  projectId: string
+  /** Who asked, with the role that let them: the run reaches what that role may consult. */
+  person: Author
+  role: Role
+  question: string
+  conversationId: string | null
+  compute: boolean
+  askedAt: string
+}
+
+/** Where a question asked of the server is: waiting, being answered, or with its outcome. */
+export type AskedState = {
+  asked: AskedQuestion
+  status: 'queued' | 'running' | 'done'
+  progress: AgentProgress | null
+  record: QuestionRecord | null
+}
+
+/** The questions people ask of the shared projects: each is of who asked it, and of nobody else. */
+export interface AskedQuestions {
+  queue(asked: AskedQuestion): Promise<void>
+  find(projectId: string, id: string): Promise<AskedState | null>
+  /** Says the run started, or what it is doing now. */
+  running(projectId: string, id: string, progress: AgentProgress | null): Promise<void>
+  finish(projectId: string, id: string, record: QuestionRecord): Promise<void>
+  /** The questions of one person on a project that have an outcome, oldest first. */
+  answered(projectId: string, personId: string): Promise<QuestionRecord[]>
+  /** The questions a run left without an outcome: what a worker that stopped was answering. */
+  interrupted(): Promise<AskedQuestion[]>
+}
+
+/** The register of what the runs of the model used, person by person. */
+export interface UsageRegister {
+  /**
+   * Sets aside the reservation of a run for a person, when what they spent and reserved in the
+   * month of `at` leaves room for it: false when it does not, and then nothing is set aside.
+   */
+  reserve(
+    run: { id: string; personId: string; projectId: string; purpose: UsagePurpose; at: Date },
+    budget: UsageBudget,
+  ): Promise<boolean>
+  /** Replaces the reservation of a run with what the run used. */
+  settle(runId: string, used: Omit<UsageEntry, 'personId' | 'projectId' | 'purpose'>): Promise<void>
+  /** Gives back the reservation of a run that used nothing. */
+  release(runId: string): Promise<void>
+  /** What a person spent and has reserved in the month of a moment, in dollars. */
+  spent(personId: string, at: Date): Promise<number>
+}
+
+/** The line the runs of the model wait in: few at a time, in the order they were asked. */
+export interface RunQueue {
+  send(run: { projectId: string; questionId: string }): Promise<void>
+}
+
+/**
+ * The folder a run reads instead of the project: the same files at the same paths, without those
+ * kept out of the run. What is not there cannot be read, quoted or sent.
+ */
+export interface RunViews {
+  open(
+    projectFolder: string,
+    runId: string,
+    excluded: (path: string) => boolean,
+  ): Promise<{ folder: string; close(): Promise<void> }>
 }

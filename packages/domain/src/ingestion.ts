@@ -34,6 +34,8 @@ export type RegisteredEvidence = EvidencePart & {
   id: string
   /** 1 for the first content, one more at every content that differs. */
   revision: number
+  /** Who it may be shown to; absent: the people of the company only. */
+  class?: string | undefined
 }
 
 /** A revision an acquisition adds to the register. */

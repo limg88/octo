@@ -149,6 +149,53 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0004_asked_questions_usage': {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('asked_question')
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('id', 'text', (column) => column.notNull())
+        .addColumn('person_id', 'text', (column) => column.notNull())
+        .addColumn('person_name', 'text', (column) => column.notNull())
+        .addColumn('role', 'text', (column) => column.notNull())
+        .addColumn('question', 'text', (column) => column.notNull())
+        .addColumn('conversation_id', 'text')
+        .addColumn('compute', 'boolean', (column) => column.notNull())
+        .addColumn('asked_at', 'timestamptz', (column) => column.notNull())
+        .addColumn('status', 'text', (column) => column.notNull().defaultTo('queued'))
+        .addColumn('progress', 'jsonb')
+        .addColumn('record', 'jsonb')
+        .addPrimaryKeyConstraint('asked_question_pk', ['project_id', 'id'])
+        .execute()
+      await db.schema
+        .createIndex('asked_question_of')
+        .on('asked_question')
+        .columns(['project_id', 'person_id', 'asked_at'])
+        .execute()
+      await db.schema
+        .createTable('llm_usage')
+        .addColumn('run_id', 'text', (column) => column.primaryKey())
+        .addColumn('person_id', 'text', (column) => column.notNull())
+        .addColumn('project_id', 'text', (column) => column.notNull())
+        .addColumn('purpose', 'text', (column) => column.notNull())
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .addColumn('reserved', 'boolean', (column) => column.notNull())
+        .addColumn('model', 'text')
+        .addColumn('input_tokens', 'bigint', (column) => column.notNull().defaultTo(0))
+        .addColumn('output_tokens', 'bigint', (column) => column.notNull().defaultTo(0))
+        .addColumn('cache_write_tokens', 'bigint', (column) => column.notNull().defaultTo(0))
+        .addColumn('cache_read_tokens', 'bigint', (column) => column.notNull().defaultTo(0))
+        .addColumn('cost_usd', sql`numeric(12, 6)`, (column) => column.notNull())
+        .execute()
+      await db.schema
+        .createIndex('llm_usage_of')
+        .on('llm_usage')
+        .columns(['person_id', 'at'])
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

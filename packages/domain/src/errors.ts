@@ -96,6 +96,8 @@ export const DOMAIN_ERROR_CODES = [
   'acquisition_incomplete',
   'acquisition_not_found',
   'conflict',
+  'usage_cap_reached',
+  'question_not_found',
   'today_decision_invalid',
   'risk_invalid',
   'open_point_invalid',

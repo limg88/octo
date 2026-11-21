@@ -1,10 +1,17 @@
-import type { SessionView, SharedProjectView, TodayView } from '@octo/application'
+import type {
+  AgentProgress,
+  SessionView,
+  SharedProjectView,
+  SourcePassage,
+  TodayView,
+} from '@octo/application'
 import {
   DOMAIN_ERROR_CODES,
   type DomainErrorCode,
   type HistoryEntry,
   type OpenPoint,
   type Project,
+  type QuestionRecord,
 } from '@octo/domain'
 import {
   type ErrorCode,
@@ -32,6 +39,11 @@ export type ServerApi = Pick<
   | 'updateOpenPoint'
   | 'resolveOpenPoint'
   | 'openPointHistory'
+  | 'listQuestions'
+  | 'ask'
+  | 'onProgress'
+  | 'readEvidence'
+  | 'sourceAt'
 >
 
 /** The page of the day as the server sends it: with the version each open point is at. */
@@ -65,12 +77,16 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
   /** The version of each open point as the page last read it, by project: a change says it. */
   const versions = new Map<string, Record<string, number>>()
 
-  async function call<T>(method: string, path: string, body?: object): Promise<Result<T>> {
+  /** What the server answers, or the reason nothing was asked or nothing came back. */
+  async function send(
+    method: string,
+    path: string,
+    body?: object,
+  ): Promise<Response | { ok: false; code: ErrorCode }> {
     const token = deps.signIn.token()
     if (token === null) return { ok: false, code: 'not_signed_in' }
-    let response: Response
     try {
-      response = await deps.fetch(`${deps.origin}${path}`, {
+      const response = await deps.fetch(`${deps.origin}${path}`, {
         method,
         headers: {
           authorization: `Bearer ${token}`,
@@ -78,11 +94,17 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
+      // A token the server no longer takes is a sign-in that ended.
+      if (response.status === UNAUTHORIZED) deps.signIn.signOut()
+      return response
     } catch {
       return { ok: false, code: UNEXPECTED_ERROR }
     }
-    // A token the server no longer takes is a sign-in that ended.
-    if (response.status === UNAUTHORIZED) deps.signIn.signOut()
+  }
+
+  async function call<T>(method: string, path: string, body?: object): Promise<Result<T>> {
+    const response = await send(method, path, body)
+    if (!(response instanceof Response)) return response
     const answer = (await response.json().catch(() => null)) as {
       error?: unknown
       conflict?: PointConflict
@@ -104,6 +126,39 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
   }
   const pointAt = (projectId: string, pointId: string): string =>
     `${of(projectId)}/open-points/${encodeURIComponent(pointId)}`
+
+  const listening = new Set<(projectId: string, progress: AgentProgress) => void>()
+  const SOURCES = (projectId: string, path: string, revision?: number): string =>
+    `${of(projectId)}/sources?path=${encodeURIComponent(path)}${revision === undefined ? '' : `&revision=${revision}`}`
+
+  /**
+   * Follows a question in line until its outcome: the steps of the run are told to who listens,
+   * the outcome is the answer. A line that drops before the outcome is an unexpected failure.
+   */
+  async function outcomeOf(projectId: string, id: string): Promise<Result<QuestionRecord>> {
+    const path = `${of(projectId)}/questions/${encodeURIComponent(id)}/events`
+    const response = await send('GET', path)
+    if (!(response instanceof Response)) return response
+    if (!response.ok || response.body === null) return { ok: false, code: UNEXPECTED_ERROR }
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    let pending = ''
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }))
+      if (done) return { ok: false, code: UNEXPECTED_ERROR }
+      pending += value
+      const events = pending.split('\n\n')
+      pending = events.pop() ?? ''
+      for (const event of events) {
+        const name = /^event: (.+)$/m.exec(event)?.[1]
+        const data = JSON.parse(/^data: (.+)$/m.exec(event)?.[1] ?? 'null')
+        if (name === 'progress') for (const listener of listening) listener(projectId, data)
+        if (name === 'done') return { ok: true, value: data as QuestionRecord }
+        if (name === 'failed') {
+          return { ok: false, code: isDomainCode(data?.error) ? data.error : UNEXPECTED_ERROR }
+        }
+      }
+    }
+  }
 
   const served: ServerApi = {
     async session() {
@@ -153,6 +208,24 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       ),
     openPointHistory: (projectId, pointId) =>
       get<HistoryEntry<OpenPoint>[]>(`${pointAt(projectId, pointId)}/history`),
+    listQuestions: (projectId) => get<QuestionRecord[]>(`${of(projectId)}/questions`),
+    async ask(projectId, question, conversationId, compute) {
+      const queued = await call<{ id: string }>('POST', `${of(projectId)}/questions`, {
+        question,
+        conversationId,
+        compute: compute ?? false,
+      })
+      return queued.ok ? outcomeOf(projectId, queued.value.id) : queued
+    },
+    onProgress(listener) {
+      listening.add(listener)
+      return () => listening.delete(listener)
+    },
+    async readEvidence(projectId, path) {
+      const source = await get<SourcePassage>(SOURCES(projectId, path))
+      return source.ok ? { ok: true, value: source.value.text } : source
+    },
+    sourceAt: (projectId, path, revision) => get<SourcePassage>(SOURCES(projectId, path, revision)),
     // The server reads the sources by itself from its own increment: until then, never.
     nextReading: async () => ({ ok: true, value: null }),
   }

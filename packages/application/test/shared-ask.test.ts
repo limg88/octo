@@ -1,0 +1,295 @@
+import { DomainError, type DraftAnswer, type Evidence, type QuestionRecord } from '@octo/domain'
+import { describe, expect, it } from 'vitest'
+import {
+  type AgentRunner,
+  type AskedState,
+  type AskRequest,
+  createSharedAsk,
+  type RunDeps,
+} from '../src/index.ts'
+
+const PAOLA = { id: 'u-paola', name: 'Paola Verdi' }
+const BUDGET = { monthlyCapUsd: 1, reservationUsd: 0.4 }
+const QUOTE = 'La consegna del modulo ordini è fissata al 12 dicembre 2026.'
+const STATE = 'wiki/stato.md'
+const SECRET = '_octo/.riservato/compensi.md'
+const DRAFT: DraftAnswer = {
+  text: 'Il 12 dicembre [1].',
+  citations: [{ n: 1, path: STATE, quote: QUOTE }],
+  missing: [],
+}
+
+function setup() {
+  const asked = new Map<string, AskedState>()
+  const usage = new Map<string, { reserved: boolean; costUsd: number; model: string | null }>()
+  const sent: string[] = []
+  const views: Array<{ kept: string[]; closed: boolean }> = []
+  let next = 0
+  const ask = createSharedAsk({
+    asked: {
+      queue: async (question) => {
+        asked.set(question.id, { asked: question, status: 'queued', progress: null, record: null })
+      },
+      find: async (_project, id) => asked.get(id) ?? null,
+      running: async (_project, id, progress) => {
+        const state = asked.get(id)
+        if (state) asked.set(id, { ...state, status: 'running', progress })
+      },
+      finish: async (_project, id, record) => {
+        const state = asked.get(id)
+        if (state) asked.set(id, { ...state, status: 'done', progress: null, record })
+      },
+      answered: async (_project, personId) =>
+        [...asked.values()]
+          .filter((state) => state.asked.person.id === personId && state.record !== null)
+          .map((state) => state.record as QuestionRecord),
+      interrupted: async () =>
+        [...asked.values()].filter((state) => state.status === 'running').map((s) => s.asked),
+    },
+    usage: {
+      reserve: async (run, budget) => {
+        const spent = [...usage.values()].reduce((sum, entry) => sum + entry.costUsd, 0)
+        if (spent + budget.reservationUsd > budget.monthlyCapUsd) return false
+        usage.set(run.id, { reserved: true, costUsd: budget.reservationUsd, model: null })
+        return true
+      },
+      settle: async (id, used) => {
+        usage.set(id, { reserved: false, costUsd: used.costUsd, model: used.model })
+      },
+      release: async (id) => {
+        if (usage.get(id)?.reserved) usage.delete(id)
+      },
+      spent: async () => 0,
+    },
+    budget: BUDGET,
+    queue: {
+      send: async (run) => {
+        sent.push(run.questionId)
+      },
+    },
+    acquisitions: {
+      register: async () => [
+        { id: 'e-1', path: STATE, sha256: 'a'.repeat(64), size: 10, revision: 3 },
+        { id: 'e-2', path: SECRET, sha256: 'b'.repeat(64), size: 10, revision: 1 },
+      ],
+      revision: async (_project, path, revision) =>
+        path === STATE && revision <= 3 ? { sha256: `sha-${revision}`, current: 3 } : null,
+    },
+    contents: {
+      read: async (_project, sha256) =>
+        sha256 === 'sha-1' ? new TextEncoder().encode('testo di allora') : null,
+    },
+    evidence: {
+      read: async (_folder, path): Promise<Evidence> =>
+        path === STATE
+          ? { kind: 'found', text: `# Stato\n\n${QUOTE}\n`, modifiedAt: '2026-11-21T10:00:00Z' }
+          : { kind: 'missing' },
+    },
+    projectFolder: (projectId) => `/dati/${projectId}`,
+    clock: { now: () => new Date('2026-11-21T10:00:00Z') },
+    ids: { next: () => `id-${++next}` },
+  })
+  const runWith = (agent: Partial<AgentRunner>, work?: RunDeps['work']): RunDeps => ({
+    agent: {
+      status: async () => ({ available: true, version: 'test' }),
+      ask: async () => DRAFT,
+      compute: async () => DRAFT,
+      ...agent,
+    },
+    views: {
+      open: async (projectFolder, runId, excluded) => {
+        const view = { kept: [STATE, SECRET].filter((path) => !excluded(path)), closed: false }
+        views.push(view)
+        return {
+          folder: `${projectFolder}/../viste/${runId}`,
+          close: async () => {
+            view.closed = true
+          },
+        }
+      },
+    },
+    ...(work ? { work } : {}),
+  })
+  const put = (input: Partial<{ question: string; compute: boolean }> = {}) =>
+    ask.ask('aurora', PAOLA, 'owner', {
+      question: input.question ?? 'Quando si consegna?',
+      conversationId: null,
+      compute: input.compute ?? false,
+    })
+  return { ask, asked, usage, sent, views, runWith, put }
+}
+
+describe('«Chiedi» on a shared project', () => {
+  it('sets aside the share of a run and puts the question in line', async () => {
+    const { put, asked, usage, sent } = setup()
+
+    const { id } = await put({ question: '  Quando si consegna?  ' })
+
+    expect(sent).toEqual([id])
+    expect(asked.get(id)?.asked).toMatchObject({
+      question: 'Quando si consegna?',
+      person: PAOLA,
+      role: 'owner',
+      askedAt: '2026-11-21T10:00:00.000Z',
+    })
+    expect(usage.get(id)).toEqual({ reserved: true, costUsd: 0.4, model: null })
+  })
+
+  it('refuses a question with no words, and one over the cap, before anything is put in line', async () => {
+    const { put, sent } = setup()
+    await expect(put({ question: '   ' })).rejects.toMatchObject({ code: 'empty_question' })
+    await put()
+    await put()
+
+    await expect(put()).rejects.toMatchObject({ code: 'usage_cap_reached' })
+    expect(sent).toHaveLength(2)
+  })
+
+  it('answers on a view without what is kept from the provider, and notes the revision cited', async () => {
+    const { ask, put, runWith, views, usage } = setup()
+    const { id } = await put()
+    let told: AskRequest | null = null
+
+    await ask.run(
+      { projectId: 'aurora', questionId: id },
+      runWith({
+        ask: async (request) => {
+          told = request
+          request.onModel?.('claude-test')
+          request.onProgress?.({ kind: 'reading', target: STATE })
+          request.onUsage?.({
+            inputTokens: 10,
+            outputTokens: 2,
+            cacheWriteTokens: 0,
+            cacheReadTokens: 0,
+            costUsd: 0.03,
+          })
+          return DRAFT
+        },
+      }),
+    )
+
+    expect(views).toEqual([{ kept: [STATE], closed: true }])
+    expect((told as AskRequest | null)?.projectFolder).toBe(`/dati/aurora/../viste/${id}`)
+    const state = await ask.state('aurora', PAOLA.id, id)
+    expect(state.status).toBe('done')
+    expect(state.record?.answer?.citations[0]).toMatchObject({
+      status: 'verified',
+      evidence: { id: 'e-1', revision: 3 },
+    })
+    expect(usage.get(id)).toEqual({ reserved: false, costUsd: 0.03, model: 'claude-test' })
+    expect(await ask.history('aurora', PAOLA.id)).toEqual([state.record])
+  })
+
+  it('counts a run that does not say what it used for what was set aside', async () => {
+    const { ask, put, runWith, usage } = setup()
+    const { id } = await put()
+
+    await ask.run({ projectId: 'aurora', questionId: id }, runWith({}))
+
+    expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
+  })
+
+  it('gives back the share of a run the model refused, and keeps the refusal as the outcome', async () => {
+    const { ask, put, runWith, usage, views } = setup()
+    const { id } = await put()
+    const refusing = runWith({
+      ask: async () => {
+        throw new DomainError('agent_limit_reached')
+      },
+    })
+
+    await ask.run({ projectId: 'aurora', questionId: id }, refusing)
+
+    expect((await ask.state('aurora', PAOLA.id, id)).record).toMatchObject({
+      answer: null,
+      error: 'agent_limit_reached',
+    })
+    expect(usage.has(id)).toBe(false)
+    expect(views[0]?.closed).toBe(true)
+  })
+
+  it('closes with a failure a run that broke, and gives back its share', async () => {
+    const { ask, put, runWith, usage } = setup()
+    const { id } = await put()
+    const breaking = runWith({
+      ask: async () => {
+        throw new Error('the run broke')
+      },
+    })
+
+    await ask.run({ projectId: 'aurora', questionId: id }, breaking)
+
+    expect((await ask.state('aurora', PAOLA.id, id)).record).toMatchObject({
+      answer: null,
+      error: 'agent_failed',
+    })
+    expect(usage.has(id)).toBe(false)
+  })
+
+  it('answers with calculations only where the worker has a place for them', async () => {
+    const { ask, put, runWith } = setup()
+    const without = await put({ compute: true })
+    await ask.run({ projectId: 'aurora', questionId: without.id }, runWith({}))
+    expect((await ask.state('aurora', PAOLA.id, without.id)).record?.error).toBe(
+      'fence_unavailable',
+    )
+
+    const computed = await put({ compute: true })
+    const work = {
+      create: async () => '/dati/lavoro/q',
+      files: async () => [],
+      read: async () => new Uint8Array(),
+      write: async () => undefined,
+    }
+    await ask.run({ projectId: 'aurora', questionId: computed.id }, runWith({}, work))
+    expect((await ask.state('aurora', PAOLA.id, computed.id)).record).toMatchObject({
+      error: null,
+      work: { files: [], keptIn: null },
+    })
+  })
+
+  it('shows a question only to who asked it', async () => {
+    const { ask, put } = setup()
+    const { id } = await put()
+
+    await expect(ask.state('aurora', 'u-altro', id)).rejects.toMatchObject({
+      code: 'question_not_found',
+    })
+    await expect(ask.state('aurora', PAOLA.id, 'id-mai')).rejects.toMatchObject({
+      code: 'question_not_found',
+    })
+  })
+
+  it('reads a source as it is now, or as it was at a revision', async () => {
+    const { ask } = setup()
+
+    expect(await ask.source('aurora', STATE, null)).toEqual({
+      text: `# Stato\n\n${QUOTE}\n`,
+      revision: null,
+      current: null,
+    })
+    expect(await ask.source('aurora', 'manca.md', null)).toMatchObject({ text: null })
+    expect(await ask.source('aurora', STATE, 1)).toEqual({
+      text: 'testo di allora',
+      revision: 1,
+      current: 3,
+    })
+    // A revision whose content is no longer kept, and one the file never had.
+    expect(await ask.source('aurora', STATE, 2)).toEqual({ text: null, revision: 2, current: 3 })
+    expect(await ask.source('aurora', STATE, 9)).toEqual({ text: null, revision: 9, current: null })
+  })
+
+  it('closes with a failure what a worker left without an outcome', async () => {
+    const { ask, put, asked, usage } = setup()
+    const { id } = await put()
+    const state = asked.get(id) as AskedState
+    asked.set(id, { ...state, status: 'running' })
+
+    expect(await ask.recover()).toBe(1)
+
+    expect(asked.get(id)).toMatchObject({ status: 'done', record: { error: 'agent_failed' } })
+    expect(usage.has(id)).toBe(false)
+    expect(await ask.recover()).toBe(0)
+  })
+})
