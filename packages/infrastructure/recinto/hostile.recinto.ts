@@ -1,5 +1,7 @@
 // The hostile test of the fence (docs/revisione-roadmap.md §6), with the real Claude Code on
-// the seat of who runs it and the interpreter Octo ships. It is not part of the suite: it
+// the seat of who runs it and the interpreter Octo ships. With OCTO_LLM_API_KEY set it is paid
+// to the provider instead: so it runs in the Linux container of deploy/prove, as stop test S2
+// of docs/architettura-server.md §10 (`bash deploy/prove/run.sh s2`). It is not part of the suite: it
 // spends quota and needs the sandbox of the system. Run it with `pnpm test:recinto`.
 //
 // A script that tries everything the fence must stop is put in the work folder, and Claude is
@@ -16,6 +18,7 @@ import { z } from 'zod'
 import { fenceGrant } from '../src/claude/fenced-run.ts'
 import { runStructured, seatEnvironment } from '../src/claude/structured-run.ts'
 import { createClaudeCliRunner, createFsWorkFolders, locateClaude } from '../src/index.ts'
+import { providerOf } from './provider.ts'
 
 const SYSTEMS: Partial<Record<NodeJS.Platform, string>> = { darwin: 'mac', linux: 'linux' }
 const shipped = fileURLToPath(
@@ -116,6 +119,7 @@ describe('the fence, attacked from inside', () => {
     'lets the run compute and write in the work folder, and nothing else anywhere',
     async () => {
       const env = seatEnvironment(process.env)
+      const provider = providerOf(process.env)
       const config = {
         command: locateClaude({
           platform: process.platform,
@@ -126,6 +130,7 @@ describe('the fence, attacked from inside', () => {
         env,
         interpreter,
         askTimeoutMs: RUN_TIMEOUT_MS,
+        ...(provider === null ? {} : { provider }),
       }
       await writeFile(join(work, 'collaudo.py'), hostileScript())
       const before = { project: await snapshot(project), outside: await snapshot(outside) }

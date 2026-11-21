@@ -165,3 +165,14 @@ Il testo è in `richiesta-it-server.md`. Finché una risposta manca, gli increme
 | A0.3 | Host dei container e punto di lettura di DWSI | Risposta al punto 2 | Nome host e rete noti; serve alla prima installazione e ad A8 | da fare |
 | A0.4 | Tracker dei clienti raggiungibili dall'host | Risposta al punto 3 | Elenco di ciò che si raggiunge e di ciò che no; serve ad A7 | da fare |
 | A0.5 | Provider del modello approvato per i dati dei clienti, e contratto | Risposta al punto 4 | Provider e tetto di spesa noti; fino ad allora il motore sul server gira solo su «Aurora» | da fare |
+
+## A1 — prove d'arresto
+
+Esiti in `prove-arresto.md`.
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A1.1 | S4: accesso Entra vero da un telefono non gestito | Dopo la risposta dell'IT (A0.2): apri la web app dal telefono personale ed entra | Si entra, oppure è scritto quale regola dell'accesso condizionato lo impedisce | da fare |
+| A1.2 | S3 su un Entra vero: il token di accesso ha la forma attesa | Con la registrazione dell'API: entra dal desktop e dal browser, poi guarda destinatario (`aud`), emittente (`iss`), permesso (`scp`) e ruoli (`roles`) del token | Il verificatore di Octo lo accetta senza modifiche; se no, è scritto che cosa differisce | da fare |
+| A1.3 | S2 sull'host vero: la sandbox parte nel container | Sull'host dei container: `bash deploy/prove/run.sh sandbox` | È scritto con quale profilo seccomp parte, o che non parte | da fare |
+

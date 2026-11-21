@@ -2,10 +2,10 @@ import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import type { AgentProgress } from '@octo/application'
+import type { AgentProgress, AgentUsage } from '@octo/application'
 import { DomainError, type DomainErrorCode } from '@octo/domain'
 import { type z, toJSONSchema as zodToJsonSchema } from 'zod'
-import { parseStreamLine, type ResultEvent } from './stream-events.ts'
+import { parseStreamLine, type ResultEvent, usageOf } from './stream-events.ts'
 
 export type ClaudeCliConfig = {
   /** The Claude Code executable. */
@@ -13,6 +13,11 @@ export type ClaudeCliConfig = {
   /** Arguments placed before ours: lets a test run a script through Node. */
   prefixArgs?: string[]
   env: Record<string, string | undefined>
+  /**
+   * On the server: the provider the runs are paid to, by use, in place of a person's seat.
+   * Absent: the seat of who runs Octo, as on a PM's computer.
+   */
+  provider?: ProviderAccess
   askTimeoutMs?: number
   /** The interpreter Octo ships for calculations, as an absolute path; null when it has none. */
   interpreter?: string | null
@@ -21,6 +26,9 @@ export type ClaudeCliConfig = {
   /** The same for the runs that need the sandbox, where only those go through it. */
   fenceLauncher?: Launcher
 }
+
+/** Where the model is reached by use, and the credential it asks: configuration, never code. */
+export type ProviderAccess = { apiKey: string; baseUrl?: string | null }
 
 /** A process to start for a run, and what to tidy once it has ended. */
 export type Launch = { command: string; args: string[]; cwd: string; done: () => Promise<void> }
@@ -44,6 +52,8 @@ export type StructuredRun<Output> = {
   model?: string | null | undefined
   /** Told the model the run says it uses. */
   onModel?: ((model: string) => void) | undefined
+  /** Told what the run used, once it has ended well. */
+  onUsage?: ((usage: AgentUsage) => void) | undefined
   onProgress?: ((progress: AgentProgress) => void) | undefined
   signal?: AbortSignal | undefined
 }
@@ -69,6 +79,23 @@ export function seatEnvironment(env: Record<string, string | undefined>): Record
     if (value !== undefined && !SESSION_OVERRIDE.test(name)) kept[name] = value
   }
   return kept
+}
+
+const PROVIDER_KEY = 'ANTHROPIC_API_KEY'
+const PROVIDER_ADDRESS = 'ANTHROPIC_BASE_URL'
+
+/**
+ * The environment of a run: never the variables of another session; with a provider, the
+ * address and the credential the configuration gives, and nothing else of that kind.
+ */
+export function runEnvironment(
+  config: Pick<ClaudeCliConfig, 'env' | 'provider'>,
+): Record<string, string> {
+  const env = seatEnvironment(config.env)
+  if (!config.provider) return env
+  env[PROVIDER_KEY] = config.provider.apiKey
+  if (config.provider.baseUrl) env[PROVIDER_ADDRESS] = config.provider.baseUrl
+  return env
 }
 
 /** The rules the PM wrote for the project (its CLAUDE.md), or null when it has none. */
@@ -157,7 +184,7 @@ export async function runStructured<Output>(
   const output = await new Promise<RunOutput>((resolve, reject) => {
     const child = spawn(launch.command, launch.args, {
       cwd: launch.cwd,
-      env: seatEnvironment(config.env),
+      env: runEnvironment(config),
       signal,
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
@@ -191,5 +218,7 @@ export async function runStructured<Output>(
   }
   const parsed = run.schema.safeParse(result.structured_output)
   if (!parsed.success) throw new DomainError('agent_output_invalid')
+  const usage = usageOf(result)
+  if (usage) run.onUsage?.(usage)
   return parsed.data
 }

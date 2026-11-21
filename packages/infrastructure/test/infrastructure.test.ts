@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AgentProgress } from '@octo/application'
+import type { AgentProgress, AgentUsage } from '@octo/application'
 import { type Backup, HISTORY_FOLDER, type Project, type QuestionRecord } from '@octo/domain'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -117,6 +117,41 @@ describe('claude cli runner', () => {
     }).ask({ projectFolder: project, question: '#ambiente' })
 
     expect(draft.missing).toEqual(['rules:false', 'args:true'])
+  })
+
+  it('runs on the provider the server is given, and on nothing else of the environment', async () => {
+    const onServer = (provider: { apiKey: string; baseUrl?: string }) =>
+      createClaudeCliRunner({
+        command: process.execPath,
+        prefixArgs: [FAKE_CLAUDE],
+        env: { ...process.env, ANTHROPIC_AUTH_TOKEN: 'altra', CLAUDE_CODE_OAUTH_TOKEN: 't' },
+        provider,
+      }).ask({ projectFolder: project, question: '#ambiente' })
+
+    const direct = await onServer({ apiKey: 'chiave-di-prova' })
+    expect(direct.missing).toEqual(['ANTHROPIC_API_KEY', 'rules:false', 'args:true'])
+    const behindAnAddress = await onServer({ apiKey: 'k', baseUrl: 'http://127.0.0.1:1' })
+    expect(behindAnAddress.missing?.slice(0, 2).sort()).toEqual([
+      'ANTHROPIC_API_KEY',
+      'ANTHROPIC_BASE_URL',
+    ])
+  })
+
+  it('tells what a run used, when the run says it', async () => {
+    const used: AgentUsage[] = []
+    const onUsage = (usage: AgentUsage) => used.push(usage)
+    await runner().ask({ projectFolder: project, question: 'Quando consegniamo?', onUsage })
+    await runner().ask({ projectFolder: project, question: '#senza-uso', onUsage })
+
+    expect(used).toEqual([
+      {
+        inputTokens: 1200,
+        outputTokens: 85,
+        cacheWriteTokens: 0,
+        cacheReadTokens: 400,
+        costUsd: 0.0123,
+      },
+    ])
   })
 
   it('binds the answer to the rules the PM wrote for the project', async () => {
