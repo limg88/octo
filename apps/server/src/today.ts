@@ -46,12 +46,17 @@ import {
 } from '@octo/infrastructure'
 
 const PROJECTS_FOLDER = 'projects'
+const CONTENTS_FOLDER = 'contents'
 const PEOPLE_FOLDER = 'people'
 const SERVER_NAME = 'server'
 
 /** Where the server keeps the folder of a shared project, under its own data folder. */
 export const projectFolderOf = (dataFolder: string, projectId: string): string =>
   join(dataFolder, PROJECTS_FOLDER, encodeURIComponent(projectId))
+
+/** Where the contents of the evidence of a project are kept, outside what the agent reads. */
+export const contentsFolderOf = (dataFolder: string, projectId: string): string =>
+  join(dataFolder, CONTENTS_FOLDER, encodeURIComponent(projectId))
 
 /** A shared project as the use cases of the desktop app know a project: a folder with a name. */
 export const projectOnServer = (dataFolder: string, shared: SharedProject): Project => ({

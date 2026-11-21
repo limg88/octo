@@ -1,8 +1,10 @@
 // The composition root of the server: reads the configuration, opens the database, brings its
 // tables up to date and serves the API. Nothing else decides which adapter stands behind a port.
-import { createAccessPolicy } from '@octo/application'
-import { createAccessTokenVerifier } from '@octo/infrastructure'
+import { randomUUID } from 'node:crypto'
+import { createAccessPolicy, createIngestion } from '@octo/application'
+import { createAccessTokenVerifier, createFsEvidenceContents } from '@octo/infrastructure'
 import {
+  createPgAcquisitions,
   createPgAuditLog,
   createPgMemberships,
   createPgSharedProjects,
@@ -11,7 +13,7 @@ import {
 } from '@octo/persistence'
 import { buildApp } from './app.ts'
 import { serverConfigOf } from './config.ts'
-import { createTodayOnServer } from './today.ts'
+import { contentsFolderOf, createTodayOnServer, projectFolderOf } from './today.ts'
 
 const config = serverConfigOf(process.env)
 const db = openDatabase(config.databaseUrl)
@@ -29,6 +31,15 @@ const app = buildApp({
   }),
   projects: createPgSharedProjects(db),
   today: createTodayOnServer(config.dataFolder, () => new Date()),
+  ingestion: createIngestion({
+    acquisitions: createPgAcquisitions(db),
+    contents: createFsEvidenceContents({
+      projectFolder: (projectId) => projectFolderOf(config.dataFolder, projectId),
+      contentsFolder: (projectId) => contentsFolderOf(config.dataFolder, projectId),
+    }),
+    ids: { next: () => randomUUID() },
+    clock: { now: () => new Date() },
+  }),
   web: config.web,
   webFolder: config.webFolder,
   logger: true,

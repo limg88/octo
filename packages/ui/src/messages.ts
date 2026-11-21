@@ -2041,6 +2041,10 @@ const errors: Record<ErrorCode, string> = {
   sign_in_cancelled: 'Accesso interrotto. Riprova quando vuoi.',
   access_denied: 'Non hai un ruolo su questo progetto.',
   not_served: 'Per un progetto condiviso questo si fa ancora dall’app sul computer.',
+  acquisition_invalid: 'Ciò che è stato mandato al server non è leggibile come acquisizione.',
+  acquisition_incomplete:
+    'L’acquisizione non è completa: mancano dei file. Nulla è stato pubblicato.',
+  acquisition_not_found: 'Il server non conosce questa acquisizione.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',
   risk_invalid: 'Questo rischio non c’è più nel registro.',
   open_point_invalid: 'Questo open point non c’è più, o gli manca il titolo.',
