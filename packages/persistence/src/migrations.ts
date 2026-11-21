@@ -276,6 +276,35 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0007_ticket_events': {
+    async up(db: Kysely<unknown>) {
+      const ofProject = (column: ReturnType<Kysely<unknown>['schema']['createTable']>) =>
+        column.addColumn('project_id', 'text', (project) =>
+          project.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+      await ofProject(db.schema.createTable('ticket_event'))
+        .addColumn('origin', 'text', (column) => column.notNull())
+        .addColumn('id', 'text', (column) => column.notNull())
+        .addColumn('key', 'text', (column) => column.notNull())
+        .addColumn('at', 'timestamptz')
+        .addColumn('acquired_at', 'timestamptz', (column) => column.notNull())
+        .addColumn('fields', 'jsonb', (column) => column.notNull())
+        .addPrimaryKeyConstraint('ticket_event_pk', ['project_id', 'origin', 'id'])
+        .execute()
+      await db.schema
+        .createIndex('ticket_event_of')
+        .on('ticket_event')
+        .columns(['project_id', 'key'])
+        .execute()
+      await db.schema
+        .createTable('ticket_precedence')
+        .addColumn('project_id', 'text', (column) =>
+          column.primaryKey().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('value', 'jsonb', (column) => column.notNull())
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

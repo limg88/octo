@@ -14,17 +14,20 @@ import {
   type SharedProjectView,
   sharedProjectsOf,
   type TicketChanges,
+  type TicketLedger,
 } from '@octo/application'
 import {
   type Action,
   type Author,
   DomainError,
   type DomainErrorCode,
+  type ExportMapping,
   IMPORT_SOURCE,
   isConflictError,
   isDomainError,
   type Membership,
   OPEN_POINT_STATES,
+  TICKET_ORIGINS,
   TODAY_KINDS,
 } from '@octo/domain'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
@@ -63,6 +66,7 @@ export type AppDeps = {
   /** The changes of state of the tickets; null as the readings, for the same reason. */
   tickets: TicketChanges | null
   company: Company
+  ledger: TicketLedger
   /** Where what is not asked of the policy is written: who made a shared project. */
   audit?: (event: AuditEvent) => Promise<void>
   /**
@@ -132,6 +136,32 @@ const newProjectSchema = z.object({
   name: z.string().max(MAX_PATH_CHARS),
   codes: z.array(z.string().max(MAX_STATE_CHARS)).max(MAX_OWNERS),
 })
+const origins = z.array(z.enum(TICKET_ORIGINS)).length(TICKET_ORIGINS.length)
+const precedenceSchema = z.object({
+  title: origins,
+  state: origins,
+  assignee: origins,
+  priority: origins,
+  due: origins,
+})
+const column = z.string().min(1).max(MAX_STATE_CHARS)
+const mappingSchema = z.object({
+  key: column,
+  at: column.nullable(),
+  fields: z.object({
+    title: column.optional(),
+    state: column.optional(),
+    assignee: column.optional(),
+    priority: column.optional(),
+    due: column.optional(),
+  }),
+})
+/** The largest export taken: a tracker of years, not a database. */
+const MAX_EXPORT_CHARS = 8 * 1024 * 1024
+const exportText = z.string().min(1).max(MAX_EXPORT_CHARS)
+const exportPreviewSchema = z.object({ text: exportText, mapping: mappingSchema.nullish() })
+const exportSchema = z.object({ text: exportText, mapping: mappingSchema })
+const notificationSchema = z.object({ path: z.string().min(1).max(MAX_PATH_CHARS) })
 const unitSchema = z.object({ unit: z.string().max(MAX_STATE_CHARS) })
 const delegationSchema = z.object({ delegate: z.string().min(1).max(MAX_PATH_CHARS) })
 const ownersSchema = z.object({ owners: z.array(z.string().max(MAX_PATH_CHARS)).max(MAX_OWNERS) })
@@ -544,6 +574,58 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     `${API}projects/:projectId/ticket-changes`,
     { config: { action: 'project.work' } },
     (request) => tickets().history(pointOf(request).projectId),
+  )
+
+  // The tickets of a project, from what the tracker, the exports and its notifications say. An
+  // export is shown before it is kept: the person says which column is what.
+  const EXPORTS = `${API}projects/:projectId/ticket-exports`
+  const INVALID_EXPORT = 'ticket_export_invalid'
+  const working = { config: { action: 'project.work' as const }, bodyLimit: MAX_PART_BYTES }
+  const mappingOf = (mapping: z.infer<typeof mappingSchema>): ExportMapping => ({
+    ...mapping,
+    fields: clean(mapping.fields),
+  })
+
+  app.post(`${EXPORTS}/preview`, working, (request) => {
+    const { text, mapping } = sent(exportPreviewSchema, request.body, INVALID_EXPORT)
+    return deps.ledger.previewExport(text, mapping ? mappingOf(mapping) : null)
+  })
+
+  app.post(EXPORTS, working, (request) => {
+    const { text, mapping } = sent(exportSchema, request.body, INVALID_EXPORT)
+    return deps.ledger.takeExport(pointOf(request).projectId, text, mappingOf(mapping))
+  })
+
+  app.post(`${API}projects/:projectId/ticket-notifications`, working, (request) => {
+    const { path } = sent(notificationSchema, request.body, 'path_outside_project')
+    return deps.ledger.takeNotification(pointOf(request).projectId, path)
+  })
+
+  app.post(`${API}projects/:projectId/ticket-records`, working, (request) =>
+    deps.ledger.takeRecords(pointOf(request).projectId),
+  )
+
+  app.get(`${API}projects/:projectId/tickets`, working, (request) =>
+    deps.ledger.tickets(pointOf(request).projectId),
+  )
+
+  app.get(`${API}projects/:projectId/tickets/:key/history`, working, (request) => {
+    const { projectId, key } = ticketOf(request)
+    return deps.ledger.history(projectId, key)
+  })
+
+  app.get(`${API}projects/:projectId/ticket-precedence`, working, (request) =>
+    deps.ledger.precedence(pointOf(request).projectId),
+  )
+
+  app.put(
+    `${API}projects/:projectId/ticket-precedence`,
+    { config: { action: 'project.configure' } },
+    (request) =>
+      deps.ledger.setPrecedence(
+        pointOf(request).projectId,
+        sent(precedenceSchema, request.body, INVALID_EXPORT),
+      ),
   )
 
   // What only the owner and the company say of a project: its indicators, its unit, who else

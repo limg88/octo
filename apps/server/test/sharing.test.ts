@@ -12,6 +12,7 @@ import {
   type SharedPoints,
   type Sharing,
   type TicketChanges,
+  type TicketLedger,
   type TodayView,
 } from '@octo/application'
 import { NO_SOURCES, type Project } from '@octo/domain'
@@ -186,6 +187,7 @@ describe('a project of a computer, shared on the server', () => {
       ),
       readings: null as ServerReadings | null,
       tickets: null as TicketChanges | null,
+      ledger: {} as TicketLedger,
       company: createCompany({
         projects: createPgSharedProjects(database.db),
         records: createPgCompanyRecords(database.db),

@@ -24,6 +24,7 @@ import type {
   FeedIndex,
   FeedName,
   FeedStep,
+  FieldPrecedence,
   ForecastCell,
   ForecastKind,
   ForecastSettings,
@@ -57,7 +58,6 @@ import type {
   ReleaseAsset,
   RiskRegister,
   Role,
-  ServerFeed,
   ServerReading,
   SharedProject,
   SharedReading,
@@ -70,6 +70,7 @@ import type {
   SourcesConfig,
   StarterFile,
   TicketChange,
+  TicketEvent,
   TodayFacts,
   TodaySettings,
   TrackerHours,
@@ -1273,4 +1274,14 @@ export interface SharingServer {
     sharedId: string,
     files: ReadonlyArray<{ path: string; content: Uint8Array }>,
   ): Promise<{ added: number; changed: number; unchanged: number }>
+}
+
+/** What the sources said of the tickets of the shared projects, event by event. */
+export interface TicketEvents {
+  /** Keeps the events not yet known; one already there, by origin and id, is not kept twice. */
+  add(projectId: string, events: readonly TicketEvent[]): Promise<number>
+  of(projectId: string): Promise<TicketEvent[]>
+  /** The origins the project believes most, field by field; null: the default. */
+  precedence(projectId: string): Promise<FieldPrecedence | null>
+  setPrecedence(projectId: string, precedence: FieldPrecedence): Promise<void>
 }
