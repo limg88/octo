@@ -20,7 +20,7 @@ Octo ha già una registrazione per il solo accesso dal desktop (applicazione pub
 
 Chiediamo:
 
-- una registrazione per l'**API di Octo** che esponga uno scope delegato (per esempio `api://[id]/octo.access`), con token di accesso in versione 2 (`accessTokenAcceptedVersion: 2`) e il claim facoltativo `acct`, che distingue gli ospiti dai membri dell'organizzazione: Octo rifiuta gli ospiti;
+- una registrazione per l'**API di Octo** che esponga uno scope delegato (per esempio `api://[id]/octo.access`), con token di accesso in versione 2 (`accessTokenAcceptedVersion: 2`) e il claim facoltativo `acct`, che distingue gli ospiti dai membri dell'organizzazione: Octo rifiuta gli ospiti e, senza quel claim, non fa entrare nessuno;
 - per il client, oltre al ritorno `http://localhost` già registrato per il desktop, un **indirizzo di ritorno di tipo «applicazione a pagina singola»** per la web app: `https://[nome host di Octo]/` (codice di autorizzazione con PKCE, nessun segreto);
 - il consenso dell'amministratore allo scope dell'API per il client;
 - un **ruolo dell'app** `Octo.ResponsabileBU`, assegnato a un gruppo che ci indicate voi, così che arrivi nel token nel campo `roles`;
