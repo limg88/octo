@@ -55,6 +55,12 @@ describe('the adapters of access on Postgres', () => {
     ])
   })
 
+  it('does not believe the mail address of a token: only the name the person signs in with', async () => {
+    const memberships = createPgMemberships(database.db)
+
+    expect(await memberships.of(person('pm@example.test', 'ospite@altrove.example'))).toEqual([])
+  })
+
   it('gives no role to a person nobody names, or with no address', async () => {
     const memberships = createPgMemberships(database.db)
 

@@ -5,7 +5,13 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-export type FakeEntraPerson = { id: string; name: string; email: string }
+export type FakeEntraPerson = {
+  id: string
+  name: string
+  email: string
+  /** True: a guest of the organization, invited from another one. */
+  guest?: boolean
+}
 
 export type FakeEntraOptions = {
   tenantId: string
@@ -132,6 +138,7 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
       oid: person.id,
       name: person.name,
       preferred_username: person.email,
+      acct: person.guest ? 1 : 0,
       scp: fault === 'access_scope' ? 'altro.permesso' : api.scope.split('/').at(-1),
       azp: options.clientId,
       ...(options.roles ? { roles: options.roles } : {}),

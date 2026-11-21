@@ -182,5 +182,6 @@ Esiti in `prove-arresto.md`.
 | # | Che cosa provare | Come | Esito che chiude | Esito |
 |---|---|---|---|---|
 | A2.1 | Il server accetta i token dell'Entra vero | Dopo la registrazione dell'API (A0.1): server avviato con autorità, organizzazione e destinatario veri; chiedi `/api/projects` con il token di un PM | 200 con i suoi progetti; con il token di un'altra app o di un altro tenant 401 o 403 | da fare |
+| A2.3 | Il nome d'accesso è l'indirizzo che NetSuite conosce, e gli ospiti sono marcati | Con l'Entra vero: guarda `preferred_username` e `acct` nel token di un PM e di un ospite (chiede il claim facoltativo `acct` nella registrazione dell'API) | `preferred_username` del PM è l'indirizzo del project manager in NetSuite; l'ospite ha `acct: 1` ed è rifiutato | da fare |
 | A2.2 | I container sull'host vero | Sull'host: `docker compose --env-file <file> -f deploy/compose.yml up -d --build --wait`, dietro il reverse proxy dell'host | `db` e `server` sani; `/health` risponde in HTTPS dall'indirizzo pubblicato | da fare |
 
