@@ -83,4 +83,4 @@ Non eseguibile da qui: serve la registrazione nel tenant e un telefono. Voce A1.
 
 ## Da decidere
 
-1. **Recinto sul server** (da S2): provato il 21/11/2026 il profilo scritto apposta. Toglie `seccomp=unconfined`, non `systempaths=unconfined`. Resta da scegliere: «Con calcoli» e script sul server con profilo del recinto e `systempaths=unconfined`, oppure non offerti sul server nel pilota. Serve prima di A6.
+1. **Recinto sul server** (da S2): provato il 21/11/2026 il profilo scritto apposta. Toglie `seccomp=unconfined`, non `systempaths=unconfined`. **Deciso il 21/11/2026**: «Con calcoli» e script si offrono sul server, con il profilo del recinto e `systempaths=unconfined`. Se l'host vero non lascia partire il container così (voce A1.3 di `verifiche-da-fare.md`), quelle due funzioni restano spente sul server e il resto non cambia.
