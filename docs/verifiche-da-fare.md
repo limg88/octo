@@ -153,3 +153,15 @@ Ciò che il codice chiude dopo la seconda prova sul progetto reale (build R6c) e
 | R6d.9 | Catalogo | Aprire «Deliverable» | «Memoria del progetto» a parte con la sua spiegazione; «Storia con criteri di accettazione» | da verificare |
 | R6d.10 | Ticket su Jira | «Allineamento dello sprint» → «Crea su Jira i ticket mancanti…» → spuntarne uno → conferma | Il ticket esiste sul Jira interno nel progetto scelto, con `[prefisso id]` nel titolo e il tipo giusto; `_octo/.lavori/allineamento/scritture.json` lo riporta; un secondo tentativo non lo ricrea. Se il token non può creare issue: «Jira lo ha rifiutato» e nulla è scritto | da verificare |
 | R6d.11 | Glossario su note e riepilogo | Aggiungere una coppia, «Leggi ora» sulle riunioni | La forma giusta è anche in `notes.md` e `report.md` delle riunioni già lette | da verificare |
+
+## A0 — richieste all'IT (piano del server)
+
+Il testo è in `richiesta-it-server.md`. Finché una risposta manca, gli incrementi che ne dipendono si chiudono nel codice contro i sistemi finti e risultano «codice chiuso, criterio da verificare».
+
+| # | Che cosa serve | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A0.1 | La richiesta è partita | Completa le parti fra parentesi quadre di `richiesta-it-server.md` e mandala | Data di invio scritta qui | da fare |
+| A0.2 | Registrazione Entra: scope dell'API, ritorno della web app, ruolo dei responsabili di BU | Risposta dell'IT al punto 1 | Identificativi scritti nella configurazione del server (non nel repository); serve ad A2, A3, A8 | da fare |
+| A0.3 | Host dei container e punto di lettura di DWSI | Risposta al punto 2 | Nome host e rete noti; serve alla prima installazione e ad A8 | da fare |
+| A0.4 | Tracker dei clienti raggiungibili dall'host | Risposta al punto 3 | Elenco di ciò che si raggiunge e di ciò che no; serve ad A7 | da fare |
+| A0.5 | Provider del modello approvato per i dati dei clienti, e contratto | Risposta al punto 4 | Provider e tetto di spesa noti; fino ad allora il motore sul server gira solo su «Aurora» | da fare |

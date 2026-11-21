@@ -1,0 +1,255 @@
+# Octo su un server condiviso: architettura e piano (A0–A12)
+
+Approvato dal PM il 21/11/2026, dopo il confronto con il repository al commit `37bd9a1`. È il documento da cui si lavora: un incremento alla volta, nell'ordine di §9. Lo stato di ogni incremento è in [roadmap.md](roadmap.md) («Stato del piano A0–A12»); ciò che il codice non può chiudere da solo è in [verifiche-da-fare.md](verifiche-da-fare.md); ciò che va chiesto all'IT è in [richiesta-it-server.md](richiesta-it-server.md).
+
+Il gateway dei modelli (`llm-gateway`) ha un piano suo, in un altro repository: qui c'è solo ciò che Octo gli chiede prima di adottarlo (§15).
+
+## Contesto
+
+Octo oggi è un'app Electron: un progetto è una cartella del computer, Claude Code gira sul seat del PM, lo stato condiviso passa da OneDrive con «vince l'ultima». L'obiettivo è uno spazio di lavoro condiviso per PM e responsabili di BU, usabile da telefono a PC spento, con modifiche concorrenti protette, permessi veri e letture delle fonti che non dipendono dal computer di nessuno.
+
+La prima stesura del piano reggeva su separazione server/worker/Electron, riconciliazione delle fonti e riuso di `domain` e `application`. Non reggeva su otto punti, corretti qui:
+
+| # | Che cosa non reggeva | Correzione |
+|---|---|---|
+| 1 | Motore AI sostituito in silenzio da recupero full-text + modello: la forma di octobrief, scartata dalla roadmap | Il motore resta **l'agente Claude su una cartella del progetto**, tenuta dal server |
+| 2 | Sparivano catalogo dei deliverable, script nel recinto, memoria curata, «Chiudi la giornata» | Tutto resta: girano sul server con lo stesso codice (`AgentRunner`, `ScriptRunner`, catalogo) |
+| 3 | Due verità (cartella e Postgres) non conciliate | Regola unica, §2 |
+| 4 | Credenziali delle fonti per il worker non definite | Personali, cifrate sul server (§5) |
+| 5 | Regola NetSuite «solo il project manager» contro ruolo BU e co-assegnati | Autorizzazione del server: NetSuite, Entra, deleghe (§4) |
+| 6 | Tetto di 50.000 righe ignorato | Tetto a parte per il server (§8) |
+| 7 | Diagramma incoerente | Rifatto (§1) |
+| 8 | Seat personale non utilizzabile da un server | Credenziale a consumo dietro un indirizzo configurabile; llm-gateway esteso come progetto a parte (§15) |
+
+## Decisioni prese (21/11/2026)
+
+| Tema | Decisione |
+|---|---|
+| Motore AI | Agente Claude in sola lettura sulla cartella `_octo/` del progetto, sul server. Postgres non è l'archivio delle evidenze |
+| Dove gira Claude | Sempre sul server, anche per le richieste dal desktop. Costo a consumo, misurato nel pilota, con tetto per utente |
+| Electron | Client del server per i progetti condivisi, più acquisizione delle fonti locali (posta, Verbale, documenti) |
+| Hosting | Container portabili (Docker Compose), prima installazione su una VM; host definitivo quando risponde l'IT |
+| Gateway LLM | Nel pilota nessun gateway: indirizzo e credenziale del provider sono configurazione. **llm-gateway** diventa un progetto completo e multi-provider, con un piano suo, nel suo repository; Octo lo adotta quando supera la prova d'arresto. Scartati: Claude apps gateway (nessun token di servizio), LiteLLM (due compromissioni della catena di rilascio nel 2026), Bifrost e Portkey (non necessari) |
+| Brainy | **Fuori dal piano.** Verificato dal vivo: le pagine non hanno data né versione, quindi la revisione citata non sarebbe rintracciabile |
+| Credenziali delle fonti | Personali di ogni PM, custodite cifrate sul server |
+| API | Fastify; le operazioni di `OctoApi` esposte in HTTP con gli stessi schemi zod, più eventi (SSE) |
+| Dati e code | PostgreSQL con Kysely; code e pianificazione con pg-boss (nessun Redis) |
+| Telefono | Web app installabile (PWA): la stessa interfaccia React |
+| Tetto del codice | 50.000 righe per pacchetti condivisi e desktop; **12.000** a parte per i programmi del server |
+| Ruoli | PM da NetSuite, responsabile di BU da Entra ID, co-assegnazioni e subentri come deleghe in Octo |
+
+Decisioni della roadmap che questo piano rovescia, da riscrivere in `docs/roadmap.md` nell'incremento A0: «Server: solo per la memoria distillata», «Modello: Claude Code sul seat di ciascun PM», «la cartella del progetto è la fonte di verità» (resta vero, ma la cartella sta sul server), «Un progetto è una cartella del computer» (`PRODUCT.md`).
+
+---
+
+
+## 1. Architettura
+
+```mermaid
+flowchart TD
+    Phone["Web app installabile (telefono, browser)"] -->|HTTPS + token Entra| API
+    Desktop["Electron: stessa interfaccia + acquisizione locale"] -->|HTTPS + token Entra| API
+    Desktop -.->|legge| Local["Posta, Verbale, documenti locali"]
+    subgraph Server["Server Octo (container)"]
+        API["API Fastify: autorizzazione a ogni richiesta"]
+        Worker["Worker: letture pianificate, agente Claude"]
+        DB[("PostgreSQL: stato, permessi, revisioni, code")]
+        Vol[("Volume: cartelle dei progetti + revisioni")]
+        API --> DB
+        API --> Vol
+        Worker --> DB
+        Worker --> Vol
+    end
+    Worker -->|sola lettura| Trackers["Jira, Azure DevOps, Confluence"]
+    Worker -->|indirizzo configurabile| LLM["Provider LLM (poi llm-gateway)"]
+    Remote["Lettore remoto DWSI (rete aziendale)"] -->|HTTPS in uscita, token di servizio| API
+    Remote -.->|sola lettura| DWSI["Warehouse NetSuite"]
+```
+
+Chi pubblica da fuori (Electron, lettore DWSI) usa **un solo contratto di ingestione** sull'API e non vede mai Postgres.
+
+| Programma | Dove | Responsabilità |
+|---|---|---|
+| `apps/server` | container | API, autenticazione, autorizzazione, ingestione, eventi, serve la web app |
+| `apps/worker` | stesso container, altro comando | consumatori pg-boss: letture pianificate, esecuzioni dell'agente, proiezioni nella cartella. Con `--remote` è il lettore DWSI che parla solo con l'API |
+| `apps/web` | file statici | l'interfaccia React compilata per il browser |
+| `apps/desktop` | Mac e Windows | guscio dell'interfaccia, accesso, acquisizione locale, aggiornamenti |
+| `packages/ui` | — | l'interfaccia, spostata da `apps/desktop/src/renderer`, con trasporto intercambiabile |
+| `packages/persistence` | — | adattatori Postgres (Kysely) delle porte di `application`, migrazioni |
+| `packages/domain`, `application`, `connectors`, `infrastructure` | — | come oggi; si aggiungono le regole di §2–6 |
+
+Regole di dipendenza da aggiungere a `.dependency-cruiser.cjs`: `packages/ui` non conosce Node né Electron; `packages/persistence` conosce solo `application` e `domain`; `apps/web` conosce solo `packages/ui`.
+
+## 2. Una sola verità per ogni cosa
+
+| Cosa | Autorevole | Copia |
+|---|---|---|
+| Evidenze (posta condivisa, riunioni, documenti, file dei tracker, memoria curata approvata) | **Cartella del progetto sul volume del server** (`_octo/` com'è oggi) | Postgres ne tiene il registro: id stabile, revisione, impronta SHA-256, classe, acquisizione di origine |
+| Stato condiviso (punti aperti, decisioni, rischi, attività di «Oggi» del progetto, bozze e approvazioni, impostazioni del progetto) | **Postgres**, ogni record con versione, autore, storico | **Proiezione a senso unico** nella cartella (`_octo/progetto/*.md`) dopo ogni scrittura, così l'agente continua a leggerla e citarla |
+| Stato personale (cronologia delle domande, giudizi e rinvii di «Oggi») | Postgres, per utente | nessuna |
+| Ticket, ore, ordini, fatture | Tracker e DWSI | file nella cartella + tabelle di riconciliazione (§6) |
+
+- **Revisioni.** Quando un file della cartella viene riscritto, il contenuto precedente resta in un archivio per impronta fuori dall'albero che l'agente vede. Una citazione salva `(id evidenza, revisione, frase)`: dal telefono si apre il passaggio di quella revisione, e se è superata lo dice.
+- **Conflitti.** Ogni scrittura sullo stato condiviso porta la versione letta. Se è cambiata, il caso d'uso restituisce l'errore di dominio `Conflict` con le due versioni; l'interfaccia le mostra e chiede quale tenere; lo storico conserva autore ed esito. Lo stesso vale per l'approvazione di una bozza.
+- **Porte da estendere** in `packages/application/src/ports.ts`: `OpenPointStore`, `RiskRegisterStore`, `TodayStore`, `TeamStore`, `PreferencesStore`, gli store delle impostazioni e dei deliverable ricevono la versione attesa. Gli adattatori su file di oggi restano per il modo locale fino ad A12.
+
+## 3. Motore AI sul server
+
+- **Stesso runner.** Si riusa l'adattatore di `packages/infrastructure/src/claude` (Claude Code da riga di comando, modalità ristretta, soli Read, Grep, Glob) in un container Linux. Oggi toglie dall'ambiente le variabili `ANTHROPIC_*`: sul server riceve invece indirizzo e credenziale dalla configurazione (`OCTO_LLM_BASE_URL`, segreto del provider). L'Agent SDK è equivalente e resta l'alternativa se la prova S1 fallisce.
+- **Esecuzioni in coda.** Ogni richiesta (Chiedi, bozza, rilettura critica, valutazione di «Oggi», chiusura della giornata) è un lavoro pg-boss con concorrenza limitata; l'avanzamento arriva via SSE.
+- **Che cosa può leggere.** L'agente vede la cartella del progetto meno i percorsi esclusi per quella esecuzione. Le esclusioni si calcolano da due regole distinte:
+  1. *consultabile* da chi chiede (ruolo, §4);
+  2. *inviabile al provider* (per fonte, deciso dal PM titolare; predefinito sì per le fonti di oggi, no per `.riservato/`).
+- **Destinatario.** Ogni evidenza ha una classe: `interna` o `cliente`. Un SAL per il cliente gira con le evidenze `interna` escluse, e il controllo delle citazioni rifiuta una fonte esclusa.
+- **Controllo delle citazioni.** Invariato (`domain/answer.ts`, `EvidenceReader`), con in più la revisione.
+- **Registro d'uso e tetti.** Tabella `llm_usage` (utente, progetto, scopo, modello, token, costo stimato). Prima di ogni esecuzione si riserva una quota; oltre il tetto mensile dell'utente la richiesta è rifiutata con un errore suo. Il messaggio «limite d'uso» di oggi si riusa.
+- **Recinto.** «Con calcoli» e gli script dei deliverable girano sul server solo se la sandbox di Claude Code parte nel container (prova S2). Se non parte, sul server non sono offerti: stessa regola di oggi («senza sandbox Octo rifiuta»).
+
+## 4. Identità e autorizzazione
+
+- **Token.** L'API accetta un token di accesso Entra con destinatario l'API di Octo; verifica firma, emittente, destinatario, scadenza e organizzazione riusando `packages/infrastructure/src/entra`. Web: codice di autorizzazione con PKCE nel browser (client pubblico). Desktop: flusso di oggi, con in più lo scope dell'API.
+- **Ruoli.**
+
+| Ruolo | Da dove | Che cosa vede e fa |
+|---|---|---|
+| PM titolare | NetSuite: project manager di almeno una commessa del progetto | tutto il progetto, Commessa compresa; approva; concede e revoca deleghe; decide che cosa è inviabile al provider |
+| PM delegato | delega del titolare registrata in Octo, fino a revoca; cade se il titolare non lo è più | come il titolare, tranne delegare |
+| Responsabile di BU | ruolo dell'app in Entra ID (assegnato a un gruppo) | scheda di progetto e indicatori dei progetti della BU; niente documenti, Chiedi o funzioni operative senza un'assegnazione |
+
+- **Dove si decide.** Una porta `AccessPolicy` in `application`, regole pure in `domain/access/`. Ogni operazione dell'API dichiara l'azione che richiede; nessun handler decide da sé.
+- **NetSuite.** La regola del connettore (`connectors/src/dwsi/views.ts`) resta come verifica di titolarità. Chi vede i dati lo decide il server.
+- **Revoca.** Vale subito per ricerca, cronologia, bozze, citazioni e collegamenti diretti: ogni lettura ripassa da `AccessPolicy`. Sul desktop, che è un client, non resta nulla da cancellare (chiude la domanda aperta di `identita-e-login.md`).
+- **Audit.** Tabella append-only: chi, quale azione, su quale progetto, esito.
+
+## 5. Credenziali delle fonti
+
+- Ogni PM inserisce le proprie (token Jira e Confluence, PAT di Azure DevOps). Stanno in `source_credentials` (utente, progetto, fonte), cifrate con AES-256-GCM e chiave dati avvolta da una chiave principale che arriva dall'ambiente o dall'archivio dei segreti dell'host. Mai restituite al client, mai nei log.
+- Il worker legge a nome di chi ha dato la credenziale. Vale la regola di oggi: «chi arriva dopo prosegue» dallo stesso cursore.
+- Una credenziale scaduta ferma la fonte con il nome di chi deve rinnovarla; va distinta da «lettura riuscita senza novità».
+- Quando un PM perde il ruolo, le sue credenziali per quel progetto si cancellano.
+- **DWSI.** L'utente di sola lettura del warehouse sta sull'host del lettore remoto, non sul server.
+
+## 6. Acquisizione e riconciliazione
+
+- **Contratto di ingestione** (Electron, lettore remoto, upload di un export): apri acquisizione (id, fonte, modalità, periodo) → carica le parti (idempotente per id e impronta) → conferma. La pubblicazione è atomica: fino alla conferma resta in vista l'ultima valida. Un nuovo tentativo riusa lo stesso id.
+- **Flusso:** ricezione → validazione → riconciliazione → pubblicazione → cursore. Per un periodo DWSI la conferma arriva solo con tutte le viste necessarie.
+- **Tabelle:** `acquisitions` (progetto, istanza, modalità, periodo, esito, scarti, cursore), `tickets` (istanza del tracker + id esterno), `ticket_events` (origine, id o impronta, data dell'evento, data di acquisizione, campi con tre stati: omesso, valorizzato, cancellato).
+- **Riconciliazione** in `domain/tracker/`: precedenza per campo fra le fonti, configurata per progetto, sulla data dell'evento e non su quella di caricamento. Identità, data o precedenza ambigue producono una discrepanza mostrata al PM. Un'assenza in un export parziale o in una notifica non è una cancellazione.
+- **Connettori** (`packages/connectors`): invariati. Cambia solo dove scrive `delivery.ts`.
+- **Posta.** Entra da sola solo quella dei canali dedicati al progetto (cartella di posta o indirizzo indicati dal PM). Il resto che le regole trovano viene proposto sul desktop e sale solo con «Condividi». La corrispondenza personale non lascia il computer. Su Windows resta ferma alla risposta dell'IT (`docs/richiesta-it-posta.md`); intanto vale l'import di un messaggio scelto (file `.eml` o `.msg`).
+- **Scritture sui tracker.** Si aggiunge una sola operazione esplicita oltre alla creazione di oggi: il cambio di stato di un ticket Jira. Octo propone, il PM conferma, Octo rilegge il ticket e registra l'esito esterno a parte da quello del punto aperto; con esito incerto rilegge prima di ripetere. Come oggi, un client che può fare solo quella chiamata.
+
+## 7. Interfaccia
+
+- `apps/desktop/src/renderer` diventa `packages/ui`. `OctoApi` (`apps/desktop/src/shared/api.ts`) si divide in due: le operazioni del server e `DesktopApi` (finestre di scelta dei file, permessi del disco, aggiornamenti, acquisizione locale). La web app non ha `DesktopApi` e l'interfaccia nasconde ciò che ne dipende.
+- Trasporto HTTP: `fetch` più `EventSource`, stessi schemi zod di `ipc.ts`, errori come codici (già così).
+- Telefono: larghezza minima 360 punti. Nel pilota: «Oggi», «Chiedi», «Cruscotto», «Commessa», punti aperti, lettura di una citazione, approvazione di un SAL. «Impostazioni» e la configurazione delle fonti restano a schermo largo.
+- Schermate nuove nello stile di Octo, nomi registrati in `docs/glossario.md`: conflitto fra due modifiche, deleghe, scheda BU, caricamento di un export con mappatura delle colonne.
+
+## 8. Tetto del codice
+
+- **Condiviso e desktop** (`packages/{domain,application,connectors,infrastructure,ui}/src`, `apps/{desktop,web}/src`): 50.000 righe; interfaccia (`packages/ui` + `apps/desktop/src` + `apps/web/src`) 20.000.
+- **Server** (`apps/server/src`, `apps/worker/src`, `packages/persistence/src`): 12.000 righe.
+- **Misura**: `bash scripts/measure-lines.sh` stampa i tre conti (stessa regola di sempre: `.ts` e `.tsx`, senza righe vuote e senza commenti). Sostituisce il comando unico della roadmap, che contando `apps/*/src` metterebbe il server nel tetto dei 50.000.
+- **Misura all'apertura (21/11/2026, `main` a `37bd9a1`)**: **46.888** in tutto, **19.491** di interfaccia, 0 di server. Il piano era stato scritto sull'ultima misura della roadmap (46.201 e 18.843, del 19/11/2026): la revisione delle schermate delle demo 78-85 ha aggiunto circa 650 righe di interfaccia che il piano non contava.
+- **Stima delle aggiunte al conto condiviso**: circa 1.550 righe di dominio e casi d'uso e 1.300 di interfaccia. Il totale resta sotto 50.000 (circa 49.700).
+- **Punto aperto, da decidere prima di A3**: con la misura vera l'interfaccia arriverebbe a circa **20.800**, non a 20.150, e il rimedio previsto (A9 prima di A10, perché A9 toglie gran parte di `ipc.ts` e `main.ts`, oggi 2.123 righe con commenti) non regge insieme alla regola della transizione di §9: fino ad A12 il desktop tiene il modo locale, quindi quel codice esce in A12 e non in A9. Il tetto dell'interfaccia verrebbe superato fra A5 e A8 e resterebbe superato fino ad A12. A0 e A1 non toccano l'interfaccia; la scelta (tetto provvisorio fino ad A12, rimozioni anticipate, o schermate rinviate) è del PM.
+
+## 9. Incrementi
+
+**Rami (deciso il 21/11/2026).** Tutto il piano vive sul ramo di integrazione `feat/server-architecture`, creato da `main`. Ogni incremento ha un ramo suo creato da quello di integrazione e ci rientra alla chiusura. In `main` si entra una volta sola, alla fine di A12, con una pull request. Le correzioni fatte su `main` nel frattempo si portano nel ramo di integrazione con un merge, mai al contrario.
+
+Regole di lavoro (`CLAUDE.md`, `docs/roadmap.md`): test scritti insieme al codice ma suite lanciata solo alla chiusura; demo in `demo/NN-<slug>/` da **86**; misura delle righe; ciò che chiede l'IT, il pilota o giorni di calendario va in `docs/verifiche-da-fare.md` e l'incremento risulta «codice chiuso, criterio da verificare».
+
+| # | Incremento | Contenuto | Criterio di uscita |
+|---|---|---|---|
+| A0 | Decisioni e richieste | Solo documenti: `docs/architettura-server.md` (questo piano, in italiano), decisioni rovesciate in `roadmap.md`, decisioni aperte chiuse in `PRODUCT.md`, `docs/richiesta-it-server.md` (elenco in §11) | documenti scritti; richiesta pronta da mandare |
+| A1 | Prove d'arresto | S1–S4 (§10), fuori dalla suite come `pnpm test:recinto` | esito scritto per ciascuna; S1 fallita ferma il piano |
+| A2 | Scheletro del server | `apps/server` (Fastify, composition root), `packages/persistence` (Kysely, migrazioni), accesso con l'Entra finto di `demo/lib`, `AccessPolicy`, audit, `deploy/compose.yml` | elenco dei progetti via HTTP solo per chi ha un ruolo; un utente di un'altra organizzazione è rifiutato |
+| A3 | Interfaccia condivisa | `packages/ui`, divisione di `OctoApi`, trasporto HTTP, `apps/web`, PWA | «Oggi» di un progetto di prova letto dal telefono (Playwright a 390×844) e dal desktop, stessa interfaccia |
+| A4 | Ingestione e cartella sul server | contratto di ingestione, registro delle evidenze e revisioni, importatore di un progetto esistente | il progetto «Aurora» importato: conteggi uguali, collegamenti validi, ripetere l'import non duplica |
+| A5 | Stato condiviso con versioni | adattatori Postgres per punti aperti, decisioni, rischi, attività; proiezione nella cartella; schermata del conflitto; storico | due utenti cambiano lo stesso punto: entrambi vedono il conflitto, lo storico dice chi ha scelto |
+| A6 | Motore sul server | coda delle esecuzioni, runner con credenziale a consumo, esclusioni, revisione nelle citazioni, registro d'uso e tetto | una domanda dal telefono con citazione verificata e passaggio apribile; oltre il tetto la richiesta è rifiutata; dopo una revoca cronologia e citazioni non si aprono |
+| A7 | Letture a PC spento | cassaforte delle credenziali, pianificazione pg-boss per Jira, Azure DevOps, Confluence; cambio di stato su Jira con conferma e rilettura | a desktop chiuso i file della fonte si aggiornano; token scaduto e «nessuna novità» sono stati diversi |
+| A8 | DWSI e BU | worker `--remote`, pubblicazione atomica del periodo, deleghe, ruolo BU, scheda e indicatori calcolati dal codice | connessione interrotta a metà: resta il periodo precedente e il nuovo tentativo non duplica; il responsabile di BU vede gli indicatori e non i documenti |
+| A9 | Desktop come client | progetti condivisi serviti dal server; acquisizione locale di posta (canali dedicati e «Condividi»), Verbale e documenti via ingestione | una riunione esportata da Verbale si legge dal telefono; una mail personale non sale |
+| A10 | Export e riconciliazione | caricamento con mappatura delle colonne, anteprima, validazione, scarti; precedenza per campo; discrepanze; notifica Freshservice come evento parziale | API, export e mail sullo stesso ticket: un solo ticket, precedenza spiegata, storico ricostruibile anche fuori ordine |
+| A11 | Deliverable e SAL | catalogo, bozza, rilettura critica e approvazione sul server con versione; SAL che conserva revisione e riferimenti; Word | un SAL per il cliente con le sole evidenze `cliente`, verificato e approvato dal telefono |
+| A12 | Chiusura del pilota | le sei prove di §12; un progetto reale migrato; rimozione del modo locale e degli adattatori su file non più usati; misura finale | ogni prova ha un esito scritto; i due tetti rispettati |
+
+Scostamento dal piano originale: il primo dato del pilota è l'import di un progetto esistente (A4), non un export del tracker (A10), perché costa meno e prova prima la parte più rischiosa.
+
+**Transizione.** Fino ad A12 il desktop tiene due tipi di progetto: locale (com'è oggi, per DEEM e Petrolvalves in uso quotidiano) e condiviso. Un progetto passa al server solo dopo che l'importatore ha verificato conteggi, collegamenti e citazioni. Non toccare `~/Documents/Projects/` né lo stato dell'app installata senza chiedere.
+
+## 10. Prove d'arresto (A1)
+
+| # | Prova | Se fallisce |
+|---|---|---|
+| S1 | Il runner di oggi, in un container Linux con credenziale a consumo, risponde su «Aurora» con citazioni verificate; i token usati si leggono dal risultato | si prova l'Agent SDK; se fallisce anche quello il piano si ferma |
+| S2 | La sandbox di Claude Code parte nel container e la prova ostile di `pnpm test:recinto` passa | «Con calcoli» e script non offerti sul server nel pilota |
+| S3 | Token di accesso per l'API ottenuto da browser e da desktop contro l'Entra finto, rifiutato se falsificato o di un'altra organizzazione | si rivede il flusso prima di A2 |
+| S4 | Accesso Entra vero da un telefono non gestito | dipende dall'IT: in `verifiche-da-fare.md` |
+
+## 11. Da chiedere all'IT (`docs/richiesta-it-server.md`)
+
+1. Registrazione Entra: scope dell'API di Octo, indirizzo di ritorno per la web app, un ruolo dell'app per i responsabili di BU assegnato a un gruppo, accesso da telefono non gestito.
+2. Un host per i container raggiungibile dai telefoni, e uno nella rete da cui si raggiunge DWSI senza la VPN di un PM (può essere lo stesso).
+3. Raggiungibilità dei tracker dei clienti dall'host.
+4. Provider LLM approvato per i dati dei clienti e relativo contratto a consumo.
+5. Posta su Windows: resta la richiesta già scritta.
+
+## 12. Prove del pilota
+
+| Prova | Risultato atteso |
+|---|---|
+| PC del PM spento | Il telefono legge i dati pubblicati; Jira e DWSI si aggiornano dai worker |
+| Outlook senza `Mail.Read` | Un messaggio scelto entra da Mac e da Windows; la copertura automatica è misurata a parte |
+| API, export e mail sullo stesso ticket | Un solo ticket, precedenza spiegabile, storico ricostruibile |
+| Rete interrotta durante DWSI | Resta il periodo precedente; il nuovo compare solo intero; nessun duplicato |
+| Conflitto e revoca | Due PM vedono il conflitto; dopo la revoca ricerca, cronologia, bozze e collegamenti rispettano il nuovo perimetro |
+| SAL per il cliente | Ogni affermazione principale porta a un'evidenza condivisibile, verificabile prima di approvare |
+
+## 13. File e codice da riusare
+
+- `apps/desktop/src/shared/api.ts`, `apps/desktop/src/main/ipc.ts`: contratto e schemi zod, base delle rotte HTTP.
+- `apps/desktop/src/main/main.ts`: composition root di oggi, modello per quello del server.
+- `packages/application/src/ports.ts`: le porte da implementare su Postgres.
+- `packages/infrastructure/src/claude`, `src/entra`, `src/extract`, `src/fs`: riusati dal server.
+- `packages/connectors/src/{jira,ado,confluence,dwsi}`, `delivery.ts`, `safe-http.ts`, `net-guard.ts`: invariati.
+- `demo/lib/fake-*.ts`, `packages/connectors/test/support/`: sistemi finti per demo e test; `scripts/db-setup.sh` per il Postgres di prova.
+- `.dependency-cruiser.cjs`, `vitest.config.ts`: da estendere ai pacchetti nuovi (copertura ≥ 80% anche lì).
+
+## 14. Verifica
+
+Alla chiusura di ogni incremento, non a ogni giro:
+
+```bash
+pnpm typecheck && pnpm lint
+pnpm db:setup && pnpm test:coverage          # soglia 80%, pacchetti nuovi compresi
+docker compose -f deploy/compose.yml up -d   # server, worker, Postgres
+bash demo/NN-<slug>/run.sh                   # la demo dell'incremento, dati sintetici
+pnpm e2e:web                                 # da aggiungere in A3: Playwright a 390×844 e 1280×860
+```
+
+Per ogni incremento: test unitari per dominio e casi d'uso, test di integrazione degli adattatori Postgres contro il database di prova, `COPIONE.md` da cinque minuti, riga in `demo/README.md`, misura delle due soglie di righe.
+
+## 15. Che cosa Octo chiede a llm-gateway prima di adottarlo
+
+Nel pilota non c'è nessun gateway: indirizzo e credenziale del provider sono configurazione del server. `llm-gateway` (repository a parte, piano suo) entra quando supera questa prova d'arresto, su dati sintetici:
+
+1. il runner di Octo lavora attraverso il gateway cambiando solo l'indirizzo: strumenti, streaming, cache del prompt visibile nell'uso, un valore `anthropic-beta` sconosciuto arriva intatto;
+2. budget superato → errore con codice stabile, che Octo mostra come «limite d'uso»;
+3. il registro del gateway coincide con l'uso dichiarato dal provider entro una tolleranza fissata;
+4. nessun corpo di richiesta nei log.
+
+Riferimento per ciò che un gateway deve inoltrare: https://code.claude.com/docs/en/llm-gateway-protocol.md
+
+## 16. Rilievi all'apertura (21/11/2026)
+
+Che cosa, guardando il codice di oggi, non torna con A0 e A1. Nessuno ferma il piano; il primo chiede una decisione.
+
+1. **Tetto dell'interfaccia** (§8): la misura vera è 19.491 e il rimedio del piano contraddice la transizione. Da decidere prima di A3.
+2. **S1 non è «il runner di oggi» senza modifiche.** `seatEnvironment` (`packages/infrastructure/src/claude/structured-run.ts`) toglie sempre `ANTHROPIC_*` e `CLAUDE*`: serve un modo dichiarato in cui il runner riceve indirizzo e credenziale del provider. E il risultato della CLI oggi è letto solo per esito e risposta (`stream-events.ts`): token e costo non sono letti da nessuna parte. Entrambe le cose si aggiungono in A1, perché senza la prova non dice nulla.
+3. **S2 dipende da come parte il container.** La sandbox di Claude Code su Linux usa bubblewrap, che in un container chiede spazi dei nomi non privilegiati: con il profilo predefinito di Docker può non partire. La prova si fa qui su Docker Desktop (Linux arm64); l'esito sull'host vero va in `verifiche-da-fare.md` e la richiesta all'IT lo nomina. L'interprete incluso per Linux arm64 è previsto da `fetch-python.mjs` ma non è fra quelli scaricati di solito.
+4. **S3 chiede codice, non solo una prova.** `packages/infrastructure/src/entra` oggi conosce solo il token che dice chi è la persona (`id_token`, destinatario l'app): non chiede né verifica un token di accesso per un'API, e il controllo di firma, emittente, destinatario e scadenza è chiuso dentro il flusso del desktop. L'Entra finto (`packages/infrastructure/test/support/fake-entra.ts`) emette solo quel token, accetta solo il ritorno su `http://localhost:<porta>` e non risponde a un browser di un'altra origine. In A1 si estrae il controllo del token in una funzione che il server riuserà (A2) e si estende il finto: scope dell'API, token di accesso, ritorno della web app, CORS.
+5. **A0 non ha una demo**: solo documenti, come R0. La numerazione da 86 parte con A1.

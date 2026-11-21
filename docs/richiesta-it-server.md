@@ -1,0 +1,66 @@
+# Richiesta all'IT: Octo su un server condiviso
+
+Scritta il 21/11/2026. È il testo da mandare all'IT; le parti fra parentesi quadre vanno completate da chi la manda. Il disegno a cui si riferisce è in `architettura-server.md`; lo stato di ogni risposta si tiene in `verifiche-da-fare.md` («A0 — richieste all'IT»). La richiesta sulla posta di Windows resta quella di `richiesta-it-posta.md` e non è ripetuta qui.
+
+---
+
+**Oggetto:** Octo — da applicazione desktop a servizio interno condiviso: che cosa ci serve da voi
+
+Ciao [nome],
+
+Octo è l'applicazione interna che aiuta i project manager a tenere il filo di un progetto: legge le fonti (documenti, tracker, posta, NetSuite), risponde citando la fonte e prepara le bozze dei documenti ricorrenti. Oggi gira solo sul computer del project manager. Vogliamo portarla su un piccolo servizio interno, così che project manager e responsabili di BU la usino anche dal telefono e che le letture non dipendano dal computer acceso di qualcuno.
+
+In breve: un servizio in container (API, un processo che fa le letture pianificate, un database PostgreSQL, un volume con le cartelle dei progetti), una web app servita dallo stesso servizio, e l'app desktop che diventa un client. Si entra solo con l'accesso aziendale (Entra ID); il servizio non conserva password.
+
+Ci servono cinque cose. Per ciascuna diciamo che cosa chiediamo e che cosa ci basta sapere se la risposta è no.
+
+**1. Registrazione in Entra ID**
+
+Octo ha già una registrazione per il solo accesso dal desktop (applicazione pubblica, senza segreto, permessi `openid profile email offline_access`). [ID dell'applicazione]
+
+Chiediamo:
+
+- una registrazione per l'**API di Octo** che esponga uno scope delegato (per esempio `api://[id]/octo.access`), con token di accesso in versione 2 (`accessTokenAcceptedVersion: 2`);
+- per il client, oltre al ritorno `http://localhost` già registrato per il desktop, un **indirizzo di ritorno di tipo «applicazione a pagina singola»** per la web app: `https://[nome host di Octo]/` (codice di autorizzazione con PKCE, nessun segreto);
+- il consenso dell'amministratore allo scope dell'API per il client;
+- un **ruolo dell'app** `Octo.ResponsabileBU`, assegnato a un gruppo che ci indicate voi, così che arrivi nel token nel campo `roles`;
+- la conferma che l'**accesso da un telefono non gestito** dall'azienda è ammesso per questa applicazione, o quali condizioni pone l'accesso condizionato (dispositivo conforme, app approvata, rete).
+
+Non chiediamo permessi di applicazione, né accesso a Graph oltre al profilo di chi entra.
+
+**2. Dove far girare i container**
+
+- Un host (una macchina virtuale basta) con Docker o equivalente, raggiungibile in HTTPS dai telefoni dei project manager: da Internet dietro l'accesso aziendale, oppure solo da VPN se è la vostra regola. [Ci dite voi quale delle due.]
+- Dimensioni di partenza: 4 vCPU, 8 GB di memoria, 100 GB di disco, copie di sicurezza del volume e del database.
+- Un nome host e un certificato.
+- Una cosa tecnica da verificare insieme: una parte facoltativa di Octo esegue calcoli in una sandbox (bubblewrap) dentro il container, che richiede gli *spazi dei nomi utente non privilegiati* sull'host. Se sull'host sono disabilitati, quella sola funzione resta spenta e il resto non cambia.
+- Un secondo punto, che può essere lo stesso host: una macchina **nella rete da cui si raggiunge il data warehouse di NetSuite (DWSI)** senza la VPN personale di un project manager. Lì gira un piccolo lettore che interroga il warehouse in sola lettura e pubblica verso l'API di Octo solo in uscita, in HTTPS, con un token di servizio. L'utente di sola lettura del warehouse resta su quella macchina.
+
+**3. Raggiungibilità dei tracker dei clienti**
+
+Dall'host del punto 2 il servizio deve poter chiamare, in sola lettura e in HTTPS: Jira e Confluence Cloud (`*.atlassian.net`), Azure DevOps (`dev.azure.com`) e [eventuali tracker di clienti raggiungibili solo da reti autorizzate]. Le credenziali sono quelle personali di ogni project manager, custodite cifrate sul servizio. Ci serve sapere se l'host esce con un indirizzo fisso (alcuni clienti autorizzano per indirizzo) e se c'è un proxy in uscita.
+
+**4. Provider del modello linguistico**
+
+Il servizio manda a un modello Claude, a consumo, i passaggi dei documenti di progetto che servono a rispondere. Ci serve sapere:
+
+- quale **provider è approvato per i dati dei clienti** (Anthropic direttamente, oppure tramite Amazon Bedrock, Microsoft Foundry o Google Vertex) e con quale contratto;
+- chi intesta il contratto a consumo e quale tetto mensile di spesa possiamo fissare per il pilota [3-5 persone];
+- se ci sono categorie di documenti che non devono mai essere inviate: Octo permette già di escluderle fonte per fonte.
+
+Indirizzo e credenziale del provider sono configurazione del servizio: cambiarli non richiede modifiche al codice.
+
+**5. Posta su Windows**
+
+Resta valida la richiesta già mandata il [data] (`Mail.Read` delegato per il nuovo Outlook). Con il servizio cambierebbe solo dove finisce la posta scelta dal project manager; la corrispondenza personale continua a non lasciare il computer.
+
+**Che cosa non chiediamo**
+
+- Nessun accesso in scrittura ai sistemi dei clienti, salvo la creazione e il cambio di stato di ticket sul nostro Jira interno, dopo una conferma del project manager.
+- Nessun dato dei clienti nel repository del codice.
+- Nessun segreto dell'applicazione in Entra: i client sono pubblici.
+
+Se è più comodo ne parliamo a voce: [disponibilità].
+
+Grazie,
+[firma]

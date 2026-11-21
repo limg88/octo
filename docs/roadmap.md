@@ -10,19 +10,21 @@ Conclusione: la versione definitiva è il motore di v0 (Claude che legge liberam
 
 ## Decisioni
 
+*Riviste il 21/11/2026*: forma, modello, memoria e server sono cambiati con il piano che porta Octo su un server condiviso; vedi «Architettura su server (A0–A12)». Le righe dicono la decisione di oggi e quella che sostituisce. Fino alla chiusura di A12 il modo locale resta com'è, accanto ai progetti condivisi.
+
 | Tema | Decisione |
 |---|---|
-| Forma | app desktop installabile, Windows e Mac (Electron) |
-| Modello | Claude Code sul seat di ciascun PM, sul suo computer |
-| Memoria | la cartella del progetto è la fonte di verità; lo stato dell'app sta a parte |
+| Forma | un server condiviso con un'API, una web app installabile (telefono e browser) e l'app desktop per Windows e Mac (Electron) come client, che in più acquisisce le fonti del computer. *Fino al 21/11/2026: solo app desktop* |
+| Modello | l'agente Claude gira sul server, sulla cartella del progetto, con una credenziale a consumo dietro un indirizzo configurabile e un tetto per utente; nel modo locale resta Claude Code sul seat del PM. *Fino al 21/11/2026: solo il seat di ciascun PM, sul suo computer* |
+| Memoria | la cartella del progetto resta la fonte di verità delle evidenze, ma per un progetto condiviso sta sul volume del server; lo stato condiviso (punti aperti, decisioni, rischi, bozze, impostazioni) è autorevole in PostgreSQL, con versione e autore, e viene proiettato nella cartella. *Fino al 21/11/2026: cartella sul computer, stato dell'app a parte* |
 | Controlli | il modello propone, il codice controlla dopo: ciò che non è verificato viene marcato, non tolto |
 | Che cosa può fare Claude | leggere tutto il progetto; calcolare e scrivere solo dentro un recinto (vedi «Claude dentro un recinto») |
 | Fonti di T0 | posta e file locali, Azure DevOps, Jira, NetSuite/DWSI |
 | Teams | in T1, tramite l'app «Verbale» |
 | Pseudonimizzazione | tolta (era una scelta prudenziale, non un obbligo) |
-| Server | solo dopo T0, e solo per la memoria distillata (cruscotti e analisi fra progetti) |
+| Server | API, autorizzazione, letture pianificate e agente: è il posto dove vive un progetto condiviso. *Rovescia* «solo per la memoria distillata»: il server del distillato di T2 non si fa |
 | Parole | «deliverable» e «istruzioni»; il termine «ricette» non si usa |
-| Manutenzione | una persona: codice sotto le 50.000 righe effettive, interfaccia sotto le 20.000 (vedi «Tetto del codice») |
+| Manutenzione | una persona: pacchetti condivisi e desktop sotto le 50.000 righe effettive, interfaccia sotto le 20.000, programmi del server sotto le 12.000 a parte (vedi «Tetto del codice») |
 | Repository | privato; nessun dato di clienti, demo su dati sintetici |
 
 ### Tetto del codice (deciso il 18/11/2026)
@@ -45,11 +47,13 @@ Dove sta il codice al 18/11/2026:
 | Connettori | 5.600 |
 | Casi d'uso | 5.600 |
 
-Per misurarlo:
+Per misurarlo (dal 21/11/2026, tre conti: condiviso e desktop, interfaccia, server; la regola di conteggio non cambia):
 
 ```bash
-find packages/*/src apps/*/src \( -name '*.ts' -o -name '*.tsx' \) -print0 | xargs -0 cat | grep -vE '^\s*$|^\s*(//|/\*|\*)' | wc -l
+bash scripts/measure-lines.sh
 ```
+
+Fino al 21/11/2026 il comando era uno solo, su `packages/*/src` e `apps/*/src`: con i programmi del server sotto `apps/` li conterebbe nel tetto dei 50.000, quindi non si usa più. Sui sorgenti di oggi i due danno lo stesso numero.
 
 ### Claude dentro un recinto (deciso il 18/11/2026)
 
@@ -77,7 +81,7 @@ Ogni fetta finisce con qualcosa di usabile su un progetto reale. La successiva p
 | Tappa | Contenuto | Criterio di uscita |
 |---|---|---|
 | **T1** | integrazione con «Verbale» per Teams (fatta: le riunioni esportate da Verbale entrano nel progetto, demo 25); verbali (fatti: il deliverable «verbale» parte dalla riunione importata); condivisione della cartella su SharePoint (da fare) | due persone sullo stesso progetto; le riunioni entrano senza intervento |
-| **T2** | cruscotto economico; server del distillato; deleghe del project manager su una commessa (`docs/identita-e-login.md`) | i numeri coincidono con NetSuite; una domanda su 3 progetti con risposta citata |
+| **T2** | cruscotto economico; ~~server del distillato~~ (non si fa: vedi «Architettura su server»); deleghe del project manager su una commessa (`docs/identita-e-login.md`, ora incremento A8) | i numeri coincidono con NetSuite; una domanda su 3 progetti con risposta citata |
 | **T3** | aggiornamento automatico; 3-5 PM | metriche dei 90 giorni raggiunte |
 
 ## Roadmap approvata il 18/11/2026 (R0–R7)
@@ -99,6 +103,47 @@ Totali di partenza, misurati il 18/11/2026 con il comando di «Tetto del codice�
 | R7 | Ciò che resta di T1 e T2 | due persone su SharePoint; server del distillato (programma a parte) | da stimare dopo R2 | — | — | — | — |
 
 Regole di lavoro: un ramo per incremento, creato dal precedente; alla chiusura suite e copertura, demo da `demo/60-…`, misura delle righe, «Stato», commit. Un criterio che chiede il PM, il pilota, il suo PC o giorni di calendario si chiude nel codice e la verifica mancante va in [verifiche-da-fare.md](verifiche-da-fare.md): l'incremento risulta «codice chiuso, criterio da verificare», mai «raggiunto».
+
+## Architettura su server (A0–A12), approvata il 21/11/2026
+
+Octo passa da app desktop con la cartella sul computer a uno spazio di lavoro condiviso: server con API, web app installabile, Electron come client. Architettura, regole e criteri sono in [architettura-server.md](architettura-server.md); qui c'è l'ordine di lavoro e, sotto «Stato», l'esito di ogni incremento.
+
+Decisioni di questa roadmap che il piano rovescia:
+
+| Era scritto | Diventa |
+|---|---|
+| «Server: solo dopo T0, e solo per la memoria distillata» | il server tiene i progetti condivisi: cartella, stato, permessi, letture, agente |
+| «Modello: Claude Code sul seat di ciascun PM» | per i progetti condivisi l'agente gira sul server con una credenziale a consumo e un tetto per utente |
+| «La cartella del progetto è la fonte di verità» | resta vero per le evidenze, ma la cartella sta sul server; lo stato condiviso è autorevole in PostgreSQL e proiettato nella cartella |
+| «Tutto gira sul computer del PM … Nessun server, nessuna richiesta all'IT» (F2) | le letture di Jira, Azure DevOps e Confluence le fa il worker a PC spento; NetSuite la legge un lettore remoto nella rete aziendale |
+| «La credenziale non sta nella cartella del progetto: è cifrata dall'archivio del sistema operativo» (F2) | per i progetti condivisi le credenziali delle fonti sono personali e cifrate sul server |
+| «Deleghe: non fatte, aspettano il server (T2)»; R7 «server del distillato» | le deleghe sono l'incremento A8; il server del distillato non si fa |
+| «Non fatto: unire le modifiche concorrenti ai registri (vince l'ultima)» (cartella condivisa) | ogni scrittura sullo stato condiviso porta la versione letta; il conflitto si mostra (A5) |
+| «Non fatto: cambio di stato … di ticket esistenti» (R6d) | il cambio di stato di un ticket Jira, con conferma e rilettura, è in A7 |
+
+Restano com'erano: il motore (Claude che legge liberamente la cartella, in sola lettura), il controllo delle citazioni, il catalogo dei deliverable, il recinto, la memoria curata, «Chiudi la giornata». Brainy resta fuori. La cartella condivisa su SharePoint (T1) non prosegue: la sostituisce il progetto condiviso sul server.
+
+**Rami.** Tutto il piano vive sul ramo di integrazione `feat/server-architecture`, creato da `main`. Ogni incremento ha un ramo suo (`feat/aN-…`), creato da quello di integrazione, e ci rientra alla chiusura. In `main` si entra una volta sola, alla fine di A12. Le correzioni fatte su `main` nel frattempo si portano nel ramo di integrazione con un merge, mai al contrario. `main` resta la versione installata e da cui escono le release.
+
+**Transizione.** Fino ad A12 il desktop tiene due tipi di progetto: locale, com'è oggi, e condiviso. Demo e test girano solo sul progetto sintetico «Aurora» e sui sistemi finti di `demo/lib`.
+
+| # | Incremento | Criterio di uscita |
+|---|---|---|
+| A0 | Decisioni e richieste (solo documenti) | documenti scritti; richiesta all'IT pronta da mandare |
+| A1 | Prove d'arresto S1–S4 | esito scritto per ciascuna; S1 fallita ferma il piano |
+| A2 | Scheletro del server | elenco dei progetti via HTTP solo per chi ha un ruolo; un utente di un'altra organizzazione è rifiutato |
+| A3 | Interfaccia condivisa | «Oggi» di un progetto di prova letto dal telefono (390×844) e dal desktop, stessa interfaccia |
+| A4 | Ingestione e cartella sul server | «Aurora» importato: conteggi uguali, collegamenti validi, ripetere l'import non duplica |
+| A5 | Stato condiviso con versioni | due utenti cambiano lo stesso punto: entrambi vedono il conflitto, lo storico dice chi ha scelto |
+| A6 | Motore sul server | una domanda dal telefono con citazione verificata e passaggio apribile; oltre il tetto la richiesta è rifiutata; dopo una revoca cronologia e citazioni non si aprono |
+| A7 | Letture a PC spento | a desktop chiuso i file della fonte si aggiornano; token scaduto e «nessuna novità» sono stati diversi |
+| A8 | DWSI e BU | connessione interrotta a metà: resta il periodo precedente e il nuovo tentativo non duplica; il responsabile di BU vede gli indicatori e non i documenti |
+| A9 | Desktop come client | una riunione esportata da Verbale si legge dal telefono; una mail personale non sale |
+| A10 | Export e riconciliazione | API, export e mail sullo stesso ticket: un solo ticket, precedenza spiegata, storico ricostruibile anche fuori ordine |
+| A11 | Deliverable e SAL | un SAL per il cliente con le sole evidenze `cliente`, verificato e approvato dal telefono |
+| A12 | Chiusura del pilota | ogni prova del pilota ha un esito scritto; i due tetti rispettati |
+
+Regole di lavoro: quelle di R0–R7. Alla chiusura di un incremento suite e copertura, demo da `demo/86-…`, misura dei tre conti con `bash scripts/measure-lines.sh`, «Stato», commit. Ciò che chiede l'IT, il pilota o giorni di calendario si chiude nel codice e la verifica mancante va in [verifiche-da-fare.md](verifiche-da-fare.md): l'incremento risulta «codice chiuso, criterio da verificare», mai «raggiunto».
 
 ## Metriche dei primi 90 giorni
 - deliverable reali prodotti a settimana per PM;
@@ -138,6 +183,16 @@ Da qui riparte una sessione nuova: l'ultimo incremento chiuso dice il ramo su cu
 | R6c | `feat/r6c-esiti-prova` | **codice chiuso il 18/11/2026, criterio da verificare** (R6c.1-R6c.16 in `verifiche-da-fare.md`). Esiti della prova da zero sul primo progetto reale: 24 rilievi, sei incrementi (I1–I6), un commit per incremento; esito di ciascuno in `esiti-prova-deem.md`. Fatto: le sezioni aperte restano montate e una richiesta a Claude sopravvive al cambio di sezione; «Commessa» legge i mesi che mancano uno alla volta e lo dice; «Oggi» mostra ciò che tocca al PM, e le riunioni dubbie aspettano in «Da assegnare» (regola, poi Claude con il modello piccolo, poi il PM); tu o lei per persona; rilettura critica breve, correggibile un rilievo alla volta; allegati in «Chiedi»; lettore delle fonti dentro Octo; colonne ridimensionabili; glossario delle sigle; logo del polpo; previsionale reimpaginato. Uscita la segnalazione «riunione senza progetto» di «Oggi». **Non fatto**: i tempi veri di «Sintesi» sul progetto reale (R6c.2). `pnpm e2e` e gli e2e delle sezioni arrivano a «ok» tranne `e2e:condivisa`, che falliva già su R6b allo stesso passo. Build Mac arm64 non firmata rifatta, versione invariata. Fuori dal conto: testo del catalogo, PNG del logo | `demo/68-richieste-che-restano` … `demo/72-trasversali` | — → 2.361 righe (1.436 di interfaccia) | — → 459 (324 di interfaccia) | **45.399** | **18.432** |
 | R6d | `feat/r6d-esiti-seconda-prova` | **codice chiuso il 19/11/2026, criterio da verificare** (R6d.1-R6d.11 in `verifiche-da-fare.md`). Esiti della seconda prova sul progetto reale: dieci rilievi, cinque incrementi (J1–J5) più la chiusura, un commit per incremento; esito di ciascuno in `esiti-seconda-prova.md`. Fatto: una riunione è del progetto solo se partecipa una persona della squadra (calendario e parole scelgono solo fra i progetti che passano questo controllo; una già importata esce con i suoi punti); colonne da trascinare in tutte le tabelle con un solo meccanismo; logo su tessera chiara in tema scuro; deliverable in scrittura in elenco; «Chiedi» ridisegnata come una chat; rilettura critica di al massimo 5 rilievi da una riga; «Memoria del progetto» a parte nel catalogo; **prima scrittura fuori dal progetto**: i ticket mancanti dell'allineamento creati sul Jira interno, solo quelli spuntati e dopo una conferma, con un client che può fare solo `POST /rest/api/3/issue` e il registro di ciò che è stato scritto. Non fatto: cambio di stato e modifica di ticket esistenti; Azure DevOps in scrittura | `demo/73-riunioni-della-squadra` … `demo/77-ticket-su-jira` | — → 2.302 righe di diff (1.680 di interfaccia) | — → 537 | 45.399 → **46.201** | 18.432 → **18.843** |
 | R7 | — | escluso da questo giro | | | | | |
+
+### Stato del piano A0–A12
+
+Da qui riparte una sessione nuova: ramo di integrazione `feat/server-architecture`; l'ultimo incremento chiuso dice il prossimo da aprire. I tre conti sono misurati alla chiusura con `bash scripts/measure-lines.sh`.
+
+Misura all'apertura (21/11/2026, `main` a `37bd9a1`): **46.888** condiviso e desktop, **19.491** interfaccia, **0** server. Suite all'apertura: 1.493 test, copertura 97% delle righe e 90% dei rami. La roadmap si fermava alla misura di R6d (46.201 e 18.843): le demo 78-85, entrate in `main` dopo, hanno aggiunto circa 690 righe, di cui 650 di interfaccia.
+
+| # | Ramo | Stato | Demo | Condiviso e desktop | Interfaccia | Server |
+|---|---|---|---|---|---|---|
+| A0 | `feat/a0-decisioni` | **chiuso il 21/11/2026**. Solo documenti: `architettura-server.md`, decisioni rovesciate qui sopra, decisioni aperte chiuse in `PRODUCT.md`, `richiesta-it-server.md` pronta (mandarla è la voce A0.1 di `verifiche-da-fare.md`). Aggiunto `scripts/measure-lines.sh`. Nessun codice dell'app, quindi nessuna demo. **Aperto, da decidere prima di A3**: il tetto dell'interfaccia (`architettura-server.md` §8) | — | 46.888 | 19.491 | 0 |
 
 ## Scelte prese durante F1
 - **Claude in modalità ristretta** (`--restricted --strict-mcp-config`), con i soli strumenti Read, Grep e Glob:
