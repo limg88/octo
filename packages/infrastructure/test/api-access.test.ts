@@ -8,6 +8,7 @@ const TENANT = '11111111-2222-3333-4444-555555555555'
 const CLIENT = 'octo-test'
 const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
 const PERSON = { id: 'u-1', name: 'Paola Verdi', email: 'pm@example.test' }
+const GUEST = { id: 'u-2', name: 'Ospite', email: 'ospite@altrove.example', guest: true }
 
 const codeOf = (promise: Promise<unknown>): Promise<string> =>
   promise.then(
@@ -46,6 +47,7 @@ describe('the access token for the API of Octo', () => {
       tenantId: TENANT,
       clientId: CLIENT,
       person: PERSON,
+      others: [GUEST],
       api: API,
       roles: ['Octo.ResponsabileBU'],
     })
@@ -167,5 +169,9 @@ describe('the access token for the API of Octo', () => {
       globalThis.fetch = realFetch
     }
     expect((await verify(good)).identity.id).toBe('u-1')
+  })
+
+  it('refuses a guest of the organization, invited from another one', async () => {
+    expect(await codeOf(verifier()(entra.accessTokenOf(GUEST.email)))).toBe('sign_in_refused')
   })
 })

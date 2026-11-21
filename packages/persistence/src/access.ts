@@ -1,21 +1,22 @@
 import type { AuditLog, Memberships, SharedProjects } from '@octo/application'
-import { identityAddresses } from '@octo/domain'
+import { signInAddressOf } from '@octo/domain'
 import type { OctoDatabase } from './database.ts'
 
 /**
  * The roles of a person, from the database. Today only the owners the company system names, by
- * address; delegations and the BU come with their increment.
+ * the address they sign in with, never by the mail address a token carries, which the
+ * organization does not vouch for; delegations and the BU come with their increment.
  */
 export function createPgMemberships(db: OctoDatabase): Memberships {
   return {
     async of(identity) {
-      const addresses = identityAddresses(identity)
-      if (addresses.length === 0) return []
+      const address = signInAddressOf(identity)
+      if (address === null) return []
       const rows = await db
         .selectFrom('project_owner')
         .select('project_id')
         .distinct()
-        .where('email', 'in', addresses)
+        .where('email', '=', address)
         .execute()
       return rows.map((row) => ({ projectId: row.project_id, role: 'owner' as const }))
     },
