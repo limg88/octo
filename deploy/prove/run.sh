@@ -11,9 +11,12 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 IMAGE=octo-prove
 # The sandbox needs unprivileged user namespaces, which the default seccomp profile of Docker
-# refuses, and mounts its own /proc, which Docker refuses while it masks parts of the real one.
-# This is what S2 found; what the real host allows is in docs/verifiche-da-fare.md.
-SANDBOX_OPTIONS=(--security-opt seccomp=unconfined --security-opt systempaths=unconfined)
+# refuses: the profile of the fence is that default plus the five calls bubblewrap makes. It also
+# mounts its own /proc, which the kernel refuses while Docker masks parts of the real one: no
+# profile changes that. This is what S2 found; what the real host allows is in
+# docs/verifiche-da-fare.md.
+FENCE_PROFILE="$PWD/deploy/server/seccomp-recinto.json"
+SANDBOX_OPTIONS=(--security-opt "seccomp=$FENCE_PROFILE" --security-opt systempaths=unconfined)
 
 if [ -z "${OCTO_LLM_API_KEY:-}" ] && [ -z "${OCTO_LLM_OAUTH_TOKEN:-}" ] && [ -f .env.local ]; then
   set -a
@@ -46,7 +49,10 @@ sandbox() {
   local probe='bwrap --ro-bind / / --proc /proc --dev /dev --unshare-all --die-with-parent true'
   echo "== sandbox, default profile of Docker"
   docker run --rm "$IMAGE" sh -c "$probe" && echo "starts" || echo "does not start"
-  echo "== sandbox, ${SANDBOX_OPTIONS[*]}"
+  echo "== sandbox, profile of the fence alone"
+  docker run --rm --security-opt "seccomp=$FENCE_PROFILE" "$IMAGE" sh -c "$probe" \
+    && echo "starts" || echo "does not start"
+  echo "== sandbox, profile of the fence and systempaths=unconfined"
   docker run --rm "${SANDBOX_OPTIONS[@]}" "$IMAGE" sh -c "$probe" && echo "starts" || echo "does not start"
 }
 

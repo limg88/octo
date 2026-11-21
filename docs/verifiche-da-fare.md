@@ -174,7 +174,7 @@ Esiti in `prove-arresto.md`.
 |---|---|---|---|---|
 | A1.1 | S4: accesso Entra vero da un telefono non gestito | Dopo la risposta dell'IT (A0.2): apri la web app dal telefono personale ed entra | Si entra, oppure è scritto quale regola dell'accesso condizionato lo impedisce | da fare |
 | A1.2 | S3 su un Entra vero: il token di accesso ha la forma attesa | Con la registrazione dell'API: entra dal desktop e dal browser, poi guarda destinatario (`aud`), emittente (`iss`), permesso (`scp`) e ruoli (`roles`) del token | Il verificatore di Octo lo accetta senza modifiche; se no, è scritto che cosa differisce | da fare |
-| A1.3 | S2 sull'host vero: la sandbox parte nel container | Sull'host dei container: `bash deploy/prove/run.sh sandbox` | È scritto con quali opzioni parte (profilo seccomp, maschere di `/proc`), o che non parte | da fare |
+| A1.3 | S2 sull'host vero: la sandbox parte nel container | Sull'host dei container: `bash deploy/prove/run.sh sandbox` | Parte con il profilo del recinto e `systempaths=unconfined` (terza riga dell'uscita), o è scritto che non parte | da fare |
 | A1.4 | S1 con la credenziale a consumo del pilota | Con `OCTO_LLM_API_KEY` del provider scelto: `bash deploy/prove/run.sh s1` | La prova passa con `credential: provider`; il costo della domanda è confrontato con quello fatturato | da fare |
 
 ## A2 — scheletro del server
