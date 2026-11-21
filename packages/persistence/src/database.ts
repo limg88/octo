@@ -19,7 +19,13 @@ export type Database = {
     changed: number | null
     unchanged: number | null
   }
-  acquisition_part: { acquisition_id: string; path: string; sha256: string; size: string }
+  acquisition_part: {
+    project_id: string
+    acquisition_id: string
+    path: string
+    sha256: string
+    size: string
+  }
   /** A file of the folder of a project: stable for its path, whatever its content becomes. */
   evidence: { id: string; project_id: string; path: string; class: Generated<string> }
   evidence_revision: {
@@ -27,8 +33,35 @@ export type Database = {
     revision: number
     sha256: string
     size: string
+    project_id: string
     acquisition_id: string
     at: Date
+  }
+  /** A record of the state the people of a project share, as it is now. */
+  shared_record: {
+    project_id: string
+    kind: string
+    id: string
+    version: number
+    value: unknown
+    author_id: string
+    author_name: string
+    at: Date
+  }
+  /** Every version a record had, and every choice between two versions: written, never changed. */
+  shared_record_history: {
+    entry: Generated<string>
+    project_id: string
+    kind: string
+    id: string
+    version: number
+    value: unknown
+    author_id: string
+    author_name: string
+    at: Date
+    how: string
+    over_id: string | null
+    over_name: string | null
   }
   audit_event: {
     id: Generated<string>

@@ -2,10 +2,13 @@ import type { AgentProgress, TodayView as View } from '@octo/application'
 import {
   CLIENT_TRACKER_NAME,
   type HiddenItem,
+  type HistoryEntry,
   type HoursPersonFact,
   isToDo,
   type MailTurn,
   meetingKey,
+  type OpenPoint,
+  type OpenPointChange,
   type Project,
   TODAY_LIMIT,
   type TodayItem,
@@ -18,7 +21,12 @@ import {
   type WeekView,
 } from '@octo/domain'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ErrorCode, OctoApi, TodayDecisionChoice } from './api.ts'
+import type {
+  ErrorCode,
+  OctoApi,
+  PointConflict as PointConflictOf,
+  TodayDecisionChoice,
+} from './api.ts'
 import {
   type BugFilter,
   GROUP_OF,
@@ -29,6 +37,7 @@ import {
 import { type DataColumn, DataTable } from './DataTable.tsx'
 import { Failure } from './Failure.tsx'
 import { dateTimeText, messages, progressText } from './messages.ts'
+import { PointConflict } from './PointConflict.tsx'
 import { RiskRegister } from './RiskRegister.tsx'
 import { BusyButton, Waiting } from './Spinner.tsx'
 import type { Section } from './sections.ts'
@@ -75,6 +84,8 @@ type TodayApi = Pick<
   | 'addOpenPoint'
   | 'updateOpenPoint'
   | 'confirmOpenPoint'
+  | 'resolveOpenPoint'
+  | 'openPointHistory'
 >
 
 type Props = {
@@ -139,6 +150,12 @@ const pathOf = (item: TodayItem): string | null =>
   'path' in item.facts && typeof item.facts.path === 'string' ? item.facts.path : null
 
 /** The page the PM opens every morning: what to do today, where it comes from, where it is put right. */
+type Clash = {
+  conflict: PointConflictOf | null
+  change: OpenPointChange
+  history: HistoryEntry<OpenPoint>[] | null
+}
+
 export function TodayView({
   api,
   project,
@@ -165,6 +182,8 @@ export function TodayView({
   const [ownFocus, setOwnFocus] = useState<TodayFocus>(NO_TODAY_FOCUS)
   const [decided, setDecided] = useState<Decided | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
+  /** Two versions of a point to choose between, then the history of the point. */
+  const [clash, setClash] = useState<Clash | null>(null)
   /** The day and project Claude was already asked for by this page: never twice by itself. */
   const asked = useRef<string | null>(null)
   /** The recorded meetings Claude was already asked to read by this page: never twice by itself. */
@@ -369,6 +388,39 @@ export function TodayView({
     if (live.current !== projectId) return
     if (result.ok) show(result.value)
     else setError(result.code)
+  }
+
+  /**
+   * Changes a point. On a shared project somebody may have changed it meanwhile: then nothing was
+   * written, and the two versions are shown for the person to choose.
+   */
+  async function updatePoint(pointId: string, change: OpenPointChange) {
+    const projectId = project.id
+    setError(null)
+    const result = await api.updateOpenPoint(projectId, pointId, change)
+    if (live.current !== projectId) return
+    if (result.ok) return show(result.value)
+    if (result.conflict) setClash({ conflict: result.conflict, change, history: null })
+    else setError(result.code)
+  }
+
+  /** Keeps one of the two versions shown, then shows the history of the point: who chose what. */
+  async function keepVersion(keep: 'mine' | 'theirs') {
+    const projectId = project.id
+    if (!clash?.conflict || !api.resolveOpenPoint) return
+    const { conflict, change } = clash
+    const result = await api.resolveOpenPoint(projectId, conflict, change, keep)
+    if (live.current !== projectId) return
+    // Somebody wrote again while the person chose: the choice is asked again, on what is there.
+    if (!result.ok && result.conflict) return setClash({ ...clash, conflict: result.conflict })
+    if (!result.ok) {
+      setClash(null)
+      return setError(result.code)
+    }
+    show(result.value)
+    const history = await api.openPointHistory?.(projectId, conflict.id)
+    if (live.current !== projectId) return
+    setClash(history?.ok ? { conflict: null, change, history: history.value } : null)
   }
 
   /** Hands a file of the project to the system; the row says so while the system takes it. */
@@ -614,6 +666,15 @@ export function TodayView({
         </div>
       )}
 
+      {clash && (
+        <PointConflict
+          conflict={clash.conflict}
+          history={clash.history}
+          onKeep={(keep) => void keepVersion(keep)}
+          onClose={() => setClash(null)}
+        />
+      )}
+
       <TodayPoints
         brief={view.points}
         day={view.day}
@@ -622,9 +683,7 @@ export function TodayView({
         judging={judging}
         onClose={() => void closeDay()}
         onAdd={(point) => void changePoints(() => api.addOpenPoint(project.id, point))}
-        onUpdate={(pointId, change) =>
-          void changePoints(() => api.updateOpenPoint(project.id, pointId, change))
-        }
+        onUpdate={(pointId, change) => void updatePoint(pointId, change)}
         onConfirm={(pointId, resolved) =>
           void changePoints(() => api.confirmOpenPoint(project.id, pointId, resolved))
         }

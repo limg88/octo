@@ -4,6 +4,7 @@ import type {
   Action,
   AdoFeedConfig,
   ArchivedMail,
+  Author,
   Backup,
   ConversationTurn,
   DashboardSettings,
@@ -26,6 +27,7 @@ import type {
   ForecastSettings,
   Glossary,
   GlossaryEntry,
+  HistoryEntry,
   HoursPeriod,
   HoursSettings,
   Identity,
@@ -66,7 +68,9 @@ import type {
   TodaySettings,
   TrackerHours,
   UpdateProgress,
+  Versioned,
   WarehouseFeedConfig,
+  WritingKind,
 } from '@octo/domain'
 
 /** What the agent is doing right now, in terms a PM can read. */
@@ -987,8 +991,8 @@ export interface Acquisitions {
   /** Keeps a new acquisition, open. */
   open(acquisition: Acquisition): Promise<void>
   /** Keeps a part received; the same path sent again replaces what was announced for it. */
-  addPart(acquisitionId: string, part: EvidencePart): Promise<void>
-  parts(acquisitionId: string): Promise<EvidencePart[]>
+  addPart(projectId: string, acquisitionId: string, part: EvidencePart): Promise<void>
+  parts(projectId: string, acquisitionId: string): Promise<EvidencePart[]>
   /** Every file of the project as the register knows it now. */
   register(projectId: string): Promise<RegisteredEvidence[]>
   /** All or nothing: the revisions enter the register and the acquisition has its outcome. */
@@ -1011,6 +1015,41 @@ export interface EvidenceContents {
   place(projectId: string, path: string, sha256: string): Promise<void>
   /** A content kept; null when it never was. */
   read(projectId: string, sha256: string): Promise<Uint8Array | null>
+}
+
+/** The kinds of record the people of a project share. */
+export type SharedKind = 'open_point'
+
+/**
+ * The state the people of a shared project write together, record by record, each with its
+ * version and its history. A writing says the version its author read: it is refused when the
+ * record moved on in the meantime.
+ */
+export interface SharedRecords {
+  list(projectId: string, kind: SharedKind): Promise<Versioned<unknown>[]>
+  /**
+   * Writes the next version when the record is still at `expected` (0: it must not exist yet),
+   * with its line of history; null when it is not, and then nothing was written.
+   */
+  write(
+    projectId: string,
+    kind: SharedKind,
+    record: { id: string; value: unknown; expected: number },
+    by: { author: Author; at: Date; how: WritingKind; over: Author | null },
+  ): Promise<Versioned<unknown> | null>
+  /** Adds a line to the history of a record without changing it: a choice that wrote nothing. */
+  note(
+    projectId: string,
+    kind: SharedKind,
+    entry: Versioned<unknown>,
+    by: { author: Author; at: Date; how: WritingKind; over: Author | null },
+  ): Promise<void>
+  history(projectId: string, kind: SharedKind, id: string): Promise<HistoryEntry<unknown>[]>
+}
+
+/** What the shared state looks like as a text of the project, written after every change. */
+export interface ProjectProjection {
+  write(projectId: string, path: string, text: string): Promise<void>
 }
 
 /** Where the releases of Octo are published. */

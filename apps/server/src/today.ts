@@ -19,7 +19,13 @@ import {
   settingsOwnedBy,
   type TodayView,
 } from '@octo/application'
-import { DomainError, type Identity, type Project, type SharedProject } from '@octo/domain'
+import {
+  DomainError,
+  type Identity,
+  type OpenPointRegister,
+  type Project,
+  type SharedProject,
+} from '@octo/domain'
 import {
   createClaudeTodayJudge,
   createConnectorFeedReader,
@@ -80,7 +86,12 @@ export type TodayOnServer = (person: Identity, project: SharedProject) => Promis
  * The page of the day of a shared project for a person: what is of the project is read from its
  * folder, what is of the person (what they put away, their settings) from a folder of their own.
  */
-export function createTodayOnServer(dataFolder: string, now: () => Date): TodayOnServer {
+export function createTodayOnServer(
+  dataFolder: string,
+  now: () => Date,
+  /** The open points of a shared project: on the server they are state shared with versions. */
+  points: (projectId: string) => Promise<OpenPointRegister>,
+): TodayOnServer {
   const clock = { now }
   const files = createFsProjectFiles()
   const writer = createFsMemoryWriter()
@@ -176,6 +187,8 @@ export function createTodayOnServer(dataFolder: string, now: () => Date): TodayO
       sources,
       feeds,
       team,
+      // What a signal that went away closes by itself comes with the readings on the server.
+      points: { settle: () => points(shared.id) },
       risks: createRisks({ store: createFsRiskRegisterStore(), writer, judge, evidence, clock }),
       files,
       store: createJsonTodayStore(personFolder, projectOf),

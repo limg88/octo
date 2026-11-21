@@ -147,6 +147,28 @@ export const messages = {
       fold: 'Riduci',
       unfold: 'Espandi',
       none: 'Nessun open point in coda',
+      conflict: {
+        title: 'Qualcun altro ha cambiato questo punto',
+        intro: (name: string) =>
+          `Mentre lo guardavi, ${name} ha scritto una versione diversa. Nulla di tuo è stato scritto: scegli quale tenere.`,
+        mine: 'La tua',
+        theirs: (name: string) => `Quella di ${name}`,
+        keepMine: 'Tieni la mia',
+        keepTheirs: (name: string) => `Tieni quella di ${name}`,
+        fields: { title: 'Titolo', owner: 'Di chi è', due: 'Scadenza', state: 'Stato' },
+        noOwner: 'nessuno',
+        noDue: 'nessuna',
+        states: { open: 'aperto', resolved: 'chiuso', dropped: 'non è un punto' },
+        history: 'Storico del punto',
+        close: 'Fatto',
+        how: {
+          written: (who: string) => `${who} ha scritto`,
+          chose_mine: (who: string, over: string) =>
+            `${who} ha tenuto la propria versione al posto di quella di ${over}`,
+          chose_theirs: (who: string, over: string) =>
+            `${who} ha tenuto la versione di ${over} al posto della propria`,
+        },
+      },
       others: (count: number) =>
         count === 1 ? '1 punto di un’altra persona' : `${count} punti di altre persone`,
       othersList: 'Open point di altre persone',
@@ -2045,6 +2067,7 @@ const errors: Record<ErrorCode, string> = {
   acquisition_incomplete:
     'L’acquisizione non è completa: mancano dei file. Nulla è stato pubblicato.',
   acquisition_not_found: 'Il server non conosce questa acquisizione.',
+  conflict: 'Qualcun altro ha cambiato la stessa cosa mentre la guardavi. Nulla è stato scritto.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',
   risk_invalid: 'Questo rischio non c’è più nel registro.',
   open_point_invalid: 'Questo open point non c’è più, o gli manca il titolo.',

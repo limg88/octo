@@ -8,6 +8,7 @@ import {
   type AcquisitionOutcome,
   type EvidencePart,
   evidencePathOf,
+  IMPORT_SOURCE,
   type RegisteredEvidence,
 } from '@octo/domain'
 
@@ -61,7 +62,9 @@ export function createHttpIngestionClient(options: HttpIngestionOptions): Ingest
 
   return {
     async open(id, input) {
-      await call('PUT', of(id), input)
+      // An import is opened where the server asks who may configure the project.
+      const imported = input.source === IMPORT_SOURCE
+      await call('PUT', imported ? `/imports/${encodeURIComponent(id)}` : of(id), input)
     },
     async upload(id, part, content) {
       const query = new URLSearchParams({ path: part.path, sha256: part.sha256 })
@@ -173,7 +176,7 @@ export async function importProject(options: {
   const naming = createHash('sha256').update(JSON.stringify(expected)).digest('hex')
   const acquisitionId = `import-${naming.slice(0, 32)}`
 
-  await client.open(acquisitionId, { source: 'import', mode: 'full' })
+  await client.open(acquisitionId, { source: IMPORT_SOURCE, mode: 'full' })
   for (const part of parts) {
     await client.upload(acquisitionId, { path: part.path, sha256: part.sha256 }, part.content)
   }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TodayView } from '@octo/application'
 import { type AuditEvent, createAccessPolicy } from '@octo/application'
-import type { Identity, Membership, SharedProject } from '@octo/domain'
+import { type Identity, type Membership, NO_OPEN_POINTS, type SharedProject } from '@octo/domain'
 import { createAccessTokenVerifier } from '@octo/infrastructure'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -29,9 +29,17 @@ const refused = async (): Promise<never> => {
   throw new Error('not reached')
 }
 const NO_INGESTION = { open: refused, upload: refused, confirm: refused, register: refused }
+const NO_POINTS = {
+  view: refused,
+  add: refused,
+  update: refused,
+  keepTheirs: refused,
+  history: refused,
+}
 const NOT_USED = {
   today: async () => PAGE,
   ingestion: NO_INGESTION,
+  points: NO_POINTS,
   web: null,
   webFolder: null,
 }
@@ -83,6 +91,10 @@ describe('the API of the server', () => {
         return PAGE
       },
       ingestion: NO_INGESTION,
+      points: {
+        ...NO_POINTS,
+        view: async () => ({ register: NO_OPEN_POINTS, versions: { 'p-1': 2 } }),
+      },
       web: WEB,
       webFolder,
     })
@@ -211,7 +223,10 @@ describe('the API of the server', () => {
   it('gives the page of the day of a project to who works on it, composed for that person', async () => {
     const response = await call('/api/projects/aurora/today', entra.accessTokenOf())
 
-    expect([response.statusCode, response.json()]).toEqual([200, PAGE])
+    expect([response.statusCode, response.json()]).toEqual([
+      200,
+      { ...PAGE, pointVersions: { 'p-1': 2 } },
+    ])
     expect(asked.map(([person, projectId]) => [person.id, projectId])).toEqual([
       ['u-paola', 'aurora'],
     ])

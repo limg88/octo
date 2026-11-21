@@ -47,19 +47,27 @@ export function createPgAcquisitions(db: OctoDatabase): Acquisitions {
         .execute()
     },
 
-    async addPart(acquisitionId, part) {
+    async addPart(projectId, acquisitionId, part) {
       const values = { sha256: part.sha256, size: String(part.size) }
       await db
         .insertInto('acquisition_part')
-        .values({ acquisition_id: acquisitionId, path: part.path, ...values })
-        .onConflict((conflict) => conflict.columns(['acquisition_id', 'path']).doUpdateSet(values))
+        .values({
+          project_id: projectId,
+          acquisition_id: acquisitionId,
+          path: part.path,
+          ...values,
+        })
+        .onConflict((conflict) =>
+          conflict.columns(['project_id', 'acquisition_id', 'path']).doUpdateSet(values),
+        )
         .execute()
     },
 
-    async parts(acquisitionId) {
+    async parts(projectId, acquisitionId) {
       const rows = await db
         .selectFrom('acquisition_part')
         .select(['path', 'sha256', 'size'])
+        .where('project_id', '=', projectId)
         .where('acquisition_id', '=', acquisitionId)
         .orderBy('path')
         .execute()
@@ -109,6 +117,7 @@ export function createPgAcquisitions(db: OctoDatabase): Acquisitions {
               revision: change.revision,
               sha256: change.sha256,
               size: String(change.size),
+              project_id: acquisition.projectId,
               acquisition_id: acquisition.id,
               at,
             })
@@ -118,6 +127,7 @@ export function createPgAcquisitions(db: OctoDatabase): Acquisitions {
           .updateTable('acquisition')
           .set({ published_at: at, ...outcome })
           .where('id', '=', acquisition.id)
+          .where('project_id', '=', acquisition.projectId)
           .execute()
       })
     },

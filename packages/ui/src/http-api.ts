@@ -1,6 +1,18 @@
 import type { SessionView, SharedProjectView, TodayView } from '@octo/application'
-import { DOMAIN_ERROR_CODES, type DomainErrorCode, type Project } from '@octo/domain'
-import { type ErrorCode, type OctoApi, type Result, UNEXPECTED_ERROR } from './api.ts'
+import {
+  DOMAIN_ERROR_CODES,
+  type DomainErrorCode,
+  type HistoryEntry,
+  type OpenPoint,
+  type Project,
+} from '@octo/domain'
+import {
+  type ErrorCode,
+  type OctoApi,
+  type PointConflict,
+  type Result,
+  UNEXPECTED_ERROR,
+} from './api.ts'
 import type { WebSignIn } from './web-sign-in.ts'
 
 /**
@@ -9,8 +21,21 @@ import type { WebSignIn } from './web-sign-in.ts'
  */
 export type ServerApi = Pick<
   OctoApi,
-  'session' | 'signIn' | 'signOut' | 'cancelSignIn' | 'listProjects' | 'todayView' | 'nextReading'
+  | 'session'
+  | 'signIn'
+  | 'signOut'
+  | 'cancelSignIn'
+  | 'listProjects'
+  | 'todayView'
+  | 'nextReading'
+  | 'addOpenPoint'
+  | 'updateOpenPoint'
+  | 'resolveOpenPoint'
+  | 'openPointHistory'
 >
+
+/** The page of the day as the server sends it: with the version each open point is at. */
+type ServedToday = TodayView & { pointVersions?: Record<string, number> }
 
 export type HttpApiDeps = {
   /** Where the server is; empty: where the page itself comes from. */
@@ -37,24 +62,48 @@ const listed = (project: SharedProjectView): Project => ({
  * server does not answer yet says so; what the app would be told while it runs is never told.
  */
 export function createHttpApi(deps: HttpApiDeps): OctoApi {
-  async function get<T>(path: string): Promise<Result<T>> {
+  /** The version of each open point as the page last read it, by project: a change says it. */
+  const versions = new Map<string, Record<string, number>>()
+
+  async function call<T>(method: string, path: string, body?: object): Promise<Result<T>> {
     const token = deps.signIn.token()
     if (token === null) return { ok: false, code: 'not_signed_in' }
     let response: Response
     try {
       response = await deps.fetch(`${deps.origin}${path}`, {
-        headers: { authorization: `Bearer ${token}` },
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
     } catch {
       return { ok: false, code: UNEXPECTED_ERROR }
     }
     // A token the server no longer takes is a sign-in that ended.
     if (response.status === UNAUTHORIZED) deps.signIn.signOut()
-    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
-    if (response.ok) return { ok: true, value: body as T }
-    const code: ErrorCode = isDomainCode(body?.error) ? body.error : UNEXPECTED_ERROR
-    return { ok: false, code }
+    const answer = (await response.json().catch(() => null)) as {
+      error?: unknown
+      conflict?: PointConflict
+    } | null
+    if (response.ok) return { ok: true, value: answer as T }
+    const code: ErrorCode = isDomainCode(answer?.error) ? answer.error : UNEXPECTED_ERROR
+    return { ok: false, code, ...(answer?.conflict ? { conflict: answer.conflict } : {}) }
   }
+  const get = <T>(path: string): Promise<Result<T>> => call<T>('GET', path)
+  const of = (projectId: string): string => `/api/projects/${encodeURIComponent(projectId)}`
+
+  /** The page of the day of an answer, with the versions of its points kept for the next change. */
+  async function page(projectId: string, asked: Promise<Result<ServedToday>>) {
+    const result = await asked
+    if (!result.ok) return result
+    const { pointVersions = {}, ...view } = result.value
+    versions.set(projectId, pointVersions)
+    return { ok: true as const, value: view as TodayView }
+  }
+  const pointAt = (projectId: string, pointId: string): string =>
+    `${of(projectId)}/open-points/${encodeURIComponent(pointId)}`
 
   const served: ServerApi = {
     async session() {
@@ -77,8 +126,33 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       const projects = await get<SharedProjectView[]>('/api/projects')
       return projects.ok ? { ok: true, value: projects.value.map(listed) } : projects
     },
-    todayView: (projectId) =>
-      get<TodayView>(`/api/projects/${encodeURIComponent(projectId)}/today`),
+    todayView: (projectId) => page(projectId, get(`${of(projectId)}/today`)),
+    addOpenPoint: (projectId, point) =>
+      page(projectId, call('POST', `${of(projectId)}/open-points`, point)),
+    updateOpenPoint: (projectId, pointId, change) =>
+      page(
+        projectId,
+        call('PATCH', pointAt(projectId, pointId), {
+          change,
+          // A point the page never read is a point at no version: the server will say so.
+          expected: versions.get(projectId)?.[pointId] ?? 0,
+        }),
+      ),
+    resolveOpenPoint: (projectId, conflict, change, keep) =>
+      page(
+        projectId,
+        keep === 'mine'
+          ? call('PATCH', pointAt(projectId, conflict.id), {
+              change,
+              expected: conflict.theirs.version,
+              resolving: true,
+            })
+          : call('POST', `${pointAt(projectId, conflict.id)}/kept`, {
+              version: conflict.theirs.version,
+            }),
+      ),
+    openPointHistory: (projectId, pointId) =>
+      get<HistoryEntry<OpenPoint>[]>(`${pointAt(projectId, pointId)}/history`),
     // The server reads the sources by itself from its own increment: until then, never.
     nextReading: async () => ({ ok: true, value: null }),
   }

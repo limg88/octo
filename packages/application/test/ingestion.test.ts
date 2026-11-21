@@ -33,11 +33,11 @@ function setup() {
         return found?.projectId === projectId ? found : null
       },
       open: async (acquisition) => void acquisitions.set(acquisition.id, acquisition),
-      addPart: async (id, part) => {
+      addPart: async (_projectId, id, part) => {
         const others = (parts.get(id) ?? []).filter((other) => other.path !== part.path)
         parts.set(id, [...others, part])
       },
-      parts: async (id) => parts.get(id) ?? [],
+      parts: async (_projectId, id) => parts.get(id) ?? [],
       register: async () => [...register],
       publish: async (acquisition, changes: readonly EvidenceChange[], outcome) => {
         if (failPublish) throw new Error('the database is away')
@@ -75,7 +75,7 @@ function setup() {
   }
 }
 
-const IMPORT = { source: 'import', mode: 'full' }
+const IMPORT = { source: 'lettore', mode: 'full' }
 
 describe('the ingestion of a shared project', () => {
   it('shows nothing until the confirmation, then publishes folder and register together', async () => {
@@ -128,7 +128,7 @@ describe('the ingestion of a shared project', () => {
       announced('rischi.md', 'due'),
     ])
 
-    await ingestion.open('aurora', 'a-2', { source: 'import', mode: 'partial', period: '2026-11' })
+    await ingestion.open('aurora', 'a-2', { source: 'lettore', mode: 'partial', period: '2026-11' })
     await send('a-2', 'stato.md', 'uno, cambiato')
     await send('a-2', 'rischi.md', 'due')
     const outcome = await ingestion.confirm('aurora', 'a-2', [
@@ -189,13 +189,35 @@ describe('the ingestion of a shared project', () => {
     expect(await codeOf(ingestion.open('aurora', 'a-1', { source: ' ', mode: 'full' }))).toBe(
       'acquisition_invalid',
     )
-    expect(await codeOf(ingestion.open('aurora', 'a-1', { source: 'import', mode: 'tutto' }))).toBe(
-      'acquisition_invalid',
-    )
+    expect(
+      await codeOf(ingestion.open('aurora', 'a-1', { source: 'lettore', mode: 'tutto' })),
+    ).toBe('acquisition_invalid')
     await ingestion.open('aurora', 'a-1', IMPORT)
     expect(await codeOf(ingestion.open('aurora', 'a-1', { source: 'jira', mode: 'full' }))).toBe(
       'acquisition_invalid',
     )
+  })
+
+  it('lets only an import, opened by who may configure, write what Octo is configured with', async () => {
+    const { ingestion, send, folder } = setup()
+    await ingestion.open('aurora', 'a-1', IMPORT)
+    const whole = { source: 'import', mode: 'full' }
+
+    expect(await codeOf(send('a-1', '_octo/.impostazioni/sources.json', '{}'))).toBe(
+      'acquisition_invalid',
+    )
+    expect(await codeOf(send('a-1', '_octo/.deliverable/allineamento/run.py', 'x'))).toBe(
+      'acquisition_invalid',
+    )
+    expect(await codeOf(send('a-1', '_OCTO/.impostazioni/hours.json', '{}'))).toBe(
+      'acquisition_invalid',
+    )
+    expect(await codeOf(ingestion.open('aurora', 'i-1', whole))).toBe('access_denied')
+
+    await ingestion.open('aurora', 'i-1', whole, true)
+    await send('i-1', '_octo/.impostazioni/sources.json', '{}')
+    await ingestion.confirm('aurora', 'i-1', [announced('_octo/.impostazioni/sources.json', '{}')])
+    expect([...folder.keys()]).toEqual(['_octo/.impostazioni/sources.json'])
   })
 
   it('does not know an acquisition of another project, or one never opened', async () => {

@@ -1,12 +1,18 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { createAccessPolicy, createIngestion } from '@octo/application'
+import {
+  createAccessPolicy,
+  createIngestion,
+  createSharedPoints,
+  type TodayView,
+} from '@octo/application'
 import {
   createAccessTokenVerifier,
   createFsEvidenceContents,
+  createFsProjectProjection,
   createHttpIngestionClient,
   importProject,
   linkedPaths,
@@ -16,6 +22,7 @@ import {
   createPgAuditLog,
   createPgMemberships,
   createPgSharedProjects,
+  createPgSharedRecords,
 } from '@octo/persistence'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -35,6 +42,7 @@ const TENANT = '11111111-2222-3333-4444-555555555555'
 const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
 const PAOLA = { id: 'u-paola', name: 'Paola Verdi', email: 'pm@example.test' }
 const MARCO = { id: 'u-marco', name: 'Marco Neri', email: 'marco@example.test' }
+const LUCIA = { id: 'u-lucia', name: 'Lucia Bruno', email: 'lucia@example.test' }
 
 /** «Aurora» as a folder of a computer: sources, a link that holds, one that does not. */
 const AURORA: Record<string, string> = {
@@ -76,7 +84,7 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
       tenantId: TENANT,
       clientId: 'octo-test',
       person: PAOLA,
-      others: [MARCO],
+      others: [MARCO, LUCIA],
       api: API,
     })
     database = await createTestDatabase()
@@ -84,7 +92,7 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
       id: 'aurora',
       name: 'Aurora',
       codes: [],
-      owners: [PAOLA.email],
+      owners: [PAOLA.email, LUCIA.email],
     })
     app = buildApp({
       verify: createAccessTokenVerifier({
@@ -102,9 +110,14 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
         now: () => new Date(),
       }),
       projects: createPgSharedProjects(database.db),
-      today: async () => {
-        throw new Error('not reached')
-      },
+      today: async () => ({ day: '2026-11-21' }) as TodayView,
+      points: createSharedPoints({
+        records: createPgSharedRecords(database.db),
+        projection: createFsProjectProjection((projectId) =>
+          projectFolderOf(dataFolder, projectId),
+        ),
+        clock: { now: () => new Date() },
+      }),
       ingestion: createIngestion({
         acquisitions: createPgAcquisitions(database.db),
         contents: createFsEvidenceContents({
@@ -213,6 +226,50 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
     expect(noParts.statusCode).toBe(400)
   })
 
+  it('keeps the acquisitions of a project apart from those of another with the same id', async () => {
+    await seedProject(database.db, {
+      id: 'boreale',
+      name: 'Boreale',
+      codes: [],
+      owners: [PAOLA.email],
+    })
+    const boreale = createHttpIngestionClient({
+      origin,
+      projectId: 'boreale',
+      token: () => entra.accessTokenOf(),
+    })
+    const content = new TextEncoder().encode('di Boreale')
+    const part = { path: 'nota.md', sha256: createHash('sha256').update(content).digest('hex') }
+    const aurora = clientOf()
+    await aurora.open('stesso-id', { source: 'lettore', mode: 'partial' })
+
+    await boreale.open('stesso-id', { source: 'lettore', mode: 'partial' })
+    await boreale.upload('stesso-id', part, content)
+    await boreale.confirm('stesso-id', [part])
+
+    expect((await boreale.register()).map((evidence) => evidence.path)).toEqual(['nota.md'])
+    expect((await aurora.register()).some((evidence) => evidence.path === 'nota.md')).toBe(false)
+    await expect(aurora.confirm('stesso-id', [part])).rejects.toThrow('acquisition_incomplete')
+  })
+
+  it('does not let a source that is not an import write what Octo is configured with', async () => {
+    const client = clientOf()
+    const content = new TextEncoder().encode('{}')
+    const sha256 = createHash('sha256').update(content).digest('hex')
+    await client.open('x-3', { source: 'lettore', mode: 'partial' })
+
+    await expect(
+      client.upload('x-3', { path: '_octo/.impostazioni/sources.json', sha256 }, content),
+    ).rejects.toThrow('acquisition_invalid')
+    const direct = await app.inject({
+      method: 'PUT',
+      url: '/api/projects/aurora/acquisitions/x-4',
+      headers: { authorization: `Bearer ${entra.accessTokenOf()}` },
+      payload: { source: 'import', mode: 'full' },
+    })
+    expect([direct.statusCode, direct.json()]).toEqual([403, { error: 'access_denied' }])
+  })
+
   it('answers 409 to a confirmation that names a part never sent', async () => {
     const client = clientOf()
     await client.open('x-2', { source: 'prova', mode: 'partial' })
@@ -234,5 +291,86 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
       'wiki/à.md',
       'wiki/%E0.md',
     ])
+  })
+
+  describe('the open points two people of the project write', () => {
+    type Page = { pointVersions: Record<string, number> }
+    type Line = {
+      version: number
+      author: { name: string }
+      how: string
+      over: { name: string } | null
+    }
+    const as =
+      (email: string | undefined) =>
+      async (method: 'GET' | 'POST' | 'PATCH', path: string, payload?: object) => {
+        const response = await app.inject({
+          method,
+          url: `/api/projects/aurora/open-points${path}`,
+          headers: { authorization: `Bearer ${entra.accessTokenOf(email)}` },
+          ...(payload ? { payload } : {}),
+        })
+        return { status: response.statusCode, body: response.json() as unknown }
+      }
+    const paola = as(undefined)
+    const lucia = as(LUCIA.email)
+    let id: string
+
+    it('opens a point at version 1, written also as a text of the project', async () => {
+      const opened = await paola('POST', '', { title: 'Chiedere le credenziali al cliente' })
+
+      expect(opened.status).toBe(200)
+      id = Object.keys((opened.body as Page).pointVersions)[0] ?? ''
+      expect((opened.body as Page).pointVersions[id]).toBe(1)
+      expect(await onServer('_octo/progetto/open-point.md')).toContain('Chiedere le credenziali')
+    })
+
+    it('shows the conflict to who writes on a version somebody else replaced, and writes nothing', async () => {
+      await paola('PATCH', `/${id}`, { change: { owner: 'Rossi' }, expected: 1 })
+
+      const refused = await lucia('PATCH', `/${id}`, { change: { state: 'resolved' }, expected: 1 })
+
+      expect(refused.status).toBe(409)
+      expect(refused.body).toMatchObject({
+        error: 'conflict',
+        conflict: {
+          id,
+          theirs: {
+            version: 2,
+            author: { name: 'Paola Verdi' },
+            value: { owner: 'Rossi', state: 'open' },
+          },
+          mine: { owner: 'Rossi', state: 'resolved' },
+        },
+      })
+    })
+
+    it('keeps in the history who chose which version', async () => {
+      const resolving = { change: { state: 'resolved' }, expected: 2, resolving: true }
+      const mine = await lucia('PATCH', `/${id}`, resolving)
+      const stale = await paola('PATCH', `/${id}`, { change: { owner: 'Bianchi' }, expected: 2 })
+      const kept = await paola('POST', `/${id}/kept`, { version: 3 })
+
+      expect([mine.status, stale.status, kept.status]).toEqual([200, 409, 200])
+      const history = (await paola('GET', `/${id}/history`)).body as Line[]
+      expect(
+        history.map((line) => [line.version, line.author.name, line.how, line.over?.name ?? null]),
+      ).toEqual([
+        [1, 'Paola Verdi', 'written', null],
+        [2, 'Paola Verdi', 'written', null],
+        [3, 'Lucia Bruno', 'chose_mine', 'Paola Verdi'],
+        [3, 'Paola Verdi', 'chose_theirs', 'Lucia Bruno'],
+      ])
+    })
+
+    it('takes nothing from who has no role, and refuses what is not a change', async () => {
+      const marco = as(MARCO.email)
+
+      expect((await marco('PATCH', `/${id}`, { change: {}, expected: 3 })).status).toBe(403)
+      expect((await marco('GET', `/${id}/history`)).status).toBe(403)
+      const wrong = await paola('PATCH', `/${id}`, { change: { state: 'chiuso' }, expected: 3 })
+      expect([wrong.status, wrong.body]).toEqual([400, { error: 'open_point_invalid' }])
+      expect((await paola('POST', '', { titolo: 'x' })).status).toBe(400)
+    })
   })
 })

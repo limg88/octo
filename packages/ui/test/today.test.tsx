@@ -283,6 +283,110 @@ describe('the brief of the open points', () => {
     return { api, region }
   }
 
+  it('shows two versions of a point somebody else changed, and then who chose which', async () => {
+    const marco = { id: 'u-marco', name: 'Marco Neri' }
+    const conflict = {
+      id: 'b',
+      theirs: {
+        id: 'b',
+        value: point('b', { title: 'Punto b, riscritto da Marco', owner: 'Rossi' }),
+        version: 2,
+        author: marco,
+        at: '2026-11-21T09:00:00.000Z',
+      },
+      mine: point('b', { title: 'Punto b', state: 'resolved', closedOn: '2026-11-21' }),
+    }
+    const history = [
+      { ...conflict.theirs, how: 'written' as const, over: null },
+      {
+        ...conflict.theirs,
+        value: conflict.mine,
+        version: 3,
+        author: { id: 'u-paola', name: 'Paola Verdi' },
+        how: 'chose_mine' as const,
+        over: marco,
+      },
+    ]
+    const first = view({ points: brief() })
+    const resolveOpenPoint = vi.fn(async () => ok(first))
+    const { api } = todayApi(first, {
+      updateOpenPoint: vi.fn(async () => ({
+        ok: false as const,
+        code: 'conflict' as const,
+        conflict,
+      })),
+      resolveOpenPoint,
+      openPointHistory: vi.fn(async () => ok(history)),
+    })
+    render(<TodayView api={api} project={aurora} canJudge onOpenSection={() => {}} />)
+    await screen.findByRole('region', { name: text.points.title })
+
+    fireEvent.click(screen.getByRole('button', { name: `${text.points.resolve}: Punto b` }))
+
+    const dialog = await screen.findByRole('dialog', { name: text.points.conflict.title })
+    expect(dialog.textContent).toContain(text.points.conflict.intro('Marco Neri'))
+    const theirs = within(dialog).getByRole('region', {
+      name: text.points.conflict.theirs('Marco Neri'),
+    })
+    expect(theirs.textContent).toContain('Punto b, riscritto da Marco')
+    expect(theirs.textContent).toContain('Rossi')
+    const mine = within(dialog).getByRole('region', { name: text.points.conflict.mine })
+    expect(mine.textContent).toContain(text.points.conflict.states.resolved)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: text.points.conflict.keepMine }))
+
+    await waitFor(() =>
+      expect(resolveOpenPoint).toHaveBeenCalledWith('p-1', conflict, { state: 'resolved' }, 'mine'),
+    )
+    const told = await screen.findByRole('dialog', { name: text.points.conflict.history })
+    expect(told.textContent).toContain(text.points.conflict.how.written('Marco Neri'))
+    expect(told.textContent).toContain(
+      text.points.conflict.how.chose_mine('Paola Verdi', 'Marco Neri'),
+    )
+    fireEvent.click(within(told).getByRole('button', { name: text.points.conflict.close }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('asks again when somebody wrote while the person chose, and explains a choice that failed', async () => {
+    const version = (n: number, title: string) => ({
+      id: 'b',
+      theirs: {
+        id: 'b',
+        value: point('b', { title }),
+        version: n,
+        author: { id: 'u-marco', name: 'Marco Neri' },
+        at: '2026-11-21T09:00:00.000Z',
+      },
+      mine: point('b', { state: 'resolved' }),
+    })
+    const answers = [
+      { ok: false as const, code: 'conflict' as const, conflict: version(3, 'Riscritto ancora') },
+      { ok: false as const, code: 'access_denied' as const },
+    ]
+    const first = view({ points: brief() })
+    const { api } = todayApi(first, {
+      updateOpenPoint: vi.fn(async () => ({
+        ok: false as const,
+        code: 'conflict' as const,
+        conflict: version(2, 'Riscritto'),
+      })),
+      resolveOpenPoint: vi.fn(async () => answers.shift() ?? ok(first)),
+    })
+    render(<TodayView api={api} project={aurora} canJudge onOpenSection={() => {}} />)
+    await screen.findByRole('region', { name: text.points.title })
+    fireEvent.click(screen.getByRole('button', { name: `${text.points.resolve}: Punto b` }))
+    const dialog = await screen.findByRole('dialog', { name: text.points.conflict.title })
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: text.points.conflict.keepTheirs('Marco Neri') }),
+    )
+    expect(await screen.findByText('Riscritto ancora')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: text.points.conflict.keepMine }))
+    expect(await screen.findByText(errorText('access_denied'))).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('says what is in the queue, whose it is, since when, and where to close it today', async () => {
     const { api, region } = await show(brief())
     expect(region.textContent).toContain(
