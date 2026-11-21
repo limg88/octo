@@ -49,6 +49,8 @@ export type FakeEntraFault =
   | 'access_issuer'
   | 'access_expired'
   | 'access_scope'
+  /** The organization did not ask for the claim that tells its people from its guests. */
+  | 'access_no_account'
 
 export type FakeEntra = {
   origin: string
@@ -138,7 +140,7 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
       oid: person.id,
       name: person.name,
       preferred_username: person.email,
-      acct: person.guest ? 1 : 0,
+      ...(fault === 'access_no_account' ? {} : { acct: person.guest ? 1 : 0 }),
       scp: fault === 'access_scope' ? 'altro.permesso' : api.scope.split('/').at(-1),
       azp: options.clientId,
       ...(options.roles ? { roles: options.roles } : {}),

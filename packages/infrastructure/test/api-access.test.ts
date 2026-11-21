@@ -174,4 +174,13 @@ describe('the access token for the API of Octo', () => {
   it('refuses a guest of the organization, invited from another one', async () => {
     expect(await codeOf(verifier()(entra.accessTokenOf(GUEST.email)))).toBe('sign_in_refused')
   })
+
+  it('lets nobody in with a token that does not tell a member from a guest', async () => {
+    entra.fault('access_no_account')
+    try {
+      expect(await codeOf(verifier()(entra.accessTokenOf()))).toBe('sign_in_failed')
+    } finally {
+      entra.fault(null)
+    }
+  })
 })

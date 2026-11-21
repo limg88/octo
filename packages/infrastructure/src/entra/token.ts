@@ -95,7 +95,8 @@ export type AccessTokenVerifierOptions = {
 const rolesOf = (claims: IdentityClaims): string[] =>
   Array.isArray(claims.roles) ? claims.roles.filter((role) => typeof role === 'string') : []
 
-/** How the organization marks, in the `acct` claim, a guest invited from somewhere else. */
+/** How the organization marks, in the `acct` claim, its own people and the guests it invited. */
+const MEMBER_ACCOUNT = 0
 const GUEST_ACCOUNT = 1
 
 const scopesOf = (claims: IdentityClaims): string[] =>
@@ -148,6 +149,8 @@ export function createAccessTokenVerifier(
     if (!scopesOf(claims).includes(config.scope)) throw signInFailed('token scope')
     // A guest signs in to the organization with an address of another one: not one of its people.
     if (claims.acct === GUEST_ACCOUNT) throw new DomainError('sign_in_refused')
+    // A token that does not say which of the two the person is: nobody is believed a member.
+    if (claims.acct !== MEMBER_ACCOUNT) throw signInFailed('token account')
     const identity = identityOf(claims, config.tenantId)
     if (identity === null) throw new DomainError('sign_in_refused')
     return { identity, roles: rolesOf(claims) }
