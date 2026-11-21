@@ -2,6 +2,7 @@ import fastifyStatic from '@fastify/static'
 import {
   type AccessPolicy,
   type Caller,
+  type Ingestion,
   type SessionView,
   type SharedProjects,
   type SharedProjectView,
@@ -15,6 +16,7 @@ import {
   type Membership,
 } from '@octo/domain'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
+import { z } from 'zod'
 import type { WebSignInConfig } from './config.ts'
 import type { TodayOnServer } from './today.ts'
 
@@ -39,6 +41,7 @@ export type AppDeps = {
   policy: AccessPolicy
   projects: SharedProjects
   today: TodayOnServer
+  ingestion: Ingestion
   /** What the web app is told to sign in; null: the server has no web app. */
   web: WebSignInConfig | null
   /** The folder of the built web app, served to anyone; null: none. */
@@ -47,10 +50,29 @@ export type AppDeps = {
 }
 
 const API = '/api/'
+/** The largest part of an acquisition the server takes in one piece. */
+const MAX_PART_BYTES = 64 * 1024 * 1024
+
+const openingSchema = z.object({
+  source: z.string(),
+  mode: z.string(),
+  period: z.string().nullish(),
+})
+const partSchema = z.object({ path: z.string(), sha256: z.string() })
+const confirmationSchema = z.object({ parts: z.array(partSchema) })
+
+/** What a client sent, as the operation expects it; anything else is an acquisition not valid. */
+function sent<T>(schema: z.ZodType<T>, value: unknown): T {
+  const read = schema.safeParse(value)
+  if (!read.success) throw new DomainError('acquisition_invalid')
+  return read.data
+}
 const BEARER = /^Bearer (.+)$/
 const UNAUTHORIZED = 401
 const FORBIDDEN = 403
 const BAD_REQUEST = 400
+const NOT_FOUND = 404
+const CONFLICT = 409
 const SERVER_ERROR = 500
 /** How a refusal is told to a client; every other expected failure is a bad request. */
 const STATUS: Partial<Record<DomainErrorCode, number>> = {
@@ -58,6 +80,8 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = {
   sign_in_failed: UNAUTHORIZED,
   sign_in_refused: FORBIDDEN,
   access_denied: FORBIDDEN,
+  acquisition_not_found: NOT_FOUND,
+  acquisition_incomplete: CONFLICT,
 }
 
 function tokenOf(request: FastifyRequest): string {
@@ -140,6 +164,43 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     `${API}projects/:projectId/today`,
     { config: { action: 'project.work' } },
     async (request) => deps.today(callerOf(request).identity, await grantedProject(request)),
+  )
+
+  // The contract of ingestion: open an acquisition, send its parts, confirm. For who works on
+  // the project: the desktop app of a PM, and later the readers that publish for them.
+  const ACQUISITION = `${API}projects/:projectId/acquisitions/:acquisitionId`
+  const acquisitionOf = (request: FastifyRequest) =>
+    request.params as { projectId: string; acquisitionId: string }
+  app.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer', bodyLimit: MAX_PART_BYTES },
+    (_request, body, done) => done(null, body),
+  )
+
+  app.put(ACQUISITION, { config: { action: 'project.work' } }, (request) => {
+    const { projectId, acquisitionId } = acquisitionOf(request)
+    return deps.ingestion.open(projectId, acquisitionId, sent(openingSchema, request.body))
+  })
+
+  app.put(`${ACQUISITION}/parts`, { config: { action: 'project.work' } }, (request) => {
+    const { projectId, acquisitionId } = acquisitionOf(request)
+    if (!Buffer.isBuffer(request.body)) throw new DomainError('acquisition_invalid')
+    return deps.ingestion.upload(
+      projectId,
+      acquisitionId,
+      sent(partSchema, request.query),
+      request.body,
+    )
+  })
+
+  app.post(`${ACQUISITION}/confirm`, { config: { action: 'project.work' } }, (request) => {
+    const { projectId, acquisitionId } = acquisitionOf(request)
+    const { parts } = sent(confirmationSchema, request.body)
+    return deps.ingestion.confirm(projectId, acquisitionId, parts)
+  })
+
+  app.get(`${API}projects/:projectId/evidence`, { config: { action: 'project.work' } }, (request) =>
+    deps.ingestion.register((request.params as { projectId: string }).projectId),
   )
 
   if (deps.webFolder !== null) void app.register(fastifyStatic, { root: deps.webFolder })

@@ -1,0 +1,238 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { createAccessPolicy, createIngestion } from '@octo/application'
+import {
+  createAccessTokenVerifier,
+  createFsEvidenceContents,
+  createHttpIngestionClient,
+  importProject,
+  linkedPaths,
+} from '@octo/infrastructure'
+import {
+  createPgAcquisitions,
+  createPgAuditLog,
+  createPgMemberships,
+  createPgSharedProjects,
+} from '@octo/persistence'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  type FakeEntra,
+  startFakeEntra,
+} from '../../../packages/infrastructure/test/support/fake-entra.ts'
+import {
+  createTestDatabase,
+  seedProject,
+  type TestDatabase,
+} from '../../../packages/persistence/test/support/test-database.ts'
+import { buildApp } from '../src/app.ts'
+import { contentsFolderOf, projectFolderOf } from '../src/today.ts'
+
+const TENANT = '11111111-2222-3333-4444-555555555555'
+const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
+const PAOLA = { id: 'u-paola', name: 'Paola Verdi', email: 'pm@example.test' }
+const MARCO = { id: 'u-marco', name: 'Marco Neri', email: 'marco@example.test' }
+
+/** «Aurora» as a folder of a computer: sources, a link that holds, one that does not. */
+const AURORA: Record<string, string> = {
+  'wiki/stato.md':
+    '# Stato\n\nVedi i [rischi](../_octo/rischi.md) e la [riunione](riunioni/kickoff.md).\n',
+  'wiki/riunioni/kickoff.md':
+    '# Kickoff\n\nTorna allo [stato](../stato.md#oggi) o al [sito](https://example.com).\n',
+  '_octo/rischi.md': '# Rischi\n\nNessuno. Vedi [perduto](perduto.md).\n',
+  'dati/ore.csv': 'persona,ore\nAnna,8\n',
+}
+
+describe('the ingestion over HTTP, on Postgres and on the disk of the server', () => {
+  let entra: FakeEntra
+  let database: TestDatabase
+  let app: FastifyInstance
+  let origin: string
+  let dataFolder: string
+  let local: string
+
+  const clientOf = (email?: string) =>
+    createHttpIngestionClient({
+      origin,
+      projectId: 'aurora',
+      token: () => entra.accessTokenOf(email),
+    })
+  const onServer = (path: string) =>
+    readFile(join(projectFolderOf(dataFolder, 'aurora'), path), 'utf8')
+
+  beforeAll(async () => {
+    dataFolder = await mkdtemp(join(tmpdir(), 'octo-ingest-'))
+    local = join(await mkdtemp(join(tmpdir(), 'octo-local-')), 'Aurora')
+    for (const [path, text] of Object.entries(AURORA)) {
+      await mkdir(dirname(join(local, path)), { recursive: true })
+      await writeFile(join(local, path), text)
+    }
+    await writeFile(join(local, '.DS_Store'), 'del sistema')
+    await symlink(tmpdir(), join(local, 'verso-fuori'))
+    entra = await startFakeEntra({
+      tenantId: TENANT,
+      clientId: 'octo-test',
+      person: PAOLA,
+      others: [MARCO],
+      api: API,
+    })
+    database = await createTestDatabase()
+    await seedProject(database.db, {
+      id: 'aurora',
+      name: 'Aurora',
+      codes: [],
+      owners: [PAOLA.email],
+    })
+    app = buildApp({
+      verify: createAccessTokenVerifier({
+        config: {
+          authority: entra.authority,
+          tenantId: TENANT,
+          audience: API.audience,
+          scope: 'octo.access',
+        },
+        allowLoopbackAuthority: true,
+      }),
+      policy: createAccessPolicy({
+        memberships: createPgMemberships(database.db),
+        audit: createPgAuditLog(database.db),
+        now: () => new Date(),
+      }),
+      projects: createPgSharedProjects(database.db),
+      today: async () => {
+        throw new Error('not reached')
+      },
+      ingestion: createIngestion({
+        acquisitions: createPgAcquisitions(database.db),
+        contents: createFsEvidenceContents({
+          projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
+          contentsFolder: (projectId) => contentsFolderOf(dataFolder, projectId),
+        }),
+        ids: { next: () => randomUUID() },
+        clock: { now: () => new Date() },
+      }),
+      web: null,
+      webFolder: null,
+    })
+    await app.listen({ host: '127.0.0.1', port: 0 })
+    origin = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
+  })
+  afterAll(async () => {
+    await app.close()
+    await database.drop()
+    await entra.close()
+    await rm(dataFolder, { recursive: true, force: true })
+    await rm(dirname(local), { recursive: true, force: true })
+  })
+
+  it('imports a project: the same files with the same contents, and says the link that leads nowhere', async () => {
+    const report = await importProject({ folder: local, client: clientOf() })
+
+    expect(report).toMatchObject({
+      files: 4,
+      outcome: { added: 4, changed: 0, unchanged: 0 },
+      mismatched: [],
+      brokenLinks: [{ from: '_octo/rischi.md', to: '_octo/perduto.md' }],
+      skipped: [],
+    })
+    expect(await onServer('wiki/stato.md')).toBe(AURORA['wiki/stato.md'])
+    expect(await onServer('dati/ore.csv')).toBe(AURORA['dati/ore.csv'])
+    await expect(onServer('.DS_Store')).rejects.toThrow()
+  })
+
+  it('does not duplicate when the import is repeated: the same acquisition, the same register', async () => {
+    const client = clientOf()
+    const before = await client.register()
+
+    const again = await importProject({ folder: local, client })
+
+    expect(again.outcome).toEqual({ added: 4, changed: 0, unchanged: 0 })
+    expect(await client.register()).toEqual(before)
+    const acquisitions = await database.db.selectFrom('acquisition').select('id').execute()
+    expect(acquisitions).toHaveLength(1)
+  })
+
+  it('adds a revision only for what changed, and keeps what was there before', async () => {
+    const client = clientOf()
+    const before = new Map((await client.register()).map((evidence) => [evidence.path, evidence]))
+    await writeFile(join(local, 'wiki/stato.md'), '# Stato\n\nCambiato.\n')
+    await writeFile(join(local, 'nuovo.md'), '# Nuovo\n')
+
+    const report = await importProject({ folder: local, client })
+
+    expect(report.outcome).toEqual({ added: 1, changed: 1, unchanged: 3 })
+    const after = new Map((await client.register()).map((evidence) => [evidence.path, evidence]))
+    expect(after.get('wiki/stato.md')).toMatchObject({
+      id: before.get('wiki/stato.md')?.id,
+      revision: 2,
+    })
+    expect(after.get('dati/ore.csv')).toEqual(before.get('dati/ore.csv'))
+    expect(await onServer('wiki/stato.md')).toBe('# Stato\n\nCambiato.\n')
+    // The content replaced is still kept, under what it is, outside the folder of the project.
+    const replaced = before.get('wiki/stato.md')?.sha256 ?? ''
+    expect(await readFile(join(contentsFolderOf(dataFolder, 'aurora'), replaced), 'utf8')).toBe(
+      AURORA['wiki/stato.md'],
+    )
+  })
+
+  it('takes nothing from who has no role on the project', async () => {
+    await expect(importProject({ folder: local, client: clientOf(MARCO.email) })).rejects.toThrow(
+      'the server refused: access_denied',
+    )
+  })
+
+  it('refuses what is not an acquisition, and says what it does not know', async () => {
+    const token = entra.accessTokenOf()
+    const call = (
+      method: 'PUT' | 'POST',
+      path: string,
+      payload: unknown,
+      type = 'application/json',
+    ) =>
+      app.inject({
+        method,
+        url: `/api/projects/aurora/acquisitions/${path}`,
+        headers: { authorization: `Bearer ${token}`, 'content-type': type },
+        payload: payload as string,
+      })
+
+    const badOpening = await call('PUT', 'x-1', { source: 'import' })
+    const notBytes = await call('PUT', 'x-1/parts?path=a.md&sha256=abc', { a: 1 })
+    const unknown = await call('POST', 'mai-aperta/confirm', { parts: [] })
+    const noParts = await call('POST', 'x-1/confirm', { parti: [] })
+
+    expect([badOpening.statusCode, badOpening.json()]).toEqual([
+      400,
+      { error: 'acquisition_invalid' },
+    ])
+    expect(notBytes.statusCode).toBe(400)
+    expect([unknown.statusCode, unknown.json()]).toEqual([404, { error: 'acquisition_not_found' }])
+    expect(noParts.statusCode).toBe(400)
+  })
+
+  it('answers 409 to a confirmation that names a part never sent', async () => {
+    const client = clientOf()
+    await client.open('x-2', { source: 'prova', mode: 'partial' })
+
+    await expect(
+      client.confirm('x-2', [{ path: 'manca.md', sha256: 'a'.repeat(64) }]),
+    ).rejects.toThrow('acquisition_incomplete')
+  })
+
+  it('reads the links of a Markdown text from where its file is', () => {
+    const text =
+      '[a](b.md) [c](../c.md "titolo") [d](/radice.md) [e](<con spazio.md>) [f](#qui) [g](mailto:x@y.z) [h](%C3%A0.md) [i](%E0.md)'
+
+    expect(linkedPaths(text, 'wiki/pagina.md')).toEqual([
+      'wiki/b.md',
+      'c.md',
+      'radice.md',
+      'wiki/con spazio.md',
+      'wiki/à.md',
+      'wiki/%E0.md',
+    ])
+  })
+})

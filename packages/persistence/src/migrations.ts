@@ -51,6 +51,61 @@ const MIGRATIONS: Record<string, Migration> = {
       await AUDIT_IS_APPEND_ONLY.execute(db)
     },
   },
+  '0002_acquisitions_evidence': {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('acquisition')
+        .addColumn('id', 'text', (column) => column.notNull())
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('source', 'text', (column) => column.notNull())
+        .addColumn('mode', 'text', (column) => column.notNull())
+        .addColumn('period', 'text')
+        .addColumn('opened_at', 'timestamptz', (column) => column.notNull().defaultTo(sql`now()`))
+        .addColumn('published_at', 'timestamptz')
+        .addColumn('added', 'integer')
+        .addColumn('changed', 'integer')
+        .addColumn('unchanged', 'integer')
+        .addPrimaryKeyConstraint('acquisition_pk', ['id'])
+        .execute()
+      await db.schema
+        .createTable('acquisition_part')
+        .addColumn('acquisition_id', 'text', (column) =>
+          column.notNull().references('acquisition.id').onDelete('cascade'),
+        )
+        .addColumn('path', 'text', (column) => column.notNull())
+        .addColumn('sha256', 'text', (column) => column.notNull())
+        .addColumn('size', 'bigint', (column) => column.notNull())
+        .addPrimaryKeyConstraint('acquisition_part_pk', ['acquisition_id', 'path'])
+        .execute()
+      await db.schema
+        .createTable('evidence')
+        .addColumn('id', 'text', (column) => column.primaryKey())
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('path', 'text', (column) => column.notNull())
+        // Who may be sent an evidence: `interna` until a rule of its source says `cliente`.
+        .addColumn('class', 'text', (column) => column.notNull().defaultTo('interna'))
+        .addUniqueConstraint('evidence_path', ['project_id', 'path'])
+        .execute()
+      await db.schema
+        .createTable('evidence_revision')
+        .addColumn('evidence_id', 'text', (column) =>
+          column.notNull().references('evidence.id').onDelete('cascade'),
+        )
+        .addColumn('revision', 'integer', (column) => column.notNull())
+        .addColumn('sha256', 'text', (column) => column.notNull())
+        .addColumn('size', 'bigint', (column) => column.notNull())
+        .addColumn('acquisition_id', 'text', (column) =>
+          column.notNull().references('acquisition.id'),
+        )
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .addPrimaryKeyConstraint('evidence_revision_pk', ['evidence_id', 'revision'])
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

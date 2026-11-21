@@ -25,8 +25,13 @@ const PROJECTS: SharedProject[] = [
 /** The page of the day as the use case gives it: here only that the server passes it on. */
 const PAGE = { day: '2026-11-21', count: 2 } as TodayView
 const WEB = { authority: 'https://login.example/t/v2.0', clientId: 'octo-web', scope: API.scope }
+const refused = async (): Promise<never> => {
+  throw new Error('not reached')
+}
+const NO_INGESTION = { open: refused, upload: refused, confirm: refused, register: refused }
 const NOT_USED = {
   today: async () => PAGE,
+  ingestion: NO_INGESTION,
   web: null,
   webFolder: null,
 }
@@ -77,6 +82,7 @@ describe('the API of the server', () => {
         asked.push([person, project.id])
         return PAGE
       },
+      ingestion: NO_INGESTION,
       web: WEB,
       webFolder,
     })

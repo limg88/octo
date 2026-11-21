@@ -1,4 +1,6 @@
 import type {
+  Acquisition,
+  AcquisitionOutcome,
   Action,
   AdoFeedConfig,
   ArchivedMail,
@@ -11,6 +13,8 @@ import type {
   DeliverableKind,
   DraftAnswer,
   Evidence,
+  EvidenceChange,
+  EvidencePart,
   Extraction,
   FeedChoices,
   FeedConfig,
@@ -44,6 +48,7 @@ import type {
   QuestionRecord,
   Reader,
   RedTeamReport,
+  RegisteredEvidence,
   Release,
   ReleaseAsset,
   RiskRegister,
@@ -974,6 +979,38 @@ export interface AuditLog {
 export interface SharedProjects {
   /** The projects with these ids, by name; an id of no project gives nothing. */
   byIds(ids: readonly string[]): Promise<SharedProject[]>
+}
+
+/** The acquisitions of the shared projects and the register of what they published. */
+export interface Acquisitions {
+  find(projectId: string, id: string): Promise<Acquisition | null>
+  /** Keeps a new acquisition, open. */
+  open(acquisition: Acquisition): Promise<void>
+  /** Keeps a part received; the same path sent again replaces what was announced for it. */
+  addPart(acquisitionId: string, part: EvidencePart): Promise<void>
+  parts(acquisitionId: string): Promise<EvidencePart[]>
+  /** Every file of the project as the register knows it now. */
+  register(projectId: string): Promise<RegisteredEvidence[]>
+  /** All or nothing: the revisions enter the register and the acquisition has its outcome. */
+  publish(
+    acquisition: Acquisition,
+    changes: readonly EvidenceChange[],
+    outcome: AcquisitionOutcome,
+    at: Date,
+  ): Promise<void>
+}
+
+/**
+ * The contents of the evidence of a project, kept by what they are (their SHA-256) outside the
+ * folder the agent reads: a content once received stays, whatever replaces it in the folder.
+ */
+export interface EvidenceContents {
+  /** Keeps a content and says what it is; the same content again changes nothing. */
+  keep(projectId: string, content: Uint8Array): Promise<{ sha256: string; size: number }>
+  /** Puts a content kept at a path of the folder of the project, in place of what is there. */
+  place(projectId: string, path: string, sha256: string): Promise<void>
+  /** A content kept; null when it never was. */
+  read(projectId: string, sha256: string): Promise<Uint8Array | null>
 }
 
 /** Where the releases of Octo are published. */
