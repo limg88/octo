@@ -103,7 +103,7 @@ Regole di dipendenza da aggiungere a `.dependency-cruiser.cjs`: `packages/ui` no
 - **Destinatario.** Ogni evidenza ha una classe: `interna` o `cliente`. Un SAL per il cliente gira con le evidenze `interna` escluse, e il controllo delle citazioni rifiuta una fonte esclusa.
 - **Controllo delle citazioni.** Invariato (`domain/answer.ts`, `EvidenceReader`), con in più la revisione.
 - **Registro d'uso e tetti.** Tabella `llm_usage` (utente, progetto, scopo, modello, token, costo stimato). Prima di ogni esecuzione si riserva una quota; oltre il tetto mensile dell'utente la richiesta è rifiutata con un errore suo. Il messaggio «limite d'uso» di oggi si riusa.
-- **Recinto.** «Con calcoli» e gli script dei deliverable girano sul server solo se la sandbox di Claude Code parte nel container (prova S2). Se non parte, sul server non sono offerti: stessa regola di oggi («senza sandbox Octo rifiuta»). *Esito (21/11/2026):* la sandbox parte, ma non impedisce a una corsa con calcoli di leggere le cartelle degli altri progetti; sul server non sono offerti finché non c'è un isolamento per corsa (`prove-arresto.md`, S2, quarto esito).
+- **Recinto.** «Con calcoli» e gli script dei deliverable girano sul server solo se la sandbox di Claude Code parte nel container (prova S2). Se non parte, sul server non sono offerti: stessa regola di oggi («senza sandbox Octo rifiuta»). *Esito (21/11/2026):* la sandbox parte, ma non impedisce a una corsa con calcoli di leggere le cartelle degli altri progetti; deciso il 21/11/2026 che nel pilota il server resta senza calcoli: «Con calcoli» e gli script dei deliverable restano del desktop (`prove-arresto.md`, S2, quarto esito).
 
 ## 4. Identità e autorizzazione
 
