@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromDedicatedChannel, mailChannelOf, shareableKind } from '../src/index.ts'
+import { fromDedicatedChannel, mailChannelOf, NO_MAIL_CHANNELS, neverShared } from '../src/index.ts'
 
 const mail = (folder: string, from: string, to: string): string =>
   [
@@ -20,26 +20,21 @@ const RULES = {
   excludeSenders: [],
 }
 
-describe('what of a project may go to the server', () => {
-  it('never what is of the person or of the computer, whatever folder it is in', () => {
-    expect(shareableKind('_octo/.cronologia/2026-11.jsonl', null)).toBe('never')
-    expect(shareableKind('_octo/.stato/letture.json', null)).toBe('never')
-    expect(shareableKind('_octo/.lavori/chiedi/c-1/nota.md', null)).toBe('never')
-    expect(shareableKind('.DS_Store', null)).toBe('never')
-    expect(shareableKind('documenti/.git/config', null)).toBe('never')
+describe('what of a project never goes to the server', () => {
+  it('is what is of the person or of the computer, whatever folder it is in', () => {
+    expect(neverShared('_octo/.cronologia/2026-11.jsonl')).toBe(true)
+    expect(neverShared('_octo/.stato/letture.json')).toBe(true)
+    expect(neverShared('_octo/.lavori/chiedi/c-1/nota.md')).toBe(true)
+    expect(neverShared('.DS_Store')).toBe(true)
+    expect(neverShared('documenti/.git/config')).toBe(true)
   })
 
-  it('always what is of the project: its documents, its meetings, its settings of the sources', () => {
-    expect(shareableKind('wiki/stato.md', '_octo/posta')).toBe('yes')
-    expect(shareableKind('_octo/riunioni/2026-11-19-avanzamento.md', '_octo/posta')).toBe('yes')
-    expect(shareableKind('_octo/.impostazioni/sources.json', '_octo/posta')).toBe('yes')
-    expect(shareableKind('_octo/.riservato/compensi.md', '_octo/posta')).toBe('yes')
-  })
-
-  it('by the rule of the mail what is in the mail folder, and only there', () => {
-    expect(shareableKind('_octo/posta/2026-11/a.md', '_octo/posta')).toBe('mail')
-    expect(shareableKind('_octo/posta-vecchia/a.md', '_octo/posta')).toBe('yes')
-    expect(shareableKind('_octo/posta/2026-11/a.md', null)).toBe('yes')
+  it('is never what is of the project: its documents, its meetings, the settings of its sources', () => {
+    expect(neverShared('wiki/stato.md')).toBe(false)
+    expect(neverShared('_octo/riunioni/2026-11-19-avanzamento.md')).toBe(false)
+    expect(neverShared('_octo/.impostazioni/sources.json')).toBe(false)
+    expect(neverShared('_octo/.riservato/compensi.md')).toBe(false)
+    expect(neverShared('_octo/.cronologia-vecchia/nota.md')).toBe(false)
   })
 })
 
@@ -80,6 +75,14 @@ describe('the channel a mail came through', () => {
     const rules = { ...RULES, keywords: ['Aurora'], folders: ['progetti/aurora'] }
     expect(fromDedicatedChannel(filed, rules)).toBe(true)
     expect(fromDedicatedChannel(filed, { ...rules, folders: ['Progetti/Auror'] })).toBe(false)
+  })
+
+  it('is never dedicated where the settings name no channel', () => {
+    const fromClient = mailChannelOf(
+      mail('Progetti/Aurora', 'carla@cliente.example', 'pm@example.test'),
+    )
+    if (!fromClient) throw new Error('not a mail')
+    expect(fromDedicatedChannel(fromClient, NO_MAIL_CHANNELS)).toBe(false)
   })
 
   it('is not dedicated when only a word found the mail: it may be personal', () => {

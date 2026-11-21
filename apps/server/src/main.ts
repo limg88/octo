@@ -86,6 +86,7 @@ const app = buildApp({
   readings: sources?.readings ?? null,
   tickets: sources?.tickets ?? null,
   company,
+  audit: audit.record,
   publisher:
     config.publisherKey === null ? null : { key: config.publisherKey, record: audit.record },
   ingestion: createIngestion({

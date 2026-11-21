@@ -63,6 +63,8 @@ export type AppDeps = {
   /** The changes of state of the tickets; null as the readings, for the same reason. */
   tickets: TicketChanges | null
   company: Company
+  /** Where what is not asked of the policy is written: who made a shared project. */
+  audit?: (event: AuditEvent) => Promise<void>
   /**
    * What lets the remote reader publish: its key, and where what it does is written. Null: the
    * server takes nothing from a remote reader.
@@ -300,7 +302,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   /** Any person of the organization may share a project: the company system then says whose it is. */
   app.post(`${API}projects`, { config: { signedIn: true } }, async (request, reply) => {
     const { name, codes } = sent(newProjectSchema, request.body, 'shared_project_invalid')
-    const made = await deps.company.createProject(callerOf(request).identity, name, codes)
+    const { identity } = callerOf(request)
+    const made = await deps.company.createProject(identity, name, codes)
+    // Nobody is asked whether they may: who made which project, under which codes, is written.
+    await deps.audit?.({
+      at: new Date(),
+      personId: identity.id,
+      personName: identity.name,
+      action: 'project.configure',
+      projectId: made.id,
+      outcome: 'allowed',
+    })
     return reply.status(CREATED).send(made)
   })
 
