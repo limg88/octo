@@ -27,5 +27,6 @@ Durata: 4 minuti. Dati sintetici: il progetto «Aurora» e una persona finta, Pa
 
 ## Che cosa non prova
 - Il modello vero: la corsa con Claude Code e la credenziale a consumo nel container del worker è la voce A6.1 di `docs/verifiche-da-fare.md`.
-- La cartella riservata fuori dalla vista della corsa: lo provano i test (`apps/server/test/asking.test.ts`, `packages/application/test/shared-ask.test.ts`).
-- I container: `bash demo/87-scheletro-server/run.sh --compose` costruisce server e worker, e mostra che nel worker ci sono Claude Code, l'interprete e la sandbox che parte.
+- La cartella riservata e le altre che non sono mai fonte, fuori dalla vista della corsa e non apribili per revisione: lo provano i test (`apps/server/test/asking.test.ts`, `packages/application/test/shared-ask.test.ts`).
+- I container: `bash demo/87-scheletro-server/run.sh --compose` costruisce server e worker, e mostra che il worker è pronto e ha Claude Code, da utente ordinario.
+- «Con calcoli»: sul server non è offerto (`docs/prove-arresto.md`, S2, quarto esito).

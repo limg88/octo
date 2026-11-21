@@ -27,6 +27,14 @@ export const UNCITABLE_FOLDERS = [
  * conversation it was attached to.
  */
 export const CHAT_FILES_FOLDER = `${OCTO_FOLDER}/.lavori/chiedi`
+/**
+ * True for a path of a folder that is never a source, as a path from the folder of the project.
+ * What is attached to a conversation is the exception the reader makes; here it is not one.
+ */
+export function isUncitablePath(path: string): boolean {
+  return UNCITABLE_FOLDERS.some((folder) => path === folder || path.startsWith(`${folder}/`))
+}
+
 const CONVERSATION_ID = /^[\w-]{1,80}$/
 /** The folder of the attachments of a conversation; an id that could name another place is refused. */
 export function chatFilesFolder(conversationId: string): string {

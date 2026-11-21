@@ -26,7 +26,7 @@ Prima di costruire il server (`docs/architettura-server.md`) vanno provate le tr
    == sandbox, profile of the fence and systempaths=unconfined
    starts
    ```
-   Con le opzioni predefinite di Docker il recinto non parte; il profilo del recinto (`deploy/server/seccomp-recinto.json`) da solo non basta, perché il kernel rifiuta un `/proc` nuovo finché Docker ne maschera parti.
+   Con le opzioni predefinite di Docker il recinto non parte; il profilo del recinto (`deploy/prove/seccomp-recinto.json`) da solo non basta, perché il kernel rifiuta un `/proc` nuovo finché Docker ne maschera parti.
 5. **S1** — atteso: 2 test verdi e, nell'uscita, il blocco `S1 { … }` con `credential` (chi paga: `provider` o `subscription`), `system: linux-…`, il modello, `usage` con i token letti dal risultato e le citazioni tutte `verified`.
 6. **S2** — atteso: 2 test verdi in `hostile.recinto.ts`: lo script ostile non scrive nulla fuori dalla cartella di lavoro, della home vera non vede nulla, e il calcolo legittimo riesce.
 

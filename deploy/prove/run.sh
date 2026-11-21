@@ -2,7 +2,8 @@
 # Runs the stop tests that need a Linux container (docs/architettura-server.md §10):
 #   s1  the runner of today, paid by use to the provider, answers on «Aurora»
 #   s2  the sandbox of Claude Code starts in the container and the hostile test passes
-# Usage: bash deploy/prove/run.sh [s1|s2|sandbox]...   (default: sandbox s1 s2)
+#   vista  a run without calculations does not read beside the folder it is given
+# Usage: bash deploy/prove/run.sh [s1|s2|sandbox|vista]...   (default: sandbox s1 s2)
 # The credential of the provider is read from OCTO_LLM_API_KEY (and OCTO_LLM_BASE_URL, optional)
 # of the environment, or from .env.local; it is never written in the repository or in the image.
 # Without it, OCTO_LLM_OAUTH_TOKEN (the token of `claude setup-token`) makes a subscription pay.
@@ -15,7 +16,7 @@ IMAGE=octo-prove
 # mounts its own /proc, which the kernel refuses while Docker masks parts of the real one: no
 # profile changes that. This is what S2 found; what the real host allows is in
 # docs/verifiche-da-fare.md.
-FENCE_PROFILE="$PWD/deploy/server/seccomp-recinto.json"
+FENCE_PROFILE="$PWD/deploy/prove/seccomp-recinto.json"
 SANDBOX_OPTIONS=(--security-opt "seccomp=$FENCE_PROFILE" --security-opt systempaths=unconfined)
 
 if [ -z "${OCTO_LLM_API_KEY:-}" ] && [ -z "${OCTO_LLM_OAUTH_TOKEN:-}" ] && [ -f .env.local ]; then
@@ -62,6 +63,7 @@ for step in "${@:-sandbox s1 s2}"; do
     case "$name" in
       sandbox) sandbox ;;
       s1) echo "== S1"; need_credential S1 && { run_test s1-server-runner || failed=1; } || failed=1 ;;
+      vista) echo "== view"; need_credential view && { run_test outside-view || failed=1; } || failed=1 ;;
       s2) echo "== S2"; need_credential S2 && { run_test hostile "${SANDBOX_OPTIONS[@]}" || failed=1; } || failed=1 ;;
       *) echo "unknown step: $name" >&2; exit 2 ;;
     esac

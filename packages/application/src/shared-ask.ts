@@ -5,7 +5,8 @@ import {
   countedCost,
   DomainError,
   excludedFromRun,
-  isDomainError,
+  isUncitablePath,
+  mayHaveSpent,
   type QuestionRecord,
   type RegisteredEvidence,
   type Role,
@@ -20,6 +21,7 @@ import type {
   AskedQuestion,
   AskedQuestions,
   AskedState,
+  AskRequest,
   Clock,
   EvidenceContents,
   EvidenceReader,
@@ -115,18 +117,32 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     ...(asked.conversationId === null ? {} : { conversationId: asked.conversationId }),
   })
 
-  async function answer(asked: AskedQuestion, run: RunDeps): Promise<QuestionRecord> {
+  /** What a run did with the model, noted while it goes: what it is then counted for. */
+  type Trace = { reached: boolean; used: AgentUsage | null }
+
+  async function answer(asked: AskedQuestion, run: RunDeps, trace: Trace) {
     const { id, projectId, person, role } = asked
     const register = await deps.acquisitions.register(projectId)
     const classes = new Map(register.map((evidence) => [evidence.path, evidence.class]))
     const view = await run.views.open(deps.projectFolder(projectId), id, (path) =>
       excludedFromRun(path, classes.get(path), { role, destination: 'interna' }),
     )
+    const reached = <Request, Answer>(asking: (request: Request) => Promise<Answer>) => {
+      return (request: Request) => {
+        trace.reached = true
+        return asking(request)
+      }
+    }
     let record: QuestionRecord | null = null
-    let used: AgentUsage | null = null
     try {
       const askQuestion = createAskQuestion({
-        agent: run.agent,
+        agent: {
+          status: () => run.agent.status(),
+          ask: reached((request: AskRequest) => run.agent.ask(request)),
+          compute: reached((request: AskRequest & { workFolder: string }) =>
+            run.agent.compute(request),
+          ),
+        },
         evidence: deps.evidence,
         // The history and the outcome are of the person: nothing is read from or left in the view.
         questions: {
@@ -146,7 +162,7 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
         conversationId: asked.conversationId,
         compute: asked.compute,
         onUsage: (usage) => {
-          used = usage
+          trace.used = usage
         },
         onProgress: (progress: AgentProgress) => void deps.asked.running(projectId, id, progress),
       })
@@ -155,22 +171,27 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     }
     const written = record as QuestionRecord | null
     if (written === null) throw new Error('the question was asked and left no outcome')
-    const usage = used as AgentUsage | null
-    // A run that never reached the model used nothing: its share goes back to the person.
-    if (usage === null && written.answer === null) await deps.usage.release(id)
-    else {
-      await deps.usage.settle(id, {
-        model: written.model ?? null,
-        inputTokens: usage?.inputTokens ?? 0,
-        outputTokens: usage?.outputTokens ?? 0,
-        cacheWriteTokens: usage?.cacheWriteTokens ?? 0,
-        cacheReadTokens: usage?.cacheReadTokens ?? 0,
-        costUsd: countedCost(usage?.costUsd, deps.budget),
-      })
-    }
     return written.answer
       ? { ...written, answer: withRevisions(written.answer, register) }
       : written
+  }
+
+  /**
+   * Counts a run for what it used. One that does not say is counted for what was set aside,
+   * unless it never reached the model: a run that may have spent is never counted for nothing.
+   */
+  async function count(id: string, trace: Trace, record: QuestionRecord): Promise<void> {
+    if (trace.used === null && !(trace.reached && mayHaveSpent(record.error))) {
+      return deps.usage.release(id)
+    }
+    await deps.usage.settle(id, {
+      model: record.model ?? null,
+      inputTokens: trace.used?.inputTokens ?? 0,
+      outputTokens: trace.used?.outputTokens ?? 0,
+      cacheWriteTokens: trace.used?.cacheWriteTokens ?? 0,
+      cacheReadTokens: trace.used?.cacheReadTokens ?? 0,
+      costUsd: countedCost(trace.used?.costUsd, deps.budget),
+    })
   }
 
   return {
@@ -207,7 +228,11 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
         const read = await deps.evidence.read(deps.projectFolder(projectId), path)
         return { text: read.kind === 'found' ? read.text : null, revision: null, current: null }
       }
-      const at = await deps.acquisitions.revision(projectId, path, revision)
+      // The same rule as for the file as it is now: what is never a source has no revision to
+      // open either, whoever asks.
+      const at = isUncitablePath(path)
+        ? null
+        : await deps.acquisitions.revision(projectId, path, revision)
       const content = at === null ? null : await deps.contents.read(projectId, at.sha256)
       return {
         text: content === null ? null : new TextDecoder().decode(content),
@@ -220,21 +245,26 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
       const found = await deps.asked.find(projectId, questionId)
       if (!found || found.status === 'done') return
       await deps.asked.running(projectId, questionId, null)
+      const trace: Trace = { reached: false, used: null }
+      let record: QuestionRecord
       try {
-        await deps.asked.finish(projectId, questionId, await answer(found.asked, run))
+        record = await answer(found.asked, run, trace)
       } catch (error) {
         // What the model refuses is an outcome of the question; anything else is ours to see.
-        if (!isDomainError(error)) deps.report?.(error)
-        await deps.usage.release(questionId)
-        await deps.asked.finish(projectId, questionId, failed(found.asked))
+        deps.report?.(error)
+        record = failed(found.asked)
       }
+      await count(questionId, trace, record)
+      await deps.asked.finish(projectId, questionId, record)
     },
 
     async recover() {
       const left = await deps.asked.interrupted()
       for (const asked of left) {
-        await deps.usage.release(asked.id)
-        await deps.asked.finish(asked.projectId, asked.id, failed(asked))
+        // Nobody knows how far the run went: it is counted as one that reached the model.
+        const record = failed(asked)
+        await count(asked.id, { reached: true, used: null }, record)
+        await deps.asked.finish(asked.projectId, asked.id, record)
       }
       return left.length
     },

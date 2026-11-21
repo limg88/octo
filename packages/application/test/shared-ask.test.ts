@@ -72,8 +72,10 @@ function setup() {
         { id: 'e-1', path: STATE, sha256: 'a'.repeat(64), size: 10, revision: 3 },
         { id: 'e-2', path: SECRET, sha256: 'b'.repeat(64), size: 10, revision: 1 },
       ],
-      revision: async (_project, path, revision) =>
-        path === STATE && revision <= 3 ? { sha256: `sha-${revision}`, current: 3 } : null,
+      revision: async (_project, path, revision) => {
+        if (path === SECRET) return { sha256: 'sha-1', current: 1 }
+        return path === STATE && revision <= 3 ? { sha256: `sha-${revision}`, current: 3 } : null
+      },
     },
     contents: {
       read: async (_project, sha256) =>
@@ -190,7 +192,7 @@ describe('«Chiedi» on a shared project', () => {
     expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
   })
 
-  it('gives back the share of a run the model refused, and keeps the refusal as the outcome', async () => {
+  it('counts a run the model refused for what was set aside, and keeps the refusal as the outcome', async () => {
     const { ask, put, runWith, usage, views } = setup()
     const { id } = await put()
     const refusing = runWith({
@@ -205,11 +207,11 @@ describe('«Chiedi» on a shared project', () => {
       answer: null,
       error: 'agent_limit_reached',
     })
-    expect(usage.has(id)).toBe(false)
+    expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
     expect(views[0]?.closed).toBe(true)
   })
 
-  it('closes with a failure a run that broke, and gives back its share', async () => {
+  it('counts a run that broke after it was handed to the model', async () => {
     const { ask, put, runWith, usage } = setup()
     const { id } = await put()
     const breaking = runWith({
@@ -224,7 +226,32 @@ describe('«Chiedi» on a shared project', () => {
       answer: null,
       error: 'agent_failed',
     })
-    expect(usage.has(id)).toBe(false)
+    expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
+  })
+
+  it('gives back the share of a run that never reached the model', async () => {
+    const { ask, put, runWith, usage } = setup()
+    const unsigned = await put()
+    const refused = runWith({
+      ask: async () => {
+        throw new DomainError('agent_not_signed_in')
+      },
+    })
+    await ask.run({ projectId: 'aurora', questionId: unsigned.id }, refused)
+    expect(usage.has(unsigned.id)).toBe(false)
+
+    const early = await put()
+    const noView = {
+      ...runWith({}),
+      views: {
+        open: async () => {
+          throw new Error('the disk is full')
+        },
+      },
+    }
+    await ask.run({ projectId: 'aurora', questionId: early.id }, noView)
+    expect((await ask.state('aurora', PAOLA.id, early.id)).record?.error).toBe('agent_failed')
+    expect(usage.has(early.id)).toBe(false)
   })
 
   it('answers with calculations only where the worker has a place for them', async () => {
@@ -278,9 +305,15 @@ describe('«Chiedi» on a shared project', () => {
     // A revision whose content is no longer kept, and one the file never had.
     expect(await ask.source('aurora', STATE, 2)).toEqual({ text: null, revision: 2, current: 3 })
     expect(await ask.source('aurora', STATE, 9)).toEqual({ text: null, revision: 9, current: null })
+    // What is never a source has no revision to open, even where the register knows one.
+    expect(await ask.source('aurora', SECRET, 1)).toEqual({
+      text: null,
+      revision: 1,
+      current: null,
+    })
   })
 
-  it('closes with a failure what a worker left without an outcome', async () => {
+  it('closes with a failure what a worker left without an outcome, and counts it', async () => {
     const { ask, put, asked, usage } = setup()
     const { id } = await put()
     const state = asked.get(id) as AskedState
@@ -289,7 +322,8 @@ describe('«Chiedi» on a shared project', () => {
     expect(await ask.recover()).toBe(1)
 
     expect(asked.get(id)).toMatchObject({ status: 'done', record: { error: 'agent_failed' } })
-    expect(usage.has(id)).toBe(false)
+    // Nobody knows how far that run went: it is counted for what was set aside.
+    expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
     expect(await ask.recover()).toBe(0)
   })
 })
