@@ -1,4 +1,5 @@
 import type {
+  Action,
   AdoFeedConfig,
   ArchivedMail,
   Backup,
@@ -30,6 +31,7 @@ import type {
   MailMessage,
   MeetingPlace,
   MeetingReading,
+  Membership,
   MissingTicket,
   ModelSettings,
   NowRule,
@@ -45,6 +47,7 @@ import type {
   Release,
   ReleaseAsset,
   RiskRegister,
+  SharedProject,
   SharedReading,
   SheetGrid,
   SheetPlans,
@@ -940,6 +943,37 @@ export interface IdentityProvider {
  */
 export interface SignInSetupStore {
   save(setup: SignInSetup): Promise<void>
+}
+
+/** Who calls the server, as a verified token says, with the roles the organization gave them. */
+export type Caller = { identity: Identity; roles: readonly string[] }
+
+/** The roles people have on the shared projects, from whatever gives one. */
+export interface Memberships {
+  /** Every role the person has, on every project: none is a person who sees nothing. */
+  of(identity: Identity): Promise<Membership[]>
+}
+
+/** One decision of the server on what a person asked to do. */
+export type AuditEvent = {
+  at: Date
+  personId: string
+  personName: string
+  action: Action
+  /** Null when the person asked about no project in particular, as for the list. */
+  projectId: string | null
+  outcome: 'allowed' | 'denied'
+}
+
+/** The record of who asked what and what the server answered: written, never changed. */
+export interface AuditLog {
+  record(event: AuditEvent): Promise<void>
+}
+
+/** The projects that live on the server. */
+export interface SharedProjects {
+  /** The projects with these ids, by name; an id of no project gives nothing. */
+  byIds(ids: readonly string[]): Promise<SharedProject[]>
 }
 
 /** Where the releases of Octo are published. */

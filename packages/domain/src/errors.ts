@@ -90,6 +90,7 @@ export const DOMAIN_ERROR_CODES = [
   'sign_in_failed',
   'sign_in_refused',
   'sign_in_cancelled',
+  'access_denied',
   'today_decision_invalid',
   'risk_invalid',
   'open_point_invalid',

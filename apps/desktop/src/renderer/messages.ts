@@ -2037,6 +2037,7 @@ const errors: Record<ErrorCode, string> = {
     'Non sono riuscito a farti entrare. Controlla la rete e riprova: senza accesso Octo non si apre.',
   sign_in_refused: 'L’accesso è riuscito, ma non con un utente dell’organizzazione di questo Octo.',
   sign_in_cancelled: 'Accesso interrotto. Riprova quando vuoi.',
+  access_denied: 'Non hai un ruolo su questo progetto.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',
   risk_invalid: 'Questo rischio non c’è più nel registro.',
   open_point_invalid: 'Questo open point non c’è più, o gli manca il titolo.',

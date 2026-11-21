@@ -1,0 +1,43 @@
+# The server of Octo and its Postgres, as containers that run the same on any host.
+# Usage, from the root of the repository, with the values of deploy/.env.example set in the
+# environment or in a file given with --env-file (never committed):
+#   docker compose -f deploy/compose.yml up -d --build --wait
+# TLS is not here: the host puts its own reverse proxy in front of the published port.
+name: octo
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: octo
+      POSTGRES_PASSWORD: ${OCTO_DB_PASSWORD:?set OCTO_DB_PASSWORD}
+      POSTGRES_DB: octo
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U octo -d octo']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/server/Dockerfile
+    environment:
+      # The password travels inside an address: letters and digits only, or percent-encoded.
+      OCTO_DATABASE_URL: postgres://octo:${OCTO_DB_PASSWORD}@db:5432/octo
+      OCTO_ENTRA_AUTHORITY: ${OCTO_ENTRA_AUTHORITY:?set OCTO_ENTRA_AUTHORITY}
+      OCTO_ENTRA_TENANT_ID: ${OCTO_ENTRA_TENANT_ID:?set OCTO_ENTRA_TENANT_ID}
+      OCTO_API_AUDIENCE: ${OCTO_API_AUDIENCE:?set OCTO_API_AUDIENCE}
+      OCTO_API_SCOPE: ${OCTO_API_SCOPE:-octo.access}
+    ports:
+      # On this computer only, unless the host says otherwise: the reverse proxy reaches it here.
+      - '${OCTO_PUBLISHED_ADDRESS:-127.0.0.1:8080}:8080'
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db: {}

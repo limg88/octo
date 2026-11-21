@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ACTIONS,
+  allows,
+  membershipsAllowing,
+  membershipsByProject,
+  strongestRole,
+} from '../src/index.ts'
+
+describe('what a role allows on a shared project', () => {
+  it('lets the owner do everything', () => {
+    expect(ACTIONS.every((action) => allows('owner', action))).toBe(true)
+  })
+
+  it('lets the delegate do everything but delegating', () => {
+    expect(ACTIONS.filter((action) => allows('delegate', action))).toEqual([
+      'project.see',
+      'project.work',
+    ])
+  })
+
+  it('lets the BU manager see the project and nothing else', () => {
+    expect(ACTIONS.filter((action) => allows('bu_manager', action))).toEqual(['project.see'])
+  })
+})
+
+describe('the roles a person has', () => {
+  it('counts the strongest one on each project', () => {
+    expect(strongestRole(['bu_manager', 'delegate'])).toBe('delegate')
+    expect(strongestRole(['delegate', 'owner'])).toBe('owner')
+    expect(strongestRole([])).toBeNull()
+    expect(
+      membershipsByProject([
+        { projectId: 'aurora', role: 'bu_manager' },
+        { projectId: 'aurora', role: 'owner' },
+        { projectId: 'boreale', role: 'bu_manager' },
+      ]),
+    ).toEqual([
+      { projectId: 'aurora', role: 'owner' },
+      { projectId: 'boreale', role: 'bu_manager' },
+    ])
+  })
+
+  it('gives the projects where an action is allowed', () => {
+    const memberships = [
+      { projectId: 'aurora', role: 'owner' },
+      { projectId: 'boreale', role: 'bu_manager' },
+      { projectId: 'cometa', role: 'delegate' },
+    ] as const
+    expect(membershipsAllowing(memberships, 'project.work').map((m) => m.projectId)).toEqual([
+      'aurora',
+      'cometa',
+    ])
+    expect(membershipsAllowing(memberships, 'project.delegate').map((m) => m.projectId)).toEqual([
+      'aurora',
+    ])
+    expect(membershipsAllowing([], 'project.see')).toEqual([])
+  })
+})
