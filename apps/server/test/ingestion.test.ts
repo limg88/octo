@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
+  type Company,
   createAccessPolicy,
   createIngestion,
   createSharedPoints,
@@ -131,6 +132,8 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
       ask: {} as SharedAsk,
       readings: null,
       tickets: null,
+      company: {} as Company,
+      publisher: null,
       web: null,
       webFolder: null,
     })

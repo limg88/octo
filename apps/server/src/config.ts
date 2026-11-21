@@ -1,4 +1,4 @@
-import type { UsageBudget } from '@octo/domain'
+import { type UsageBudget, WAREHOUSE_TLS_MODES } from '@octo/domain'
 import { z } from 'zod'
 
 const DEFAULT_PORT = 8080
@@ -11,6 +11,8 @@ const MAX_CONCURRENCY = 16
 const DEFAULT_READINGS_CRON = '*/15 * * * *'
 
 const MAIN_KEY_BYTES = 32
+/** Shorter than this a key could be guessed. */
+const MIN_PUBLISHER_KEY_CHARS = 32
 const isMainKey = (value: string): boolean => Buffer.from(value, 'base64').length === MAIN_KEY_BYTES
 
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
@@ -56,6 +58,11 @@ const environmentSchema = commonSchema.extend({
   OCTO_WEB_API_SCOPE: z.string().min(1).optional(),
   /** The folder of the built web app; without it the server answers the API only. */
   OCTO_WEB_FOLDER: z.string().min(1).optional(),
+  /**
+   * The key of the remote reader of the company system: random, long, the same on its host.
+   * Without it the server takes nothing from a remote reader.
+   */
+  OCTO_PUBLISHER_KEY: z.string().min(MIN_PUBLISHER_KEY_CHARS).optional(),
   OCTO_HOST: z.string().min(1).default('0.0.0.0'),
   OCTO_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
   /** Demos and tests only: a sign-in on this computer, reached without TLS. */
@@ -106,6 +113,8 @@ export type ServerConfig = {
   /** What the web app needs to sign in; null when the organization registered none. */
   web: WebSignInConfig | null
   webFolder: string | null
+  /** The key of the remote reader; null: none publishes. */
+  publisherKey: string | null
   host: string
   port: number
 }
@@ -193,7 +202,67 @@ export function serverConfigOf(env: Record<string, string | undefined>): ServerC
           }
         : null,
     webFolder: found.OCTO_WEB_FOLDER ?? null,
+    publisherKey: found.OCTO_PUBLISHER_KEY ?? null,
     host: found.OCTO_HOST,
     port: found.OCTO_PORT,
+  }
+}
+
+const DEFAULT_WAREHOUSE_PORT = 5432
+const DEFAULT_WAREHOUSE_FOLDER = '_octo/fonti/NetSuite'
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** What the remote reader reads from its environment, on the host of the warehouse. */
+const remoteSchema = z.object({
+  /** Where the server of Octo is: reached outbound only. */
+  OCTO_SERVER_URL: z.url(),
+  OCTO_PUBLISHER_KEY: z.string().min(MIN_PUBLISHER_KEY_CHARS),
+  OCTO_DWSI_HOST: z.string().min(1),
+  OCTO_DWSI_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_WAREHOUSE_PORT),
+  OCTO_DWSI_DATABASE: z.string().min(1),
+  /** The read-only account of this host: never a person's, never sent to the server. */
+  OCTO_DWSI_USER: z.string().min(1),
+  OCTO_DWSI_PASSWORD: z.string().min(1),
+  OCTO_DWSI_TLS: z.enum(WAREHOUSE_TLS_MODES).default('verify_full'),
+  /** The first day read, `YYYY-MM-DD`. */
+  OCTO_DWSI_SINCE: z.string().regex(DAY),
+  OCTO_DWSI_FOLDER: z.string().min(1).default(DEFAULT_WAREHOUSE_FOLDER),
+  /** Demos and tests only: a warehouse on this computer. */
+  OCTO_DWSI_ALLOW_LOOPBACK: z.enum(['true', 'false']).default('false'),
+})
+
+export type RemoteConfig = {
+  serverUrl: string
+  publisherKey: string
+  warehouse: {
+    host: string
+    port: number
+    database: string
+    user: string
+    secret: string
+    tls: (typeof WAREHOUSE_TLS_MODES)[number]
+    since: string
+    targetFolder: string
+  }
+  allowLoopback: boolean
+}
+
+/** The configuration of the remote reader, or an error naming what is missing (never a value). */
+export function remoteConfigOf(env: Record<string, string | undefined>): RemoteConfig {
+  const found = read(remoteSchema, env, 'remote reader')
+  return {
+    serverUrl: found.OCTO_SERVER_URL.replace(/\/$/, ''),
+    publisherKey: found.OCTO_PUBLISHER_KEY,
+    warehouse: {
+      host: found.OCTO_DWSI_HOST,
+      port: found.OCTO_DWSI_PORT,
+      database: found.OCTO_DWSI_DATABASE,
+      user: found.OCTO_DWSI_USER,
+      secret: found.OCTO_DWSI_PASSWORD,
+      tls: found.OCTO_DWSI_TLS,
+      since: found.OCTO_DWSI_SINCE,
+      targetFolder: found.OCTO_DWSI_FOLDER,
+    },
+    allowLoopback: found.OCTO_DWSI_ALLOW_LOOPBACK === 'true',
   }
 }

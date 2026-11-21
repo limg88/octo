@@ -39,7 +39,7 @@ export function createAccessPolicy(deps: AccessPolicyDeps): AccessPolicy {
     })
 
   const allowedTo = async (caller: Caller, action: Action): Promise<Membership[]> =>
-    membershipsAllowing(await deps.memberships.of(caller.identity), action)
+    membershipsAllowing(await deps.memberships.of(caller.identity, caller.roles), action)
 
   return {
     async allowed(caller, action) {

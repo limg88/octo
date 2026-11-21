@@ -11,6 +11,8 @@ export type FakeEntraPerson = {
   email: string
   /** True: a guest of the organization, invited from another one. */
   guest?: boolean
+  /** The roles of the app the organization gave this person, in place of those given to all. */
+  roles?: readonly string[]
 }
 
 export type FakeEntraOptions = {
@@ -143,7 +145,7 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
       ...(fault === 'access_no_account' ? {} : { acct: person.guest ? 1 : 0 }),
       scp: fault === 'access_scope' ? 'altro.permesso' : api.scope.split('/').at(-1),
       azp: options.clientId,
-      ...(options.roles ? { roles: options.roles } : {}),
+      ...((person.roles ?? options.roles) ? { roles: person.roles ?? options.roles } : {}),
     }
     return signedToken(claims, { key: fault === 'access_signature', algorithm: false })
   }

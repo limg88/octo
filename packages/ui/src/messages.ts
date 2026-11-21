@@ -2073,6 +2073,9 @@ const errors: Record<ErrorCode, string> = {
   usage_cap_reached:
     'Hai raggiunto il limite d’uso di questo mese per le richieste a Claude. Riprova quando il limite si azzera.',
   question_not_found: 'Questa domanda non c’è più.',
+  delegation_invalid:
+    'Questa delega non si può dare: serve l’indirizzo aziendale di un’altra persona.',
+  publication_invalid: 'Ciò che il lettore remoto ha pubblicato non è leggibile.',
   ticket_change_invalid:
     'Questo ticket non può passare a quello stato: controlla la chiave e gli stati che il tracker ammette.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',

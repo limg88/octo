@@ -1,7 +1,12 @@
 // The composition root of the server: reads the configuration, opens the database, brings its
 // tables up to date and serves the API. Nothing else decides which adapter stands behind a port.
 import { randomUUID } from 'node:crypto'
-import { createAccessPolicy, createIngestion, createSharedPoints } from '@octo/application'
+import {
+  createAccessPolicy,
+  createCompany,
+  createIngestion,
+  createSharedPoints,
+} from '@octo/application'
 import {
   createAccessTokenVerifier,
   createEnvelopeCipher,
@@ -11,6 +16,8 @@ import {
 import {
   createPgAcquisitions,
   createPgAuditLog,
+  createPgCompanyRecords,
+  createPgDelegations,
   createPgMemberships,
   createPgSharedProjects,
   createPgSharedRecords,
@@ -48,6 +55,14 @@ const sources =
         config.sources.devEndpoints,
       )
 
+const audit = createPgAuditLog(db)
+const company = createCompany({
+  projects: createPgSharedProjects(db),
+  records: createPgCompanyRecords(db),
+  delegations: createPgDelegations(db),
+  clock,
+})
+
 const app = buildApp({
   verify: createAccessTokenVerifier({
     config: config.access,
@@ -55,7 +70,7 @@ const app = buildApp({
   }),
   policy: createAccessPolicy({
     memberships: createPgMemberships(db),
-    audit: createPgAuditLog(db),
+    audit,
     now: () => new Date(),
   }),
   projects: createPgSharedProjects(db),
@@ -68,6 +83,9 @@ const app = buildApp({
   ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
   readings: sources?.readings ?? null,
   tickets: sources?.tickets ?? null,
+  company,
+  publisher:
+    config.publisherKey === null ? null : { key: config.publisherKey, record: audit.record },
   ingestion: createIngestion({
     acquisitions: createPgAcquisitions(db),
     contents: createFsEvidenceContents({

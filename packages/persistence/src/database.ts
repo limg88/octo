@@ -3,7 +3,14 @@ import pg from 'pg'
 
 /** The tables of the server, as the adapters read and write them. */
 export type Database = {
-  shared_project: { id: string; name: string; codes: string[]; created_at: Generated<Date> }
+  shared_project: {
+    id: string
+    name: string
+    codes: string[]
+    /** The business unit the project is of, as its owner named it. */
+    bu: string | null
+    created_at: Generated<Date>
+  }
   /** Who manages a project code of the project in the company system, by address. */
   project_owner: { project_id: string; email: string; read_at: Generated<Date> }
   acquisition: {
@@ -128,6 +135,26 @@ export type Database = {
     now_state: string
     by_id: string
     by_name: string
+    at: Date
+  }
+  /** An owner lets another person work on the project: it holds while the owner owns it. */
+  delegation: {
+    project_id: string
+    delegate: string
+    by_id: string
+    by_name: string
+    by_address: string
+    at: Date
+  }
+  /** What the company system says of the money of a project code, as last published. */
+  project_economics: {
+    project_id: string
+    code: string
+    name: string
+    ordered: string | null
+    invoiced: string | null
+    recognized: string | null
+    period: string
     at: Date
   }
   audit_event: {

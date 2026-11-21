@@ -56,6 +56,12 @@ RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 USER node
 CMD ["node", "apps/server/src/worker.ts"]
 
+# The remote reader of the company system (`--target remote`): for a host inside the network the
+# warehouse is reached from. It runs once and ends: the host starts it at its hours.
+FROM runtime AS remote
+USER node
+CMD ["node", "apps/server/src/remote.ts"]
+
 FROM runtime
 COPY --from=web /octo/apps/web/dist apps/web/dist
 # Never as root.

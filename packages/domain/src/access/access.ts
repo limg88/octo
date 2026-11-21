@@ -7,19 +7,21 @@ export type Role = (typeof ROLES)[number]
  * - `project.see`: that it exists, its sheet and its indicators;
  * - `project.work`: its documents, «Chiedi» and every working function, «Commessa» included;
  * - `project.configure`: what Octo is set with on the project, and bringing a whole project in;
- * - `project.delegate`: giving and taking back a delegation.
+ * - `project.delegate`: giving and taking back a delegation;
+ * - `project.publish`: what the remote reader of the company system does, and no person.
  */
 export const ACTIONS = [
   'project.see',
   'project.work',
   'project.configure',
   'project.delegate',
+  'project.publish',
 ] as const
 export type Action = (typeof ACTIONS)[number]
 
 /** The owner does everything; the delegate everything but delegating; the BU manager only sees. */
 const ALLOWED: Record<Role, readonly Action[]> = {
-  owner: ACTIONS,
+  owner: ['project.see', 'project.work', 'project.configure', 'project.delegate'],
   delegate: ['project.see', 'project.work', 'project.configure'],
   bu_manager: ['project.see'],
 }
@@ -62,4 +64,6 @@ export type SharedProject = {
   name: string
   /** Its project codes in the company system: who manages one of them owns the project. */
   codes: readonly string[]
+  /** The business unit it is of, as its owner named it; absent or null: of none. */
+  bu?: string | null | undefined
 }

@@ -27,6 +27,7 @@ import {
 } from '@octo/connectors'
 import {
   type AdoFeedConfig,
+  type CodeEconomics,
   type ConfluenceFeedConfig,
   type Delivery,
   DomainError,
@@ -752,6 +753,94 @@ export function createJiraTicketStates(options: ConnectorFeedOptions = {}): Tick
       } catch (error) {
         throw failure(error)
       }
+    },
+  }
+}
+
+/** The lines of a file of the warehouse that say the instant it was read. */
+const READ_AT = /^(extractedAt|version): "\d{4}-\d{2}-\d{2}T[^"]*"\s*$/gm
+const DAY_CHARS = 10
+
+/** The warehouse as the remote reader enters it: with the read-only account of its host. */
+export type WarehouseAccess = Omit<WarehouseFeedConfig, 'ownerEmail' | 'projectCodes'> & {
+  secret: string
+}
+
+/** What the remote reader takes from the company system for the projects of the server. */
+export type CompanyReader = {
+  /** The address of who manages each code, where the warehouse names one without doubt. */
+  managers(codes: readonly string[]): Promise<Array<{ code: string; email: string }>>
+  /** The economics of the codes, read as their owner: the connector gives nothing of others. */
+  economics(codes: readonly string[], owner: string): Promise<CodeEconomics[]>
+  /** The files of the feed for the codes, read as their owner, as paths under its folder. */
+  files(codes: readonly string[], owner: string): Promise<Array<{ path: string; content: string }>>
+}
+
+/**
+ * The NetSuite warehouse for the remote reader, through the same read-only connector the desktop
+ * feed uses. Every reading of data is bound to an owner the warehouse itself names.
+ */
+export function createWarehouseCompanyReader(
+  access: WarehouseAccess,
+  options: Pick<ConnectorFeedOptions, 'allowLoopback' | 'resolveHost'> = {},
+): CompanyReader {
+  const { secret, ...warehouse } = access
+  const configOf = (codes: readonly string[], ownerEmail = ''): WarehouseFeedConfig => ({
+    ...warehouse,
+    ownerEmail,
+    projectCodes: [...codes],
+  })
+  const as = (owner: string): ConnectorFeedOptions => ({
+    ...options,
+    owner: () => ({ email: owner, upn: owner }),
+  })
+  const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work()
+    } catch (error) {
+      throw failure(error)
+    }
+  }
+  return {
+    managers: (codes) =>
+      guarded(() => dwsiConnector.managers(warehouseContext(configOf(codes), secret, options))),
+
+    economics: (codes, owner) =>
+      guarded(async () => {
+        const orders = await dwsiConnector.orders(
+          warehouseContext(configOf(codes, owner), secret, as(owner)),
+        )
+        return orders.map((order) => ({
+          code: order.projectid,
+          name: order.name,
+          ordered: order.ordered,
+          invoiced: order.invoiced,
+          recognized: order.recognized,
+        }))
+      }),
+
+    async files(codes, owner) {
+      const config = configOf(codes, owner)
+      const found: Array<{ path: string; content: string }> = []
+      let dataAsOf: Date | null = null
+      const reader = createConnectorFeedReader(as(owner))
+      const steps = reader.read('dwsi', config, secret, null, new AbortController().signal)
+      for await (const step of steps) {
+        dataAsOf = step.dataAsOf ?? dataAsOf
+        for (const file of step.files) {
+          found.push({ path: `${config.targetFolder}/${file.relativePath}`, content: file.content })
+        }
+      }
+      // A file says when it was read, which changes at every reading. Published, it says
+      // instead when the warehouse last took the data from the company system: the same data
+      // read twice is the same file, and gets no new revision.
+      const taken = (
+        dataAsOf ?? startOfDay(new Date().toISOString().slice(0, DAY_CHARS))
+      ).toISOString()
+      return found.map((file) => ({
+        ...file,
+        content: file.content.replace(READ_AT, (_line, field) => `${field}: "${taken}"`),
+      }))
     },
   }
 }

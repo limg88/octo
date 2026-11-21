@@ -4,12 +4,17 @@ import {
   allows,
   membershipsAllowing,
   membershipsByProject,
+  ROLES,
   strongestRole,
 } from '../src/index.ts'
 
 describe('what a role allows on a shared project', () => {
-  it('lets the owner do everything', () => {
-    expect(ACTIONS.every((action) => allows('owner', action))).toBe(true)
+  it('lets the owner do everything a person does, and nothing of the remote reader', () => {
+    expect(ACTIONS.filter((action) => !allows('owner', action))).toEqual(['project.publish'])
+  })
+
+  it('lets no person publish as the remote reader of the company system', () => {
+    expect(ROLES.some((role) => allows(role, 'project.publish'))).toBe(false)
   })
 
   it('lets the delegate do everything but delegating', () => {

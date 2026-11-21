@@ -209,3 +209,12 @@ Esiti in `prove-arresto.md`.
 | A7.2 | Azure DevOps e Confluence dal server | Come A7.1, con un PAT di Azure DevOps e un token di Confluence | Le tre fonti si leggono; per ciascuna è scritto con quale account si entra | da fare |
 | A7.3 | Il cambio di stato sul Jira interno vero | Su un ticket di prova: proposta, conferma, rilettura | Il ticket cambia stato e l'esito registrato è `done`; il token usato ha solo i permessi che servono | da fare |
 | A7.4 | La chiave principale sull'host | Con l'IT: dove sta `OCTO_MASTER_KEY` (archivio dei segreti dell'host), chi la può leggere, come si ruota | È scritto dove sta e che non è nelle copie del database; provata una rotazione, o scritto che le persone ridanno le credenziali | da fare |
+
+## A8 — sistema aziendale e BU
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A8.1 | Il lettore remoto sul warehouse vero | Sull'host nella rete del DWSI, con l'utente di sola lettura: `docker run --rm --env-file … octo-remote` | Per un progetto vero: `published`, i file nella cartella sul server e gli indicatori che tornano con NetSuite | da fare |
+| A8.2 | La titolarità letta dal warehouse | Dopo A8.1: confronta i titolari scritti dal lettore con i project manager di NetSuite | Coincidono; è scritto che cosa succede ai nomi ambigui (omonimi), che oggi non danno titolarità | da fare |
+| A8.3 | L'host del lettore esce verso il server e non riceve nulla | Con l'IT: regole di rete dell'host | È scritto che esce solo verso il warehouse e verso Octo; la chiave `OCTO_PUBLISHER_KEY` sta nell'archivio dei segreti dei due host | da fare |
+| A8.4 | Il ruolo di responsabile di BU in Entra ID | Con l'IT: ruolo dell'app `Octo.Bu.<nome>` assegnato a un gruppo; entra una persona del gruppo | Il token porta il ruolo; la persona vede gli indicatori dei progetti di quella BU e 403 sul resto | da fare |

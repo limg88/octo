@@ -1,7 +1,10 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import fastifyStatic from '@fastify/static'
 import {
   type AccessPolicy,
+  type AuditEvent,
   type Caller,
+  type Company,
   type Ingestion,
   type ServerReadings,
   type SessionView,
@@ -35,6 +38,8 @@ declare module 'fastify' {
     action?: Action
     /** The operation is of the person, not of a project: it only asks who calls. */
     signedIn?: true
+    /** The operation is of the remote reader of the company system: it asks its key. */
+    publisher?: true
   }
   interface FastifyRequest {
     /** What the policy granted to who calls, for the action of the operation; null before. */
@@ -57,6 +62,12 @@ export type AppDeps = {
   readings: ServerReadings | null
   /** The changes of state of the tickets; null as the readings, for the same reason. */
   tickets: TicketChanges | null
+  company: Company
+  /**
+   * What lets the remote reader publish: its key, and where what it does is written. Null: the
+   * server takes nothing from a remote reader.
+   */
+  publisher: { key: string; record: (event: AuditEvent) => Promise<void> } | null
   /** How often a question that waits is looked at again for who follows it; for the tests. */
   pollMs?: number
   /** What the web app is told to sign in; null: the server has no web app. */
@@ -73,6 +84,8 @@ const MAX_PART_BYTES = 64 * 1024 * 1024
 /** The longest question taken: far more than a person writes, far less than a document. */
 const MAX_QUESTION_CHARS = 20_000
 const MAX_PATH_CHARS = 1024
+/** More owners or codes than a project ever has. */
+const MAX_OWNERS = 200
 
 const openingSchema = z.object({
   source: z.string(),
@@ -113,6 +126,23 @@ const MAX_STATE_CHARS = 200
 const state = z.string().min(1).max(MAX_STATE_CHARS)
 const stateAskedSchema = z.object({ to: state })
 const stateConfirmedSchema = z.object({ from: state, to: state })
+const unitSchema = z.object({ unit: z.string().max(MAX_STATE_CHARS) })
+const delegationSchema = z.object({ delegate: z.string().min(1).max(MAX_PATH_CHARS) })
+const ownersSchema = z.object({ owners: z.array(z.string().max(MAX_PATH_CHARS)).max(MAX_OWNERS) })
+const amount = z.number().finite().nullable()
+const economicsSchema = z.object({
+  codes: z
+    .array(
+      z.object({
+        code: z.string().min(1).max(MAX_STATE_CHARS),
+        name: z.string().max(MAX_PATH_CHARS),
+        ordered: amount,
+        invoiced: amount,
+        recognized: amount,
+      }),
+    )
+    .max(MAX_OWNERS),
+})
 const sourceSchema = z.object({
   path: z.string().min(1),
   revision: z.coerce.number().int().min(1).optional(),
@@ -138,6 +168,8 @@ function clean<T extends object>(value: T): { [K in keyof T]: Exclude<T[K], unde
 }
 
 const BEARER = /^Bearer (.+)$/
+/** Who the audit log names for what the remote reader does. */
+const REMOTE_READER = 'remote-reader'
 const UNAUTHORIZED = 401
 const FORBIDDEN = 403
 const BAD_REQUEST = 400
@@ -185,8 +217,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
   })
 
+  const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
+  /** Lets the remote reader in by its key, and writes what it was let do. */
+  async function publishing(request: FastifyRequest): Promise<void> {
+    const { publisher } = deps
+    const sent = BEARER.exec(request.headers.authorization ?? '')?.[1] ?? ''
+    if (publisher === null || !timingSafeEqual(digest(sent), digest(publisher.key))) {
+      throw new DomainError('access_denied')
+    }
+    await publisher.record({
+      at: new Date(),
+      personId: REMOTE_READER,
+      personName: REMOTE_READER,
+      action: 'project.publish',
+      projectId: (request.params as { projectId?: string }).projectId ?? null,
+      outcome: 'allowed',
+    })
+  }
+
   app.addHook('preHandler', async (request) => {
-    const { action, signedIn } = request.routeOptions.config
+    const { action, signedIn, publisher } = request.routeOptions.config
+    if (publisher) return publishing(request)
     if (!action && !signedIn) return
     const caller = await deps.verify(tokenOf(request))
     request.caller = caller
@@ -469,6 +520,81 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     { config: { action: 'project.work' } },
     (request) => tickets().history(pointOf(request).projectId),
   )
+
+  // What only the owner and the company say of a project: its indicators, its unit, who else
+  // may work on it. The indicators are for who may only see the project too.
+  const PROJECT = `${API}projects/:projectId`
+  app.get(`${PROJECT}/indicators`, { config: { action: 'project.see' } }, (request) =>
+    deps.company.indicators(pointOf(request).projectId),
+  )
+
+  app.put(`${PROJECT}/unit`, { config: { action: 'project.configure' } }, async (request) => {
+    const { unit } = sent(unitSchema, request.body, 'publication_invalid')
+    await deps.company.nameUnit(pointOf(request).projectId, unit)
+    return { unit: unit.trim() }
+  })
+
+  app.get(`${PROJECT}/delegations`, { config: { action: 'project.work' } }, (request) =>
+    deps.company.delegations(pointOf(request).projectId),
+  )
+
+  app.post(`${PROJECT}/delegations`, { config: { action: 'project.delegate' } }, (request) => {
+    const { delegate } = sent(delegationSchema, request.body, 'delegation_invalid')
+    return deps.company.delegate(pointOf(request).projectId, callerOf(request).identity, delegate)
+  })
+
+  app.delete(
+    `${PROJECT}/delegations/:delegate`,
+    { config: { action: 'project.delegate' } },
+    (request) => {
+      const { projectId, delegate } = request.params as { projectId: string; delegate: string }
+      return deps.company.takeBack(projectId, delegate)
+    },
+  )
+
+  // What the remote reader of the company system publishes, with its own key: who owns what,
+  // the economics of a period, and the files of the period through the contract of ingestion.
+  const PUBLISHED = '/publisher/projects'
+  const published = { config: { publisher: true as const } }
+  const INVALID_PUBLICATION = 'publication_invalid'
+
+  app.get(PUBLISHED, published, () => deps.company.toPublish())
+
+  app.put(`${PUBLISHED}/:projectId/owners`, published, async (request) => {
+    const { owners } = sent(ownersSchema, request.body, INVALID_PUBLICATION)
+    await deps.company.publishOwners(pointOf(request).projectId, owners)
+    return { owners: owners.length }
+  })
+
+  app.put(`${PUBLISHED}/:projectId/economics/:period`, published, async (request) => {
+    const { projectId, period } = request.params as { projectId: string; period: string }
+    const { codes } = sent(economicsSchema, request.body, INVALID_PUBLICATION)
+    await deps.company.publishEconomics(projectId, period, codes)
+    return { codes: codes.length }
+  })
+
+  const PUBLISHED_ACQUISITION = `${PUBLISHED}/:projectId/acquisitions/:acquisitionId`
+  app.put(PUBLISHED_ACQUISITION, published, (request) => {
+    const { projectId, acquisitionId } = acquisitionOf(request)
+    return deps.ingestion.open(projectId, acquisitionId, sent(openingSchema, request.body))
+  })
+
+  app.put(`${PUBLISHED_ACQUISITION}/parts`, published, (request) => {
+    const { projectId, acquisitionId } = acquisitionOf(request)
+    if (!Buffer.isBuffer(request.body)) throw new DomainError('acquisition_invalid')
+    return deps.ingestion.upload(
+      projectId,
+      acquisitionId,
+      sent(partSchema, request.query),
+      request.body,
+    )
+  })
+
+  app.post(`${PUBLISHED_ACQUISITION}/confirm`, published, (request) => {
+    const { projectId, acquisitionId } = acquisitionOf(request)
+    const { parts } = sent(confirmationSchema, request.body)
+    return deps.ingestion.confirm(projectId, acquisitionId, parts)
+  })
 
   if (deps.webFolder !== null) void app.register(fastifyStatic, { root: deps.webFolder })
 

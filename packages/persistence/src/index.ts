@@ -1,6 +1,7 @@
 export * from './access.ts'
 export * from './acquisitions.ts'
 export * from './asked-questions.ts'
+export * from './company.ts'
 export * from './database.ts'
 export * from './migrations.ts'
 export * from './run-queue.ts'

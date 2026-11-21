@@ -13,6 +13,7 @@ export default defineConfig({
         'apps/desktop/src/main/**',
         'apps/server/src/main.ts',
         'apps/server/src/worker.ts',
+        'apps/server/src/remote.ts',
         'apps/web/src/main.tsx',
         'apps/desktop/src/preload/**',
         'apps/desktop/src/renderer/main.tsx',

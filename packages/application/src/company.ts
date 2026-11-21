@@ -1,0 +1,99 @@
+import {
+  type Author,
+  type CodeEconomics,
+  type Delegation,
+  DomainError,
+  delegateAddress,
+  type Identity,
+  indicatorsOf,
+  isPeriod,
+  type ProjectIndicators,
+  type SharedProject,
+  signInAddressOf,
+} from '@octo/domain'
+import type { Clock, CompanyRecords, Delegations, SharedProjects } from './ports.ts'
+
+export type CompanyDeps = {
+  projects: Pick<SharedProjects, 'all'>
+  records: CompanyRecords
+  delegations: Delegations
+  clock: Clock
+}
+
+/**
+ * What the company system and its people say of the shared projects: who owns them, what their
+ * codes are worth, which unit they are of, and who their owners let work on them.
+ */
+export type Company = {
+  /** The indicators of a project, computed by the code from what was last published. */
+  indicators(projectId: string): Promise<ProjectIndicators>
+  /** Says which business unit the project is of; empty: of none. */
+  nameUnit(projectId: string, unit: string): Promise<void>
+  delegations(projectId: string): Promise<Delegation[]>
+  /** `delegation_invalid` for what is not an address, and for the owner's own. */
+  delegate(projectId: string, owner: Identity, to: string): Promise<Delegation[]>
+  takeBack(projectId: string, delegate: string): Promise<Delegation[]>
+  /** For the remote reader: the projects and their codes, and nothing else of them. */
+  toPublish(): Promise<Array<Pick<SharedProject, 'id' | 'codes'>>>
+  /** For the remote reader: who manages the codes of a project now. */
+  publishOwners(projectId: string, owners: readonly string[]): Promise<void>
+  /** For the remote reader: the economics of a period; `publication_invalid` for what is not. */
+  publishEconomics(
+    projectId: string,
+    period: string,
+    codes: readonly CodeEconomics[],
+  ): Promise<void>
+}
+
+const MAX_UNIT_CHARS = 80
+const authorOf = (person: Identity): Author => ({ id: person.id, name: person.name })
+
+export function createCompany(deps: CompanyDeps): Company {
+  return {
+    async indicators(projectId) {
+      const { codes, published } = await deps.records.economics(projectId)
+      return indicatorsOf(codes, published)
+    },
+
+    async nameUnit(projectId, unit) {
+      const named = unit.trim().slice(0, MAX_UNIT_CHARS)
+      await deps.records.setUnit(projectId, named === '' ? null : named)
+    },
+
+    delegations: (projectId) => deps.delegations.of(projectId),
+
+    async delegate(projectId, owner, to) {
+      const delegate = delegateAddress(to)
+      const address = signInAddressOf(owner)
+      if (delegate === null || address === null || delegate === address) {
+        throw new DomainError('delegation_invalid')
+      }
+      await deps.delegations.give(projectId, {
+        delegate,
+        by: { ...authorOf(owner), address },
+        at: deps.clock.now().toISOString(),
+      })
+      return deps.delegations.of(projectId)
+    },
+
+    async takeBack(projectId, delegate) {
+      await deps.delegations.takeBack(projectId, delegateAddress(delegate) ?? delegate)
+      return deps.delegations.of(projectId)
+    },
+
+    async toPublish() {
+      return (await deps.projects.all()).map(({ id, codes }) => ({ id, codes }))
+    },
+
+    async publishOwners(projectId, owners) {
+      const addresses = owners.map((owner) => delegateAddress(owner))
+      if (addresses.includes(null)) throw new DomainError('publication_invalid')
+      await deps.records.setOwners(projectId, [...new Set(addresses as string[])])
+    },
+
+    async publishEconomics(projectId, period, codes) {
+      if (!isPeriod(period)) throw new DomainError('publication_invalid')
+      await deps.records.setEconomics(projectId, period, codes, deps.clock.now())
+    },
+  }
+}

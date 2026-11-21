@@ -99,6 +99,8 @@ export const DOMAIN_ERROR_CODES = [
   'usage_cap_reached',
   'question_not_found',
   'ticket_change_invalid',
+  'delegation_invalid',
+  'publication_invalid',
   'today_decision_invalid',
   'risk_invalid',
   'open_point_invalid',
