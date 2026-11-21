@@ -9,6 +9,7 @@ import { DECK_MODEL_TEXT, LETTERHEAD_TEXT, ModelFile } from './ModelFile.tsx'
 import { ModelsSection } from './ModelsSection.tsx'
 import { messages } from './messages.ts'
 import { SetupGuide } from './SetupGuide.tsx'
+import { SharingPanel } from './SharingPanel.tsx'
 import { SourcesView } from './SourcesView.tsx'
 import { TeamSection } from './TeamSection.tsx'
 import { TodaySettings } from './TodaySettings.tsx'
@@ -74,6 +75,7 @@ export function ProjectSettings({ api, project, part: asked = null }: Props) {
       {part === 'links' && (
         <>
           <SetupGuide api={api} project={project} />
+          <SharingPanel api={api} project={project} />
           <div className="panel source-list">
             <div className="source-header source-list-head" aria-hidden="true">
               <span>{messages.credential.source}</span>

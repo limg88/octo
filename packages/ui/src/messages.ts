@@ -1886,6 +1886,25 @@ export const messages = {
     dismiss: 'Scarta',
     dismissOf: (heard: string) => `Scarta la proposta: ${heard}`,
   },
+  /** Beside the name of a project that lives on the server, in the list of a computer. */
+  sharedProject: 'condiviso',
+  sharing: {
+    title: 'Condivisione',
+    notShared:
+      'Questo progetto è solo su questo computer. Condividendolo, i suoi documenti, le riunioni e la posta dei canali dedicati salgono sul server, dove li vedono i titolari delle commesse che indichi e chi delegano. La posta trovata solo per parole chiave resta qui finché non la scegli tu.',
+    codes: 'Commesse del progetto in NetSuite',
+    share: 'Condividi il progetto',
+    sharing: 'Condivido…',
+    shared:
+      'Questo progetto è condiviso sul server: ciò che questo computer legge viene pubblicato dopo ogni lettura.',
+    published: (files: number) =>
+      files === 0 ? 'Nulla di nuovo da pubblicare.' : `Pubblicati ${files} file sul server.`,
+    proposed: (count: number) =>
+      count === 1
+        ? 'Una mail trovata per parole chiave non è salita: decidi tu se condividerla.'
+        : `${count} mail trovate per parole chiave non sono salite: decidi tu quali condividere.`,
+    shareMail: 'Condividi',
+  },
   reader: {
     content: 'Testo della fonte',
     loading: 'Apro la fonte…',
@@ -2073,6 +2092,11 @@ const errors: Record<ErrorCode, string> = {
   usage_cap_reached:
     'Hai raggiunto il limite d’uso di questo mese per le richieste a Claude. Riprova quando il limite si azzera.',
   question_not_found: 'Questa domanda non c’è più.',
+  project_not_shared: 'Questo progetto non è ancora condiviso sul server.',
+  project_code_taken:
+    'Una di queste commesse è già di un progetto condiviso: chiedi a chi lo ha creato.',
+  shared_project_invalid:
+    'Per condividere un progetto servono un nome e almeno una commessa (PRJ e sei cifre).',
   delegation_invalid:
     'Questa delega non si può dare: serve l’indirizzo aziendale di un’altra persona.',
   publication_invalid: 'Ciò che il lettore remoto ha pubblicato non è leggibile.',

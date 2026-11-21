@@ -32,6 +32,7 @@ import {
   createRisks,
   createScriptedDeliverables,
   createSession,
+  createSharing,
   createSourceMap,
   createSources,
   createTeam,
@@ -44,6 +45,7 @@ import {
   type MailArchive,
   type Projects,
   type Session,
+  type Sharing,
   settingsOwnedBy,
   type Today,
   type TodayView,
@@ -103,6 +105,7 @@ import {
   createFsWorkFolders,
   createGithubReleaseFeed,
   createHttpDownloads,
+  createHttpSharingServer,
   createJiraHoursReader,
   createJiraTicketWriter,
   createJsonBackupFiles,
@@ -111,10 +114,12 @@ import {
   createJsonProjectRegistry,
   createJsonQuestionLog,
   createJsonSetAsideProjects,
+  createJsonSharedLinks,
   createJsonSourceStates,
   createJsonTodayStore,
   createLegacyFeedIndexes,
   createOidcIdentityProvider,
+  createServerAddress,
   createSignInConfig,
   createSignInSetupStore,
   createSplitSourceSettings,
@@ -129,6 +134,7 @@ import {
   fixedPersonOf,
   locateClaude,
   type SecretCipher,
+  sha256Of,
   shellPath,
   withShellPath,
   wslState,
@@ -137,6 +143,7 @@ import { CHANNELS } from '@octo/ui/api'
 import { app, BrowserWindow, safeStorage, shell } from 'electron'
 import releaseKeys from '../../release-keys.json' with { type: 'json' }
 import { registerIpc } from './ipc.ts'
+import { createServerBridge } from './server-bridge.ts'
 
 const WINDOW_SIZE = { width: 1280, height: 860, minWidth: 900, minHeight: 600 }
 const FOLDER_DIALOG_TITLE = 'Scegli la cartella del progetto'
@@ -210,6 +217,9 @@ const DEMO_IDENTITY_VARIABLE = 'OCTO_DEMO_IDENTITY'
 /** Where the organization signs in, when it is told by the environment and not by its file. */
 const ENTRA_TENANT_VARIABLE = 'OCTO_ENTRA_TENANT'
 const ENTRA_CLIENT_VARIABLE = 'OCTO_ENTRA_CLIENT'
+/** The permission of the API of Octo and where its server is: with both, projects are shared. */
+const API_SCOPE_VARIABLE = 'OCTO_API_SCOPE'
+const SERVER_URL_VARIABLE = 'OCTO_SERVER_URL'
 /** Demos and tests only: a sign-in on this computer instead of the organization's. */
 const DEV_ENTRA_VARIABLE = 'OCTO_DEV_ENTRA_URL'
 
@@ -348,6 +358,7 @@ async function feedAll(
   trackers: Pick<TrackerSnapshots, 'refresh'>,
   today: Pick<Today, 'view'>,
   window: BrowserWindow,
+  sharing: Pick<Sharing, 'publish'>,
 ): Promise<void> {
   if (session.current() === null) return
   for (const project of await projects.list()) {
@@ -362,6 +373,10 @@ async function feedAll(
       .refresh(project, trackerRefreshMs)
       .catch((error: unknown) => console.error('[octo] the tracker could not be read', error))
     if (!window.isDestroyed()) window.webContents.send(CHANNELS.sourcesChanged, project.id)
+    // A project that is shared publishes what the reading brought; one that is not sends nothing.
+    await sharing
+      .publish(project)
+      .catch((error: unknown) => console.error('[octo] publishing to the server failed', error))
     await tellEntered(today, project, window).catch((error: unknown) =>
       console.error('[octo] the page of the day could not be computed', error),
     )
@@ -486,18 +501,22 @@ function start(seatEnv: Record<string, string | undefined>): void {
   const work = createFsWorkFolders(dataFolder)
   const secrets = createFileVault(dataFolder, secretCipher())
   const demoPerson = fixedPersonOf(process.env[DEMO_IDENTITY_VARIABLE])
+  /** How this computer was told its organization signs in, and where its server is. */
+  const signInSource = {
+    dataFolder,
+    env: {
+      tenantId: process.env[ENTRA_TENANT_VARIABLE],
+      clientId: process.env[ENTRA_CLIENT_VARIABLE],
+      authority: process.env[DEV_ENTRA_VARIABLE],
+      apiScope: process.env[API_SCOPE_VARIABLE],
+      serverUrl: process.env[SERVER_URL_VARIABLE],
+    },
+  }
   const session = createSession({
     provider: demoPerson
       ? createFixedIdentityProvider(demoPerson)
       : createOidcIdentityProvider({
-          config: createSignInConfig({
-            dataFolder,
-            env: {
-              tenantId: process.env[ENTRA_TENANT_VARIABLE],
-              clientId: process.env[ENTRA_CLIENT_VARIABLE],
-              authority: process.env[DEV_ENTRA_VARIABLE],
-            },
-          }),
+          config: createSignInConfig(signInSource),
           openBrowser: (url) => shell.openExternal(url),
           allowLoopbackAuthority: process.env[DEV_ENTRA_VARIABLE] !== undefined,
         }),
@@ -541,6 +560,17 @@ function start(seatEnv: Record<string, string | undefined>): void {
     computer: process.env[COMPUTER_NAME_VARIABLE] || hostname(),
   })
   const sharedReadings = createFsSharedReadings()
+  // The server, when this computer was told of one: a project of this computer can be shared
+  // there, and what is read here is published after every reading.
+  const serverAddress = createServerAddress(signInSource)
+  const sharing = createSharing({
+    links: createJsonSharedLinks(dataFolder),
+    server: createHttpSharingServer({ origin: serverAddress, token: () => session.serverToken() }),
+    settings,
+    files,
+    hash: sha256Of,
+  })
+  const server = createServerBridge({ address: serverAddress, token: () => session.serverToken() })
   const readings = createReadings({ shared: sharedReadings, states: sourceStates, clock, me })
   const sources = createSources({
     settings,
@@ -647,7 +677,7 @@ function start(seatEnv: Record<string, string | undefined>): void {
   }
   const periodic = () => {
     readingIn(syncIntervalMs)
-    void feedAll(session, projects, feeding, trackerSnapshots, today, window)
+    void feedAll(session, projects, feeding, trackerSnapshots, today, window, sharing)
   }
   // At every start the sign-in kept on this computer is renewed; a demo person is simply in.
   void (demoPerson ? session.signIn() : session.resume())
@@ -794,6 +824,8 @@ function start(seatEnv: Record<string, string | undefined>): void {
   })
   registerIpc({
     window,
+    sharing,
+    server,
     nextReading: () => nextReadingAt,
     // Who has just signed in finds every project read, not only the one in sight: at the start
     // nobody was in, and the reading of that moment read nothing.

@@ -622,6 +622,32 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: messages.addProject })).toBeNull()
   })
 
+  it('offers a project of the server, beside those of the computer, only what the server serves', async () => {
+    const shared = { ...boreale, id: 'server:boreale', folder: '', shared: true }
+    const { api } = fakeApi({ listProjects: async () => ok([aurora, shared]) })
+    render(<App api={api} />)
+    const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent)
+    expect(await screen.findByRole('heading', { name: 'Aurora' })).toBeTruthy()
+    const all = tabs().length
+    fireEvent.click(screen.getByRole('tab', { name: messages.dashboardTab }))
+
+    await openMenu()
+    const menu = screen.getByRole('menu', { name: messages.projects })
+    const item = within(menu).getByRole('menuitemradio', { name: /Boreale/ })
+    expect(item.textContent).toContain(messages.sharedProject)
+    fireEvent.click(item)
+
+    // The section in view is not one the server serves: the project opens on the page of the day.
+    expect(await screen.findByRole('heading', { name: 'Boreale' })).toBeTruthy()
+    await waitFor(() => expect(tabs()).toEqual([messages.todayTab, messages.ask]))
+    expect(screen.queryByText(messages.shell.folder)).toBeNull()
+    expect(api.todayView).toHaveBeenCalledWith('server:boreale')
+
+    fireEvent.keyDown(window, { key: '1', metaKey: true })
+    expect(await screen.findByRole('heading', { name: 'Aurora' })).toBeTruthy()
+    expect(tabs()).toHaveLength(all)
+  })
+
   it('switches project from the list in the sidebar, by click or by number', async () => {
     const { api } = fakeApi({ listProjects: async () => ok([aurora, boreale]) })
     render(<App api={api} />)

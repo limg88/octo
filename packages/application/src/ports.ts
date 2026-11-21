@@ -1241,4 +1241,36 @@ export interface CompanyRecords {
     projectId: string,
   ): Promise<{ codes: CodeEconomics[]; published: { period: string; at: string } | null }>
   setUnit(projectId: string, unit: string | null): Promise<void>
+  /**
+   * Makes a shared project with its first owner, all or nothing; false when one of its codes
+   * is already of another project, and then nothing is made.
+   */
+  create(project: SharedProject, owner: string): Promise<boolean>
+}
+
+/** A project of this computer that is also shared: where on the server, and what the PM let go. */
+export type SharedLink = {
+  /** The id of the shared project on the server. */
+  sharedId: string
+  /** The mails of no dedicated channel the PM chose to share, as paths of the project. */
+  sharedMail: string[]
+}
+
+/** Which projects of this computer are shared, kept with the app. */
+export interface SharedLinks {
+  get(projectId: string): Promise<SharedLink | null>
+  set(projectId: string, link: SharedLink): Promise<void>
+}
+
+/** The server as the desktop app reaches it for a person: to share a project and publish to it. */
+export interface SharingServer {
+  /** Makes a shared project of the person; gives its id. `project_code_taken` for a code in use. */
+  create(name: string, codes: readonly string[]): Promise<string>
+  /** What the register of a shared project holds now, by path. */
+  register(sharedId: string): Promise<Array<{ path: string; sha256: string }>>
+  /** Publishes files whole or not at all; the same files sent again change nothing. */
+  publish(
+    sharedId: string,
+    files: ReadonlyArray<{ path: string; content: Uint8Array }>,
+  ): Promise<{ added: number; changed: number; unchanged: number }>
 }

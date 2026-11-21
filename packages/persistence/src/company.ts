@@ -1,5 +1,6 @@
 import type { CompanyRecords, Delegations, Memberships } from '@octo/application'
 import { buKey, type Membership, managedUnits, signInAddressOf } from '@octo/domain'
+import { sql } from 'kysely'
 import type { OctoDatabase } from './database.ts'
 
 /**
@@ -160,6 +161,28 @@ export function createPgCompanyRecords(db: OctoDatabase): CompanyRecords {
         })),
         published: first ? { period: first.period, at: first.at.toISOString() } : null,
       }
+    },
+
+    create(project, owner) {
+      return db.transaction().execute(async (transaction) => {
+        // One at a time: two people cannot both take the same code.
+        await sql`LOCK TABLE shared_project IN SHARE ROW EXCLUSIVE MODE`.execute(transaction)
+        const taken = await transaction
+          .selectFrom('shared_project')
+          .select('id')
+          .where(sql<boolean>`codes && ${sql.val([...project.codes])}::text[]`)
+          .executeTakeFirst()
+        if (taken) return false
+        await transaction
+          .insertInto('shared_project')
+          .values({ id: project.id, name: project.name, codes: [...project.codes], bu: null })
+          .execute()
+        await transaction
+          .insertInto('project_owner')
+          .values({ project_id: project.id, email: owner })
+          .execute()
+        return true
+      })
     },
 
     async setUnit(projectId, unit) {

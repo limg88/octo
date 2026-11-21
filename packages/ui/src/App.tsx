@@ -28,6 +28,7 @@ import {
   KEPT_SECTIONS,
   listedSection,
   SECTION_LABELS,
+  SERVED_BY_SERVER,
   SERVED_ON_DESKTOP,
   type Section,
   type Served,
@@ -133,9 +134,19 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
 
   const signedIn = session?.identity != null
 
+  /** What the project in view offers: one of the server, only what the server serves. */
+  const servedNow = projects.find((project) => project.id === selectedId)?.shared
+    ? SERVED_BY_SERVER
+    : served
+  // A project that does not offer the section in view opens on the page of the day.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked when the project changes.
+  useEffect(() => {
+    if (!servedNow.sections.includes(listedSection(tab))) setTabNow('today')
+  }, [selectedId])
+
   /** Goes to a section, when it is offered here; a page that points elsewhere is told why not. */
   function setTab(next: Section) {
-    if (served.sections.includes(listedSection(next))) setTabNow(next)
+    if (servedNow.sections.includes(listedSection(next))) setTabNow(next)
     else setError('not_served')
   }
 
@@ -404,8 +415,8 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           canCompute={agent?.available === true && agent.computes === true}
           seed={askSeed}
           onSeedUsed={() => setAskSeed(null)}
-          canAttach={served.local}
-          {...(served.sections.includes('deliverables')
+          canAttach={servedNow.local}
+          {...(servedNow.sections.includes('deliverables')
             ? {
                 onDraft: (next: Handoff) => {
                   setHandoff(next)
@@ -491,7 +502,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           <SectionNav
             current={tab}
             onSelect={openSection}
-            offered={served.sections}
+            offered={servedNow.sections}
             counts={{
               today: { count: todayCount, label: messages.today.countLabel(todayCount) },
             }}
@@ -563,7 +574,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
                 <h2 className="eyebrow">{selected.name}</h2>
                 <h3 className="page-heading">{SECTION_LABELS[listedSection(tab)]}</h3>
               </div>
-              {served.local && (
+              {servedNow.local && (
                 <details className="folder-detail">
                   <summary>{messages.shell.folder}</summary>
                   <p className="folder mono">{selected.folder}</p>
@@ -616,7 +627,8 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
       )}
       {dialog === 'manage' && (
         <ManageProjectsDialog
-          projects={projects}
+          // Only the folders of this computer are moved, removed and saved from here.
+          projects={projects.filter((project) => !project.shared)}
           error={error}
           onClose={closeDialog}
           onRemove={(project) => void removeProject(project)}

@@ -218,3 +218,11 @@ Esiti in `prove-arresto.md`.
 | A8.2 | La titolarità letta dal warehouse | Dopo A8.1: confronta i titolari scritti dal lettore con i project manager di NetSuite | Coincidono; è scritto che cosa succede ai nomi ambigui (omonimi), che oggi non danno titolarità | da fare |
 | A8.3 | L'host del lettore esce verso il server e non riceve nulla | Con l'IT: regole di rete dell'host | È scritto che esce solo verso il warehouse e verso Octo; la chiave `OCTO_PUBLISHER_KEY` sta nell'archivio dei segreti dei due host | da fare |
 | A8.4 | Il ruolo di responsabile di BU in Entra ID | Con l'IT: ruolo dell'app `Octo.Bu.<nome>` assegnato a un gruppo; entra una persona del gruppo | Il token porta il ruolo; la persona vede gli indicatori dei progetti di quella BU e 403 sul resto | da fare |
+
+## A9 — desktop come client
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A9.1 | L'app desktop contro il server vero | Con `serverUrl` e `apiScope` in `accesso.json` e l'accesso dell'organizzazione: apri l'app | I progetti condivisi compaiono accanto a quelli del computer; «Oggi» e «Chiedi» di uno condiviso rispondono dal server; uscendo e rientrando il token si rinnova da solo | da fare |
+| A9.2 | Condividere un progetto vero di prova | Da «Fonti» → «Condivisione», con una commessa di prova | Il progetto nasce sul server; dopo la lettura successiva del lettore remoto i titolari sono quelli di NetSuite | da fare |
+| A9.3 | La posta dei canali dedicati su un progetto vero | Su un progetto con cartella di posta o indirizzi dedicati: guarda che cosa sale e che cosa è proposto | Sale solo la posta dei canali dedicati; è scritto quante mail restano proposte in una settimana, per capire se la regola regge | da fare |

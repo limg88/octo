@@ -65,6 +65,7 @@ export function ProjectSwitcher({
             >
               <span aria-hidden="true">{project.id === selectedId ? '✓' : ''}</span>
               {project.name}
+              {project.shared && <span className="hint"> · {messages.sharedProject}</span>}
             </button>
           ))}
           {projects.length > 0 && (onAdd || onManage) && <hr />}
