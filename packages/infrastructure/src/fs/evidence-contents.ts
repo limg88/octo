@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { EvidenceContents } from '@octo/application'
+import type { EvidenceContents, ProjectProjection } from '@octo/application'
 import { evidencePathOf, isSha256 } from '@octo/domain'
 
 const NOT_THERE = 'ENOENT'
@@ -61,6 +61,24 @@ export function createFsEvidenceContents(options: {
         if ((error as NodeJS.ErrnoException).code === NOT_THERE) return null
         throw error
       }
+    },
+  }
+}
+
+/**
+ * The shared state written as texts in the folder of a project, one way: Postgres holds the
+ * state, the folder shows it to the agent that reads and cites it.
+ */
+export function createFsProjectProjection(
+  projectFolder: (projectId: string) => string,
+): ProjectProjection {
+  return {
+    async write(projectId, path, text) {
+      const safe = evidencePathOf(path)
+      if (safe === null) throw new Error('not a path of the project')
+      await writeWhole(join(projectFolder(projectId), safe), (temporary) =>
+        writeFile(temporary, text),
+      )
     },
   }
 }

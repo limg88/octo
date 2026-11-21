@@ -34,6 +34,7 @@ import type {
 import type {
   Assignment,
   ChatAttachment,
+  Conflict,
   DashboardSettings,
   Deliverable,
   DeliverableKind,
@@ -43,6 +44,7 @@ import type {
   FeedName,
   ForecastSettings,
   Glossary,
+  HistoryEntry,
   HoursPeriod,
   HoursSettings,
   Lifetime,
@@ -51,6 +53,7 @@ import type {
   MailTurn,
   MeetingsSourceConfig,
   ModelSettings,
+  OpenPoint,
   OpenPointChange,
   OwnKindInput,
   Preferences,
@@ -73,7 +76,13 @@ import type {
 export const UNEXPECTED_ERROR = 'unexpected'
 export type ErrorCode = DomainErrorCode | typeof UNEXPECTED_ERROR
 
-export type Result<T> = { ok: true; value: T } | { ok: false; code: ErrorCode }
+/** Two versions of an open point: the one on the server, and what the person meant to write. */
+export type PointConflict = Conflict<OpenPoint>
+
+/** A failure with code `conflict` comes with the two versions to choose between. */
+export type Result<T> =
+  | { ok: true; value: T }
+  | { ok: false; code: ErrorCode; conflict?: PointConflict }
 
 export const CHANNELS = {
   agentStatus: 'agent:status',
@@ -593,6 +602,18 @@ export type OctoApi = {
   dismissRisk(projectId: string, candidateId: string): Promise<Result<RiskRegister>>
   addRisk(projectId: string, title: string): Promise<Result<RiskRegister>>
   updateRisk(projectId: string, riskId: string, change: RiskChange): Promise<Result<RiskRegister>>
+  /**
+   * Shared projects only. The person was shown two versions of a point and keeps one: theirs
+   * (`change` is written over what the other person wrote) or the other's (nothing is written).
+   */
+  resolveOpenPoint?(
+    projectId: string,
+    conflict: PointConflict,
+    change: OpenPointChange,
+    keep: 'mine' | 'theirs',
+  ): Promise<Result<TodayView>>
+  /** Shared projects only: every version a point had, and who chose between two. */
+  openPointHistory?(projectId: string, pointId: string): Promise<Result<HistoryEntry<OpenPoint>[]>>
   /** Whether the project is of who is signed in, by its project codes in the company system. */
   assignment(projectId: string): Promise<Result<Assignment>>
   /** What the person set for the app on this computer; answered also before the sign-in. */

@@ -4740,3 +4740,20 @@ button.marker[aria-pressed="true"] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The fields of a version of a point, compared with another: the name of each above its value. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

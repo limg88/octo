@@ -213,6 +213,73 @@ describe('OctoApi over HTTP', () => {
     expect(stop()).toBeUndefined()
   })
 
+  it('changes a point saying the version the page read, and gives back a conflict with both versions', async () => {
+    const conflict = { id: 'p-1', theirs: { id: 'p-1', version: 4 }, mine: { id: 'p-1' } }
+    const sent: Array<{ path: string; method: string; body: unknown }> = []
+    const held = { token: 'un-token' }
+    const answers: Record<string, { status: number; body: unknown }> = {
+      'GET /api/projects/aurora/today': {
+        status: 200,
+        body: { day: 'd', pointVersions: { 'p-1': 3 } },
+      },
+      'PATCH /api/projects/aurora/open-points/p-1': {
+        status: 409,
+        body: { error: 'conflict', conflict },
+      },
+      'POST /api/projects/aurora/open-points/p-1/kept': {
+        status: 200,
+        body: { day: 'd', pointVersions: { 'p-1': 4 } },
+      },
+      'POST /api/projects/aurora/open-points': {
+        status: 200,
+        body: { day: 'd', pointVersions: { 'p-1': 4, 'p-2': 1 } },
+      },
+      'GET /api/projects/aurora/open-points/p-1/history': { status: 200, body: [] },
+    }
+    const api = createHttpApi({
+      origin: '',
+      signIn: {
+        token: () => held.token,
+        start: async () => undefined,
+        complete: async () => null,
+        signOut: () => undefined,
+      },
+      fetch: async (input, init) => {
+        const method = init?.method ?? 'GET'
+        sent.push({
+          path: String(input),
+          method,
+          body: init?.body ? JSON.parse(String(init.body)) : null,
+        })
+        const answer = answers[`${method} ${String(input)}`]
+        return new Response(JSON.stringify(answer?.body ?? { error: 'internal' }), {
+          status: answer?.status ?? 500,
+        })
+      },
+    })
+    const bodyOf = (method: string) => sent.findLast((call) => call.method === method)?.body
+
+    expect(await api.todayView('aurora')).toEqual({ ok: true, value: { day: 'd' } })
+    const refused = await api.updateOpenPoint('aurora', 'p-1', { state: 'resolved' })
+    expect(refused).toEqual({ ok: false, code: 'conflict', conflict })
+    expect(bodyOf('PATCH')).toEqual({ change: { state: 'resolved' }, expected: 3 })
+
+    await api.resolveOpenPoint?.('aurora', conflict as never, { state: 'resolved' }, 'mine')
+    expect(bodyOf('PATCH')).toEqual({ change: { state: 'resolved' }, expected: 4, resolving: true })
+    expect(await api.resolveOpenPoint?.('aurora', conflict as never, {}, 'theirs')).toEqual({
+      ok: true,
+      value: { day: 'd' },
+    })
+    expect(bodyOf('POST')).toEqual({ version: 4 })
+
+    await api.addOpenPoint('aurora', { title: 'Nuovo' })
+    expect(bodyOf('POST')).toEqual({ title: 'Nuovo' })
+    // A point the page has never read is said at no version.
+    await api.updateOpenPoint('aurora', 'mai-letto', { title: 'x' })
+    expect(sent.at(-1)?.body).toEqual({ change: { title: 'x' }, expected: 0 })
+    expect(await api.openPointHistory?.('aurora', 'p-1')).toEqual({ ok: true, value: [] })
+  })
+
   it('leaves for the sign-in, and forgets the token at the sign-out', async () => {
     const { api, started, token } = setup({})
 

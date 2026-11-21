@@ -118,6 +118,37 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0003_shared_records': {
+    async up(db: Kysely<unknown>) {
+      const written = (table: string) =>
+        db.schema
+          .createTable(table)
+          .addColumn('project_id', 'text', (column) =>
+            column.notNull().references('shared_project.id').onDelete('cascade'),
+          )
+          .addColumn('kind', 'text', (column) => column.notNull())
+          .addColumn('id', 'text', (column) => column.notNull())
+          .addColumn('version', 'integer', (column) => column.notNull())
+          .addColumn('value', 'jsonb', (column) => column.notNull())
+          .addColumn('author_id', 'text', (column) => column.notNull())
+          .addColumn('author_name', 'text', (column) => column.notNull())
+          .addColumn('at', 'timestamptz', (column) => column.notNull())
+      await written('shared_record')
+        .addPrimaryKeyConstraint('shared_record_pk', ['project_id', 'kind', 'id'])
+        .execute()
+      await written('shared_record_history')
+        .addColumn('entry', 'bigserial', (column) => column.primaryKey())
+        .addColumn('how', 'text', (column) => column.notNull())
+        .addColumn('over_id', 'text')
+        .addColumn('over_name', 'text')
+        .execute()
+      await db.schema
+        .createIndex('shared_record_history_of')
+        .on('shared_record_history')
+        .columns(['project_id', 'kind', 'id', 'entry'])
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

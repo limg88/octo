@@ -1,13 +1,18 @@
 // The composition root of the server: reads the configuration, opens the database, brings its
 // tables up to date and serves the API. Nothing else decides which adapter stands behind a port.
 import { randomUUID } from 'node:crypto'
-import { createAccessPolicy, createIngestion } from '@octo/application'
-import { createAccessTokenVerifier, createFsEvidenceContents } from '@octo/infrastructure'
+import { createAccessPolicy, createIngestion, createSharedPoints } from '@octo/application'
+import {
+  createAccessTokenVerifier,
+  createFsEvidenceContents,
+  createFsProjectProjection,
+} from '@octo/infrastructure'
 import {
   createPgAcquisitions,
   createPgAuditLog,
   createPgMemberships,
   createPgSharedProjects,
+  createPgSharedRecords,
   migrate,
   openDatabase,
 } from '@octo/persistence'
@@ -18,6 +23,15 @@ import { contentsFolderOf, createTodayOnServer, projectFolderOf } from './today.
 const config = serverConfigOf(process.env)
 const db = openDatabase(config.databaseUrl)
 await migrate(db)
+
+const clock = { now: () => new Date() }
+const points = createSharedPoints({
+  records: createPgSharedRecords(db),
+  projection: createFsProjectProjection((projectId) =>
+    projectFolderOf(config.dataFolder, projectId),
+  ),
+  clock,
+})
 
 const app = buildApp({
   verify: createAccessTokenVerifier({
@@ -30,7 +44,12 @@ const app = buildApp({
     now: () => new Date(),
   }),
   projects: createPgSharedProjects(db),
-  today: createTodayOnServer(config.dataFolder, () => new Date()),
+  today: createTodayOnServer(
+    config.dataFolder,
+    clock.now,
+    async (projectId) => (await points.view(projectId)).register,
+  ),
+  points,
   ingestion: createIngestion({
     acquisitions: createPgAcquisitions(db),
     contents: createFsEvidenceContents({

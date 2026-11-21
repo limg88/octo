@@ -4,17 +4,22 @@ import {
   type Caller,
   type Ingestion,
   type SessionView,
+  type SharedPoints,
   type SharedProjects,
   type SharedProjectView,
   sharedProjectsOf,
 } from '@octo/application'
 import {
   type Action,
+  type Author,
   DomainError,
   type DomainErrorCode,
   IMPORT_SOURCE,
+  isConflictError,
   isDomainError,
   type Membership,
+  OPEN_POINT_STATES,
+  TODAY_KINDS,
 } from '@octo/domain'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
@@ -43,6 +48,7 @@ export type AppDeps = {
   projects: SharedProjects
   today: TodayOnServer
   ingestion: Ingestion
+  points: SharedPoints
   /** What the web app is told to sign in; null: the server has no web app. */
   web: WebSignInConfig | null
   /** The folder of the built web app, served to anyone; null: none. */
@@ -59,15 +65,45 @@ const openingSchema = z.object({
   mode: z.string(),
   period: z.string().nullish(),
 })
+const pointSchema = z.object({
+  title: z.string(),
+  owner: z.string().optional(),
+  due: z.string().nullish(),
+  signal: z.object({ key: z.string(), kind: z.enum(TODAY_KINDS) }).optional(),
+})
+const pointChangeSchema = z.object({
+  change: z.object({
+    title: z.string().optional(),
+    owner: z.string().optional(),
+    due: z.string().nullish(),
+    state: z.enum(OPEN_POINT_STATES).optional(),
+  }),
+  /** The version of the point the person read. */
+  expected: z.number().int().min(0),
+  /** True: the person was shown the version in the store beside their own, and keeps their own. */
+  resolving: z.boolean().optional(),
+})
+const keptSchema = z.object({ version: z.number().int().min(1) })
 const partSchema = z.object({ path: z.string(), sha256: z.string() })
 const confirmationSchema = z.object({ parts: z.array(partSchema) })
 
-/** What a client sent, as the operation expects it; anything else is an acquisition not valid. */
-function sent<T>(schema: z.ZodType<T>, value: unknown): T {
+/** What a client sent, as the operation expects it; anything else is refused by the code given. */
+function sent<T>(
+  schema: z.ZodType<T>,
+  value: unknown,
+  otherwise: DomainErrorCode = 'acquisition_invalid',
+): T {
   const read = schema.safeParse(value)
-  if (!read.success) throw new DomainError('acquisition_invalid')
+  if (!read.success) throw new DomainError(otherwise)
   return read.data
 }
+
+/** The same object without what was not said: an absent field and one left out are the same. */
+function clean<T extends object>(value: T): { [K in keyof T]: Exclude<T[K], undefined> } {
+  const said = Object.entries(value).filter(([, field]) => field !== undefined)
+  return Object.fromEntries(said) as { [K in keyof T]: Exclude<T[K], undefined> }
+}
+
 const BEARER = /^Bearer (.+)$/
 const UNAUTHORIZED = 401
 const FORBIDDEN = 403
@@ -83,6 +119,7 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = {
   access_denied: FORBIDDEN,
   acquisition_not_found: NOT_FOUND,
   acquisition_incomplete: CONFLICT,
+  conflict: CONFLICT,
 }
 
 function tokenOf(request: FastifyRequest): string {
@@ -123,7 +160,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.setErrorHandler((error, request, reply) => {
     if (isDomainError(error)) {
-      return reply.status(STATUS[error.code] ?? BAD_REQUEST).send({ error: error.code })
+      // A conflict comes with the two versions the person has to choose between.
+      const conflict = isConflictError(error) ? { conflict: error.conflict } : {}
+      return reply
+        .status(STATUS[error.code] ?? BAD_REQUEST)
+        .send({ error: error.code, ...conflict })
     }
     const status = (error as { statusCode?: number }).statusCode ?? SERVER_ERROR
     if (status >= SERVER_ERROR) request.log.error(error)
@@ -161,11 +202,57 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get(`${API}projects/:projectId`, { config: { action: 'project.see' } }, grantedProject)
 
-  app.get(
-    `${API}projects/:projectId/today`,
-    { config: { action: 'project.work' } },
-    async (request) => deps.today(callerOf(request).identity, await grantedProject(request)),
-  )
+  /** The page of the day with the version each open point is at: a change says which it read. */
+  const todayOf = async (request: FastifyRequest) => {
+    const project = await grantedProject(request)
+    const [view, points] = await Promise.all([
+      deps.today(callerOf(request).identity, project),
+      deps.points.view(project.id),
+    ])
+    return { ...view, pointVersions: points.versions }
+  }
+  const authorOf = (request: FastifyRequest): Author => {
+    const { id, name } = callerOf(request).identity
+    return { id, name }
+  }
+  const pointOf = (request: FastifyRequest) =>
+    request.params as { projectId: string; pointId: string }
+  const POINTS = `${API}projects/:projectId/open-points`
+  const INVALID_POINT = 'open_point_invalid'
+
+  app.get(`${API}projects/:projectId/today`, { config: { action: 'project.work' } }, todayOf)
+
+  app.post(POINTS, { config: { action: 'project.work' } }, async (request) => {
+    const point = clean(sent(pointSchema, request.body, INVALID_POINT))
+    await deps.points.add(pointOf(request).projectId, authorOf(request), point)
+    return todayOf(request)
+  })
+
+  app.patch(`${POINTS}/:pointId`, { config: { action: 'project.work' } }, async (request) => {
+    const { projectId, pointId } = pointOf(request)
+    const asked = sent(pointChangeSchema, request.body, INVALID_POINT)
+    await deps.points.update(
+      projectId,
+      authorOf(request),
+      pointId,
+      clean(asked.change),
+      asked.expected,
+      asked.resolving,
+    )
+    return todayOf(request)
+  })
+
+  app.post(`${POINTS}/:pointId/kept`, { config: { action: 'project.work' } }, async (request) => {
+    const { projectId, pointId } = pointOf(request)
+    const { version } = sent(keptSchema, request.body, INVALID_POINT)
+    await deps.points.keepTheirs(projectId, authorOf(request), pointId, version)
+    return todayOf(request)
+  })
+
+  app.get(`${POINTS}/:pointId/history`, { config: { action: 'project.work' } }, (request) => {
+    const { projectId, pointId } = pointOf(request)
+    return deps.points.history(projectId, pointId)
+  })
 
   // The contract of ingestion: open an acquisition, send its parts, confirm. For who works on
   // the project: the desktop app of a PM, and later the readers that publish for them.

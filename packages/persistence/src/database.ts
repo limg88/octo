@@ -37,6 +37,32 @@ export type Database = {
     acquisition_id: string
     at: Date
   }
+  /** A record of the state the people of a project share, as it is now. */
+  shared_record: {
+    project_id: string
+    kind: string
+    id: string
+    version: number
+    value: unknown
+    author_id: string
+    author_name: string
+    at: Date
+  }
+  /** Every version a record had, and every choice between two versions: written, never changed. */
+  shared_record_history: {
+    entry: Generated<string>
+    project_id: string
+    kind: string
+    id: string
+    version: number
+    value: unknown
+    author_id: string
+    author_name: string
+    at: Date
+    how: string
+    over_id: string | null
+    over_name: string | null
+  }
   audit_event: {
     id: Generated<string>
     at: Date
