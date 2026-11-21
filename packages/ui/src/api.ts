@@ -25,6 +25,7 @@ import type {
   ScriptedSummary,
   SessionView,
   SheetStep,
+  SourcePassage,
   TicketOutcome,
   TicketsToCreate,
   TodayView,
@@ -323,7 +324,13 @@ export type OctoApi = {
    * Opens a source of the project. Inside the app a text is read in Octo, on the sentence quoted
    * when one is given; any other file, or the original on request, goes to the system.
    */
-  openEvidence(projectId: string, path: string, quote?: string): Promise<Result<null>>
+  openEvidence(
+    projectId: string,
+    path: string,
+    quote?: string,
+    /** The revision the quote was checked at, where the sources have revisions. */
+    revision?: number,
+  ): Promise<Result<null>>
   /** The text of a source of the project; null when it is not one, or is not a text to read. */
   readEvidence(projectId: string, path: string): Promise<Result<string | null>>
   mailSource(projectId: string): Promise<Result<MailSourceView>>
@@ -613,6 +620,8 @@ export type OctoApi = {
     keep: 'mine' | 'theirs',
   ): Promise<Result<TodayView>>
   /** Shared projects only: every version a point had, and who chose between two. */
+  /** Only where the sources have revisions: a source as it was at one, and where it is now. */
+  sourceAt?(projectId: string, path: string, revision: number): Promise<Result<SourcePassage>>
   openPointHistory?(projectId: string, pointId: string): Promise<Result<HistoryEntry<OpenPoint>[]>>
   /** Whether the project is of who is signed in, by its project codes in the company system. */
   assignment(projectId: string): Promise<Result<Assignment>>

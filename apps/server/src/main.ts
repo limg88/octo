@@ -15,14 +15,17 @@ import {
   createPgSharedRecords,
   migrate,
   openDatabase,
+  openRunQueue,
 } from '@octo/persistence'
 import { buildApp } from './app.ts'
+import { sharedAskOf } from './asking.ts'
 import { serverConfigOf } from './config.ts'
 import { contentsFolderOf, createTodayOnServer, projectFolderOf } from './today.ts'
 
 const config = serverConfigOf(process.env)
 const db = openDatabase(config.databaseUrl)
 await migrate(db)
+const queue = await openRunQueue(config.databaseUrl)
 
 const clock = { now: () => new Date() }
 const points = createSharedPoints({
@@ -50,6 +53,7 @@ const app = buildApp({
     async (projectId) => (await points.view(projectId)).register,
   ),
   points,
+  ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
   ingestion: createIngestion({
     acquisitions: createPgAcquisitions(db),
     contents: createFsEvidenceContents({
@@ -68,6 +72,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void app
       .close()
+      .then(() => queue.stop())
       .then(() => db.destroy())
       .then(() => process.exit(0))
   })

@@ -1892,6 +1892,8 @@ export const messages = {
     unreadable: 'Non riesco a leggere questo file dentro Octo: aprilo con il sistema.',
     openWithSystem: 'Apri con il sistema',
     quoteNotFound: 'La frase citata non è in questo testo: te lo mostro dall’inizio.',
+    superseded: (read: number, now: number) =>
+      `Stai leggendo la revisione ${read}, quella su cui è stata verificata la citazione. Il file è poi cambiato: ora è alla revisione ${now}.`,
   },
   citation: {
     panel: 'Fonte citata',
@@ -2068,6 +2070,9 @@ const errors: Record<ErrorCode, string> = {
     'L’acquisizione non è completa: mancano dei file. Nulla è stato pubblicato.',
   acquisition_not_found: 'Il server non conosce questa acquisizione.',
   conflict: 'Qualcun altro ha cambiato la stessa cosa mentre la guardavi. Nulla è stato scritto.',
+  usage_cap_reached:
+    'Hai raggiunto il limite d’uso di questo mese per le richieste a Claude. Riprova quando il limite si azzera.',
+  question_not_found: 'Questa domanda non c’è più.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',
   risk_invalid: 'Questo rischio non c’è più nel registro.',
   open_point_invalid: 'Questo open point non c’è più, o gli manca il titolo.',

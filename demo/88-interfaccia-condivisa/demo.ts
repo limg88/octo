@@ -124,7 +124,12 @@ try {
     )
     check('nessuno scorrimento orizzontale', overflow <= 0, `${overflow} punti fuori`)
     const sections = await page.getByRole('tab').allTextContents()
-    check('solo le sezioni servite dal server', sections.length === 1, sections.join(', '))
+    check(
+      'solo le sezioni servite dal server',
+      // «Oggi» carries the count of its signals beside its name.
+      sections.length === 2 && /^Oggi/.test(sections[0] ?? '') && sections[1] === 'Chiedi',
+      sections.join(', '),
+    )
     const installable = await page.evaluate(async () => {
       const manifest = document.querySelector('link[rel=manifest]')?.getAttribute('href')
       const registration = await navigator.serviceWorker.getRegistration()

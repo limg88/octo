@@ -28,6 +28,7 @@ function setup() {
   let nextId = 0
   const ingestion = createIngestion({
     acquisitions: {
+      revision: async () => null,
       find: async (projectId, id) => {
         const found = acquisitions.get(id)
         return found?.projectId === projectId ? found : null

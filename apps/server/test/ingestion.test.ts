@@ -7,6 +7,7 @@ import {
   createAccessPolicy,
   createIngestion,
   createSharedPoints,
+  type SharedAsk,
   type TodayView,
 } from '@octo/application'
 import {
@@ -127,6 +128,7 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
         ids: { next: () => randomUUID() },
         clock: { now: () => new Date() },
       }),
+      ask: {} as SharedAsk,
       web: null,
       webFolder: null,
     })

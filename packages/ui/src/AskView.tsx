@@ -41,6 +41,8 @@ type Props = {
   onDraft?: (handoff: Handoff) => void
   /** True when Claude can run calculations inside its fence on this computer. */
   canCompute?: boolean
+  /** False where a file cannot be attached to a conversation: on a shared project, for now. */
+  canAttach?: boolean
 }
 
 /** A question being answered, and the conversation it was asked in (null: one just started). */
@@ -67,6 +69,7 @@ export function AskView({
   onSeedUsed,
   onDraft,
   canCompute = false,
+  canAttach = true,
 }: Props) {
   /** Whether the next question may be answered with calculations: said each time, never kept. */
   const [compute, setCompute] = useState(false)
@@ -187,6 +190,17 @@ export function AskView({
   const shown = chatId === null ? [] : records.filter((record) => conversationOf(record) === chatId)
   const pendingHere = pending !== null && pending.chat === chatId
 
+  /** Opens a source of an answer, at the revision its quote was checked at when it has one. */
+  function open(record: QuestionRecord, path: string, quote?: string) {
+    const cited = record.answer?.citations.find(
+      (citation) => citation.path === path && citation.quote === quote,
+    )
+    const revision = cited?.evidence?.revision
+    return revision === undefined
+      ? api.openEvidence(project.id, path, quote)
+      : api.openEvidence(project.id, path, quote, revision)
+  }
+
   function openChat(next: string | null) {
     setChatId(next)
     setChosen(null)
@@ -293,7 +307,7 @@ export function AskView({
                 {record.answer && (
                   <AnswerView
                     answer={record.answer}
-                    onOpenSource={(path, quote) => api.openEvidence(project.id, path, quote)}
+                    onOpenSource={(path, quote) => open(record, path, quote)}
                     cited={{
                       selected: record.id === citing?.id ? (citedN ?? null) : null,
                       onSelect: (n) => setChosen({ record: record.id, n }),
@@ -345,7 +359,7 @@ export function AskView({
                 citations={citing.answer.citations}
                 selected={citedN ?? null}
                 onSelect={(n) => setChosen({ record: citing.id, n })}
-                onOpen={(path, quote) => api.openEvidence(project.id, path, quote)}
+                onOpen={(path, quote) => open(citing, path, quote)}
                 note={
                   answered.length > 1 &&
                   citedN != null && (
@@ -384,6 +398,7 @@ export function AskView({
             <button
               type="button"
               className="composer-round"
+              hidden={!canAttach}
               aria-label={messages.attach.button}
               title={messages.attach.hint}
               disabled={pending !== null}

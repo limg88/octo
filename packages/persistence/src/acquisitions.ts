@@ -81,6 +81,7 @@ export function createPgAcquisitions(db: OctoDatabase): Acquisitions {
         .select([
           'evidence.id',
           'evidence.path',
+          'evidence.class',
           'revision.revision',
           'revision.sha256',
           'revision.size',
@@ -99,6 +100,20 @@ export function createPgAcquisitions(db: OctoDatabase): Acquisitions {
         .orderBy('evidence.path')
         .execute()
       return rows.map((row) => ({ ...row, size: Number(row.size) }))
+    },
+
+    async revision(projectId, path, revision) {
+      const rows = await db
+        .selectFrom('evidence')
+        .innerJoin('evidence_revision as revision', 'revision.evidence_id', 'evidence.id')
+        .select(['revision.revision', 'revision.sha256'])
+        .where('evidence.project_id', '=', projectId)
+        .where('evidence.path', '=', path)
+        .orderBy('revision.revision')
+        .execute()
+      const asked = rows.find((row) => row.revision === revision)
+      const last = rows.at(-1)
+      return asked && last ? { sha256: asked.sha256, current: last.revision } : null
     },
 
     async publish(acquisition, changes, outcome, at) {

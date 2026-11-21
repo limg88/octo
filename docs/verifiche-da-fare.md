@@ -191,3 +191,12 @@ Esiti in `prove-arresto.md`.
 |---|---|---|---|---|
 | A3.1 | La web app su un telefono vero | Dopo A2.2: apri l'indirizzo pubblicato dal telefono, entra, apri «Oggi»; poi «Aggiungi a Home» | «Oggi» si legge senza scorrere di lato; l'app installata si apre a tutto schermo | da fare |
 | A3.2 | L'accesso dal browser sull'Entra vero | Con la registrazione della web app (applicazione a pagina singola, ritorno all'indirizzo pubblicato con la barra finale): entra dal browser | Si entra e `/api/session` dice chi sei; se no, è scritto che cosa l'Entra vero chiede di diverso (CORS, forma del ritorno) | da fare |
+
+## A6 — motore sul server
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A6.1 | Una domanda con il modello vero, pagata a consumo | Con `OCTO_LLM_API_KEY` del provider: `docker compose … up`, importa «Aurora», chiedi dalla web app | Risposta con citazioni verificate; in `llm_usage` una riga con modello, token e costo dichiarati dalla corsa; è scritto il costo medio di una domanda | da fare |
+| A6.2 | «Con calcoli» nel container del worker | Sull'host vero, dopo A1.3: una domanda con `compute: true` all'API (l'interfaccia web non lo offre ancora) | La tabella calcolata arriva e nulla è scritto fuori dalla cartella di lavoro; se la sandbox non parte la risposta è `fence_unavailable` | da fare |
+| A6.3 | La vista della corsa su un progetto di misura vera | Su un progetto sintetico di qualche migliaio di file, sul volume del server | Il tempo per aprire la vista è scritto; i collegamenti fisici funzionano sul volume (altrimenti i file sono copiati, ed è scritto quanto costa) | da fare |
+| A6.4 | Tetto del mese e quota riservata del pilota | Dopo A6.1, con il costo medio vero | Sono scritti i valori di `OCTO_LLM_MONTHLY_CAP_USD` e `OCTO_LLM_RESERVATION_USD` scelti per il pilota (oggi 50 e 0,5 dollari, non misurati) | da fare |

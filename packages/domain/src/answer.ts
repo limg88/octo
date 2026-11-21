@@ -56,6 +56,11 @@ export type CitationStatus = (typeof CITATION_STATUSES)[number]
 export type CheckedCitation = Citation & {
   status: CitationStatus
   modifiedAt: string | null
+  /**
+   * Only on the server: the evidence the quote was checked against and the revision it was at.
+   * The passage opens on that revision, whatever the file became since.
+   */
+  evidence?: { id: string; revision: number } | undefined
 }
 
 export type CheckedAnswer = {

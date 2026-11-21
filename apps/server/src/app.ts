@@ -4,6 +4,7 @@ import {
   type Caller,
   type Ingestion,
   type SessionView,
+  type SharedAsk,
   type SharedPoints,
   type SharedProjects,
   type SharedProjectView,
@@ -49,6 +50,9 @@ export type AppDeps = {
   today: TodayOnServer
   ingestion: Ingestion
   points: SharedPoints
+  ask: SharedAsk
+  /** How often a question that waits is looked at again for who follows it; for the tests. */
+  pollMs?: number
   /** What the web app is told to sign in; null: the server has no web app. */
   web: WebSignInConfig | null
   /** The folder of the built web app, served to anyone; null: none. */
@@ -59,6 +63,9 @@ export type AppDeps = {
 const API = '/api/'
 /** The largest part of an acquisition the server takes in one piece. */
 const MAX_PART_BYTES = 64 * 1024 * 1024
+
+/** The longest question taken: far more than a person writes, far less than a document. */
+const MAX_QUESTION_CHARS = 20_000
 
 const openingSchema = z.object({
   source: z.string(),
@@ -84,6 +91,15 @@ const pointChangeSchema = z.object({
   resolving: z.boolean().optional(),
 })
 const keptSchema = z.object({ version: z.number().int().min(1) })
+const questionSchema = z.object({
+  question: z.string().max(MAX_QUESTION_CHARS),
+  conversationId: z.string().min(1).nullish(),
+  compute: z.boolean().optional(),
+})
+const sourceSchema = z.object({
+  path: z.string().min(1),
+  revision: z.coerce.number().int().min(1).optional(),
+})
 const partSchema = z.object({ path: z.string(), sha256: z.string() })
 const confirmationSchema = z.object({ parts: z.array(partSchema) })
 
@@ -110,6 +126,11 @@ const FORBIDDEN = 403
 const BAD_REQUEST = 400
 const NOT_FOUND = 404
 const CONFLICT = 409
+const ACCEPTED = 202
+const TOO_MANY = 429
+const OK = 200
+/** How often a question that waits is looked at again for who follows it. */
+const POLL_MS = 400
 const SERVER_ERROR = 500
 /** How a refusal is told to a client; every other expected failure is a bad request. */
 const STATUS: Partial<Record<DomainErrorCode, number>> = {
@@ -120,6 +141,8 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = {
   acquisition_not_found: NOT_FOUND,
   acquisition_incomplete: CONFLICT,
   conflict: CONFLICT,
+  usage_cap_reached: TOO_MANY,
+  question_not_found: NOT_FOUND,
 }
 
 function tokenOf(request: FastifyRequest): string {
@@ -300,6 +323,74 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get(`${API}projects/:projectId/evidence`, { config: { action: 'project.work' } }, (request) =>
     deps.ingestion.register((request.params as { projectId: string }).projectId),
+  )
+
+  // «Chiedi»: a question is put in line and followed while a worker answers it. The questions
+  // and their sources are of who asked: every reading passes the policy again.
+  const QUESTIONS = `${API}projects/:projectId/questions`
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  app.get(QUESTIONS, { config: { action: 'project.work' } }, (request) =>
+    deps.ask.history(pointOf(request).projectId, callerOf(request).identity.id),
+  )
+
+  app.post(QUESTIONS, { config: { action: 'project.work' } }, async (request, reply) => {
+    const { projectId } = pointOf(request)
+    const asked = sent(questionSchema, request.body, 'empty_question')
+    const [granted] = request.granted ?? []
+    if (!granted) throw new DomainError('access_denied')
+    const queued = await deps.ask.ask(projectId, authorOf(request), granted.role, {
+      question: asked.question,
+      conversationId: asked.conversationId ?? null,
+      compute: asked.compute ?? false,
+    })
+    return reply.status(ACCEPTED).send(queued)
+  })
+
+  app.get(
+    `${QUESTIONS}/:questionId/events`,
+    { config: { action: 'project.work' } },
+    async (request, reply) => {
+      const { projectId, questionId } = request.params as { projectId: string; questionId: string }
+      const caller = callerOf(request)
+      const stateNow = () => deps.ask.state(projectId, caller.identity.id, questionId)
+      let state = await stateNow()
+      reply.hijack()
+      reply.raw.writeHead(OK, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+      const tell = (event: string, data: unknown) =>
+        reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+      let gone = false
+      request.raw.on('close', () => {
+        gone = true
+      })
+      let told = ''
+      try {
+        while (state.status !== 'done' && !gone) {
+          const step = JSON.stringify(state.progress)
+          if (state.progress !== null && step !== told) tell('progress', state.progress)
+          told = step
+          await pause(deps.pollMs ?? POLL_MS)
+          state = await stateNow()
+        }
+        if (state.status === 'done') {
+          // The answer was written while the person waited: they must still be allowed to read it.
+          await deps.policy.require(caller, 'project.work', projectId)
+          tell('done', state.record)
+        }
+      } catch (error) {
+        tell('failed', { error: isDomainError(error) ? error.code : 'internal' })
+      }
+      reply.raw.end()
+    },
+  )
+
+  app.get(
+    `${API}projects/:projectId/sources`,
+    { config: { action: 'project.work' } },
+    (request) => {
+      const { path, revision } = sent(sourceSchema, request.query, 'path_outside_project')
+      return deps.ask.source(pointOf(request).projectId, path, revision ?? null)
+    },
   )
 
   if (deps.webFolder !== null) void app.register(fastifyStatic, { root: deps.webFolder })
