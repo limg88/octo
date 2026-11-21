@@ -1,11 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { createSharedAsk, type RunQueue, type SharedAsk } from '@octo/application'
+import { fileURLToPath } from 'node:url'
+import {
+  createSharedAsk,
+  createSharedDeliverables,
+  type RunQueue,
+  type SharedAsk,
+  type SharedDeliverables,
+} from '@octo/application'
 import type { UsageBudget } from '@octo/domain'
-import { createFsEvidenceContents, createFsEvidenceReader } from '@octo/infrastructure'
+import {
+  createFsEvidenceContents,
+  createFsEvidenceReader,
+  createFsShippedCatalog,
+  createWordRenderer,
+} from '@octo/infrastructure'
 import {
   createPgAcquisitions,
   createPgAskedQuestions,
+  createPgSharedRecords,
   createPgUsageRegister,
   type OctoDatabase,
 } from '@octo/persistence'
@@ -37,6 +50,35 @@ export function sharedAskOf(
     }),
     evidence: createFsEvidenceReader(),
     projectFolder,
+    clock: { now: () => new Date() },
+    ids: { next: () => randomUUID() },
+    report: (error) => console.error(error),
+  })
+}
+
+/** Where the kinds of deliverable Octo ships are, in the sources and in the images built from them. */
+export const SHIPPED_CATALOG = fileURLToPath(
+  new URL('../../desktop/resources/catalogo', import.meta.url),
+)
+
+/** The deliverables of the shared projects, wired the same way for the server and for the worker. */
+export function sharedDeliverablesOf(
+  db: OctoDatabase,
+  dataFolder: string,
+  budget: UsageBudget,
+  queue: RunQueue,
+  catalogFolder: string = SHIPPED_CATALOG,
+): SharedDeliverables {
+  return createSharedDeliverables({
+    shipped: createFsShippedCatalog(catalogFolder),
+    records: createPgSharedRecords(db),
+    usage: createPgUsageRegister(db),
+    budget,
+    queue,
+    acquisitions: createPgAcquisitions(db),
+    evidence: createFsEvidenceReader(),
+    renderer: createWordRenderer(),
+    projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
     clock: { now: () => new Date() },
     ids: { next: () => randomUUID() },
     report: (error) => console.error(error),

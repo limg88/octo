@@ -168,7 +168,7 @@ export type Database = {
     fields: unknown
   }
   /** The origins a project believes most, field by field. */
-  ticket_precedence: { project_id: string; value: unknown }
+  ticket_precedence: { project_id: string; value: unknown | null; notifiers: Generated<unknown> }
   audit_event: {
     id: Generated<string>
     at: Date

@@ -4662,6 +4662,37 @@ button.marker[aria-pressed="true"] {
  * side goes one under the other. The desktop window never gets this narrow (minimum 900).
  */
 @media (max-width: 720px) {
+  /* «Deliverable» on a phone: the list in a strip above, the draft as wide as the screen. */
+  .deliverables {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .deliverable-list {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .deliverable-list ul {
+    flex-direction: row;
+  }
+
+  .deliverable-list button {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .deliverable-body {
+    flex: 1;
+    min-height: 0;
+    padding: 16px;
+  }
+
   /* «Chiedi» on a phone: the conversations in a strip above, the source under the answer. */
   .ask {
     flex-direction: column;

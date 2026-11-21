@@ -29,7 +29,7 @@ import {
   openRunQueue,
 } from '@octo/persistence'
 import { buildApp } from './app.ts'
-import { sharedAskOf } from './asking.ts'
+import { sharedAskOf, sharedDeliverablesOf } from './asking.ts'
 import { serverConfigOf } from './config.ts'
 import { serverReadingsOf } from './readings.ts'
 import { contentsFolderOf, createTodayOnServer, projectFolderOf } from './today.ts'
@@ -86,6 +86,7 @@ const app = buildApp({
   ),
   points,
   ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
+  deliverables: sharedDeliverablesOf(db, config.dataFolder, config.budget, queue),
   readings: sources?.readings ?? null,
   tickets: sources?.tickets ?? null,
   company,

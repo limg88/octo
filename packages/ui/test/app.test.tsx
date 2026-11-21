@@ -605,6 +605,7 @@ describe('App', () => {
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       messages.todayTab,
       messages.ask,
+      messages.deliverablesTab,
     ])
     expect(screen.queryByText(messages.shell.folder)).toBeNull()
     expect(screen.queryByText(messages.agentMissingTitle)).toBeNull()
@@ -639,7 +640,9 @@ describe('App', () => {
 
     // The section in view is not one the server serves: the project opens on the page of the day.
     expect(await screen.findByRole('heading', { name: 'Boreale' })).toBeTruthy()
-    await waitFor(() => expect(tabs()).toEqual([messages.todayTab, messages.ask]))
+    await waitFor(() =>
+      expect(tabs()).toEqual([messages.todayTab, messages.ask, messages.deliverablesTab]),
+    )
     expect(screen.queryByText(messages.shell.folder)).toBeNull()
     expect(api.todayView).toHaveBeenCalledWith('server:boreale')
 

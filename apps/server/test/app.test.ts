@@ -1,7 +1,13 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Company, SharedAsk, TicketLedger, TodayView } from '@octo/application'
+import type {
+  Company,
+  SharedAsk,
+  SharedDeliverables,
+  TicketLedger,
+  TodayView,
+} from '@octo/application'
 import { type AuditEvent, createAccessPolicy } from '@octo/application'
 import { type Identity, type Membership, NO_OPEN_POINTS, type SharedProject } from '@octo/domain'
 import { createAccessTokenVerifier } from '@octo/infrastructure'
@@ -45,6 +51,7 @@ const NOT_USED = {
   tickets: null,
   company: {} as Company,
   ledger: {} as TicketLedger,
+  deliverables: {} as SharedDeliverables,
   publisher: null,
   web: null,
   webFolder: null,
@@ -106,6 +113,7 @@ describe('the API of the server', () => {
       tickets: null,
       company: {} as Company,
       ledger: {} as TicketLedger,
+      deliverables: {} as SharedDeliverables,
       publisher: null,
       web: WEB,
       webFolder,

@@ -102,6 +102,17 @@ export function createPgAcquisitions(db: OctoDatabase): Acquisitions {
       return rows.map((row) => ({ ...row, size: Number(row.size) }))
     },
 
+    async classify(projectId, path, evidenceClass) {
+      const changed = await db
+        .updateTable('evidence')
+        .set({ class: evidenceClass })
+        .where('project_id', '=', projectId)
+        .where('path', '=', path)
+        .returning('id')
+        .execute()
+      return changed.length > 0
+    },
+
     async revision(projectId, path, revision) {
       const rows = await db
         .selectFrom('evidence')

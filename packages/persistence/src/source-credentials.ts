@@ -228,6 +228,24 @@ export function createPgTicketEvents(db: OctoDatabase): TicketEvents {
       return (row?.value as FieldPrecedence | undefined) ?? null
     },
 
+    async notifiers(projectId) {
+      const row = await db
+        .selectFrom('ticket_precedence')
+        .select('notifiers')
+        .where('project_id', '=', projectId)
+        .executeTakeFirst()
+      return (row?.notifiers as string[] | undefined) ?? []
+    },
+
+    async setNotifiers(projectId, notifiers) {
+      const kept = JSON.stringify(notifiers)
+      await db
+        .insertInto('ticket_precedence')
+        .values({ project_id: projectId, value: null, notifiers: kept })
+        .onConflict((conflict) => conflict.column('project_id').doUpdateSet({ notifiers: kept }))
+        .execute()
+    },
+
     async setPrecedence(projectId, precedence) {
       const value = JSON.stringify(precedence)
       await db

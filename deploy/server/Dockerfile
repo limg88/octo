@@ -38,6 +38,8 @@ COPY packages/connectors/src packages/connectors/src
 COPY packages/infrastructure/src packages/infrastructure/src
 COPY packages/persistence/src packages/persistence/src
 COPY apps/server/src apps/server/src
+# The kinds of deliverable Octo ships: the server writes those that need no calculation.
+COPY apps/desktop/resources/catalogo apps/desktop/resources/catalogo
 # The folders of the projects and what is of each person: a volume, shared by server and worker.
 RUN mkdir /data && chown node:node /data
 VOLUME /data
