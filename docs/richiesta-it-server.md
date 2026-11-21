@@ -34,6 +34,8 @@ Non chiediamo permessi di applicazione, né accesso a Graph oltre al profilo di 
 - Dimensioni di partenza: 4 vCPU, 8 GB di memoria, 100 GB di disco, copie di sicurezza del volume e del database.
 - Un nome host e un certificato.
 - I container partono con le opzioni predefinite di Docker, da utente ordinario e senza capacità aggiunte: non chiediamo profili di sicurezza particolari. [Nota interna: la richiesta di un profilo seccomp nostro e di `/proc` senza maschere è caduta il 21/11/2026, quando abbiamo deciso di non eseguire calcoli sul server; vedi `prove-arresto.md`, S2.]
+- Un segreto in più da custodire sull'host: una chiave di 32 byte con cui Octo cifra le credenziali che ogni project manager gli affida per leggere Jira, Azure DevOps e Confluence. Deve stare nell'archivio dei segreti dell'host, non accanto al database né nelle sue copie. [Ci dite voi quale archivio usate.]
+- Il container *worker* deve poter uscire in HTTPS verso i tracker che legge: Atlassian (`*.atlassian.net`, `api.atlassian.com`), Azure DevOps (`dev.azure.com`) e gli eventuali tracker dei clienti del punto 3.
 - Un secondo punto, che può essere lo stesso host: una macchina **nella rete da cui si raggiunge il data warehouse di NetSuite (DWSI)** senza la VPN personale di un project manager. Lì gira un piccolo lettore che interroga il warehouse in sola lettura e pubblica verso l'API di Octo solo in uscita, in HTTPS, con un token di servizio. L'utente di sola lettura del warehouse resta su quella macchina.
 
 **3. Raggiungibilità dei tracker dei clienti**

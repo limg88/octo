@@ -8,6 +8,19 @@ const DEFAULT_MONTHLY_CAP_USD = 50
 const DEFAULT_RESERVATION_USD = 0.5
 const DEFAULT_CONCURRENCY = 2
 const MAX_CONCURRENCY = 16
+const DEFAULT_READINGS_CRON = '*/15 * * * *'
+
+const MAIN_KEY_BYTES = 32
+const isMainKey = (value: string): boolean => Buffer.from(value, 'base64').length === MAIN_KEY_BYTES
+
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
+/**
+ * An address on this computer. A fake system stands in for a real one only here: an address
+ * elsewhere would be sent the credentials people gave for the real one.
+ */
+const onThisComputer = z
+  .url()
+  .refine((address) => LOOPBACK_HOSTS.includes(new URL(address).hostname))
 
 /** What the server and the worker both read: the database, the folders, the budget of a person. */
 const commonSchema = z.object({
@@ -18,6 +31,15 @@ const commonSchema = z.object({
   /** What a person may spend on the model in a month, and what a run sets aside, in dollars. */
   OCTO_LLM_MONTHLY_CAP_USD: z.coerce.number().positive().default(DEFAULT_MONTHLY_CAP_USD),
   OCTO_LLM_RESERVATION_USD: z.coerce.number().positive().default(DEFAULT_RESERVATION_USD),
+  /**
+   * The main key the credentials of the sources are sealed with: 32 bytes in base64, from the
+   * secret store of the host. Without it nobody can give a credential and no feed is read.
+   */
+  OCTO_MASTER_KEY: z.string().refine(isMainKey).optional(),
+  /** Demos and tests only: fake systems on this computer in place of the real ones. */
+  OCTO_DEV_JIRA_URL: onThisComputer.optional(),
+  OCTO_DEV_ADO_URL: onThisComputer.optional(),
+  OCTO_DEV_CONFLUENCE_URL: onThisComputer.optional(),
 })
 
 /** What the server reads from its environment; nothing here has a default that is a secret. */
@@ -54,6 +76,8 @@ const workerSchema = commonSchema.extend({
     .min(1)
     .max(MAX_CONCURRENCY)
     .default(DEFAULT_CONCURRENCY),
+  /** When the feeds are read, as a cron line. Default: every quarter of an hour. */
+  OCTO_READINGS_CRON: z.string().min(1).default(DEFAULT_READINGS_CRON),
 })
 
 export type WorkerConfig = {
@@ -62,11 +86,20 @@ export type WorkerConfig = {
   budget: UsageBudget
   provider: { apiKey: string; baseUrl: string | null }
   concurrency: number
+  sources: SourcesAccess
+  readingsCron: string
+}
+
+/** What reaching the sources asks: the main key of their credentials; null: none can be kept. */
+export type SourcesAccess = {
+  mainKey: Uint8Array | null
+  devEndpoints: { jira?: string; ado?: string; confluence?: string }
 }
 
 export type ServerConfig = {
   databaseUrl: string
   budget: UsageBudget
+  sources: SourcesAccess
   access: { authority: string; tenantId: string; audience: string; scope: string }
   allowLoopbackAuthority: boolean
   dataFolder: string
@@ -92,6 +125,15 @@ function read<Schema extends z.ZodType>(
   }
   return found.data
 }
+
+const sourcesOf = (found: z.infer<typeof commonSchema>): SourcesAccess => ({
+  mainKey: found.OCTO_MASTER_KEY ? Buffer.from(found.OCTO_MASTER_KEY, 'base64') : null,
+  devEndpoints: {
+    ...(found.OCTO_DEV_JIRA_URL ? { jira: found.OCTO_DEV_JIRA_URL } : {}),
+    ...(found.OCTO_DEV_ADO_URL ? { ado: found.OCTO_DEV_ADO_URL } : {}),
+    ...(found.OCTO_DEV_CONFLUENCE_URL ? { confluence: found.OCTO_DEV_CONFLUENCE_URL } : {}),
+  },
+})
 
 const budgetOf = (found: z.infer<typeof commonSchema>): UsageBudget => ({
   monthlyCapUsd: found.OCTO_LLM_MONTHLY_CAP_USD,
@@ -123,6 +165,8 @@ export function workerConfigOf(env: Record<string, string | undefined>): WorkerC
     budget: budgetOf(found),
     provider: { apiKey: found.OCTO_LLM_API_KEY, baseUrl: found.OCTO_LLM_BASE_URL ?? null },
     concurrency: found.OCTO_RUN_CONCURRENCY,
+    sources: sourcesOf(found),
+    readingsCron: found.OCTO_READINGS_CRON,
   }
 }
 
@@ -131,6 +175,7 @@ export function serverConfigOf(env: Record<string, string | undefined>): ServerC
   return {
     databaseUrl: found.OCTO_DATABASE_URL,
     budget: budgetOf(found),
+    sources: sourcesOf(found),
     access: {
       authority: found.OCTO_ENTRA_AUTHORITY,
       tenantId: found.OCTO_ENTRA_TENANT_ID,

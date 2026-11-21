@@ -66,7 +66,7 @@ export type SharedProjectView = SharedProject & { role: Role }
  * project that is no longer there is left out.
  */
 export async function sharedProjectsOf(
-  projects: SharedProjects,
+  projects: Pick<SharedProjects, 'byIds'>,
   granted: readonly Membership[],
 ): Promise<SharedProjectView[]> {
   const roles = new Map(granted.map(({ projectId, role }) => [projectId, role]))

@@ -2073,6 +2073,8 @@ const errors: Record<ErrorCode, string> = {
   usage_cap_reached:
     'Hai raggiunto il limite d’uso di questo mese per le richieste a Claude. Riprova quando il limite si azzera.',
   question_not_found: 'Questa domanda non c’è più.',
+  ticket_change_invalid:
+    'Questo ticket non può passare a quello stato: controlla la chiave e gli stati che il tracker ammette.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',
   risk_invalid: 'Questo rischio non c’è più nel registro.',
   open_point_invalid: 'Questo open point non c’è più, o gli manca il titolo.',

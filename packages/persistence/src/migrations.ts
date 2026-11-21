@@ -196,6 +196,53 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0005_source_credentials_readings': {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('source_credential')
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('source', 'text', (column) => column.notNull())
+        .addColumn('person_id', 'text', (column) => column.notNull())
+        .addColumn('person', 'jsonb', (column) => column.notNull())
+        .addColumn('account', 'text')
+        .addColumn('sealed', 'text', (column) => column.notNull())
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .addPrimaryKeyConstraint('source_credential_pk', ['project_id', 'source', 'person_id'])
+        .execute()
+      await db.schema
+        .createTable('source_reading')
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('feed', 'text', (column) => column.notNull())
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .addColumn('outcome', 'text', (column) => column.notNull())
+        .addColumn('written', 'integer', (column) => column.notNull())
+        .addColumn('unchanged', 'integer', (column) => column.notNull())
+        .addColumn('by_id', 'text', (column) => column.notNull())
+        .addColumn('by_name', 'text', (column) => column.notNull())
+        .addColumn('error', 'text')
+        .addPrimaryKeyConstraint('source_reading_pk', ['project_id', 'feed'])
+        .execute()
+      await db.schema
+        .createTable('ticket_change')
+        .addColumn('entry', 'bigserial', (column) => column.primaryKey())
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('key', 'text', (column) => column.notNull())
+        .addColumn('from_state', 'text', (column) => column.notNull())
+        .addColumn('to_state', 'text', (column) => column.notNull())
+        .addColumn('outcome', 'text', (column) => column.notNull())
+        .addColumn('now_state', 'text', (column) => column.notNull())
+        .addColumn('by_id', 'text', (column) => column.notNull())
+        .addColumn('by_name', 'text', (column) => column.notNull())
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

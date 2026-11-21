@@ -2,10 +2,16 @@
 // the server put in line, few at a time, and answers each on a view of its project.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { createClaudeCliRunner, createFsRunViews, locateClaude } from '@octo/infrastructure'
+import {
+  createClaudeCliRunner,
+  createEnvelopeCipher,
+  createFsRunViews,
+  locateClaude,
+} from '@octo/infrastructure'
 import { openDatabase, openRunQueue } from '@octo/persistence'
 import { sharedAskOf, viewsFolderOf } from './asking.ts'
 import { runEnvironmentOf, workerConfigOf } from './config.ts'
+import { serverReadingsOf } from './readings.ts'
 
 const config = workerConfigOf(process.env)
 const db = openDatabase(config.databaseUrl)
@@ -34,6 +40,22 @@ const left = await ask.recover()
 if (left > 0) console.log(`closed ${left} question(s) a worker left without an outcome`)
 
 await queue.work(config.concurrency, (job) => ask.run(job, run))
+
+// The sources are read here too, at their hours, with nobody's computer on.
+if (config.sources.mainKey === null) console.log('no main key: the sources are not read')
+else {
+  const { readings } = serverReadingsOf(
+    db,
+    config.dataFolder,
+    createEnvelopeCipher(config.sources.mainKey),
+    config.sources.devEndpoints,
+  )
+  await queue.readEvery(config.readingsCron, async () => {
+    for (const { feed, outcome, by } of await readings.readAll()) {
+      console.log(`read ${feed}: ${outcome} as ${by.name}`)
+    }
+  })
+}
 console.log(`worker ready, ${config.concurrency} run(s) at a time`)
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

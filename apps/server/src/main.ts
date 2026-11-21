@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createAccessPolicy, createIngestion, createSharedPoints } from '@octo/application'
 import {
   createAccessTokenVerifier,
+  createEnvelopeCipher,
   createFsEvidenceContents,
   createFsProjectProjection,
 } from '@octo/infrastructure'
@@ -20,6 +21,7 @@ import {
 import { buildApp } from './app.ts'
 import { sharedAskOf } from './asking.ts'
 import { serverConfigOf } from './config.ts'
+import { serverReadingsOf } from './readings.ts'
 import { contentsFolderOf, createTodayOnServer, projectFolderOf } from './today.ts'
 
 const config = serverConfigOf(process.env)
@@ -35,6 +37,16 @@ const points = createSharedPoints({
   ),
   clock,
 })
+
+const sources =
+  config.sources.mainKey === null
+    ? null
+    : serverReadingsOf(
+        db,
+        config.dataFolder,
+        createEnvelopeCipher(config.sources.mainKey),
+        config.sources.devEndpoints,
+      )
 
 const app = buildApp({
   verify: createAccessTokenVerifier({
@@ -54,6 +66,8 @@ const app = buildApp({
   ),
   points,
   ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
+  readings: sources?.readings ?? null,
+  tickets: sources?.tickets ?? null,
   ingestion: createIngestion({
     acquisitions: createPgAcquisitions(db),
     contents: createFsEvidenceContents({

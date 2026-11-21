@@ -22,6 +22,7 @@ describe('the configuration of the server', () => {
       allowLoopbackAuthority: false,
       dataFolder: '/dati',
       budget: { monthlyCapUsd: 50, reservationUsd: 0.5 },
+      sources: { mainKey: null, devEndpoints: {} },
       web: null,
       webFolder: null,
       host: '0.0.0.0',
@@ -90,6 +91,8 @@ describe('the configuration of the worker', () => {
       budget: { monthlyCapUsd: 50, reservationUsd: 0.5 },
       provider: { apiKey: 'chiave-del-provider', baseUrl: null },
       concurrency: 2,
+      sources: { mainKey: null, devEndpoints: {} },
+      readingsCron: '*/15 * * * *',
     })
   })
 
@@ -130,5 +133,33 @@ describe('the configuration of the worker', () => {
       HOME: '/home/node',
       LANG: 'it_IT.UTF-8',
     })
+  })
+
+  it('takes the main key of the credentials and the hours of the readings', () => {
+    const key = Buffer.alloc(32, 7)
+    const config = workerConfigOf({
+      ...WORKER,
+      OCTO_MASTER_KEY: key.toString('base64'),
+      OCTO_READINGS_CRON: '0 * * * *',
+      OCTO_DEV_JIRA_URL: 'http://127.0.0.1:9000',
+    })
+
+    expect(config.sources).toEqual({
+      mainKey: key,
+      devEndpoints: { jira: 'http://127.0.0.1:9000' },
+    })
+    expect(config.readingsCron).toBe('0 * * * *')
+  })
+
+  it('takes a fake system only on this computer: elsewhere it would be sent real credentials', () => {
+    expect(() =>
+      workerConfigOf({ ...WORKER, OCTO_DEV_JIRA_URL: 'https://jira.altrove.example' }),
+    ).toThrow('The worker is not configured: check OCTO_DEV_JIRA_URL')
+  })
+
+  it('refuses a main key that is not 32 bytes, without saying it', () => {
+    expect(() => workerConfigOf({ ...WORKER, OCTO_MASTER_KEY: 'troppo-corta' })).toThrow(
+      'The worker is not configured: check OCTO_MASTER_KEY',
+    )
   })
 })

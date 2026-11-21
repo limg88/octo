@@ -1,0 +1,161 @@
+import { randomUUID } from 'node:crypto'
+import { hostname } from 'node:os'
+import { basename, join } from 'node:path'
+import {
+  createFeeds,
+  createIngestion,
+  createReadings,
+  createServerReadings,
+  createTicketChanges,
+  type SecretVault,
+  type ServerReadings,
+  type SourceSettings,
+  type TicketChanges,
+} from '@octo/application'
+import { type Identity, isServerFeed } from '@octo/domain'
+import {
+  createConnectorFeedReader,
+  createFsEvidenceContents,
+  createFsFeedIndexes,
+  createFsMemoryWriter,
+  createFsProjectFiles,
+  createFsSharedReadings,
+  createFsSourceSettings,
+  createJiraTicketStates,
+  createJsonSourceStates,
+} from '@octo/infrastructure'
+import {
+  createPgAcquisitions,
+  createPgMemberships,
+  createPgReadingLog,
+  createPgSharedProjects,
+  createPgSourceCredentials,
+  createPgTicketChangeLog,
+  type OctoDatabase,
+  type SecretCipher,
+} from '@octo/persistence'
+import { contentsFolderOf, projectFolderOf, projectOnServer } from './today.ts'
+
+/** What the server does with the sources of the projects: it reads them, and changes one thing. */
+export type ServerSources = { readings: ServerReadings; tickets: TicketChanges }
+
+/** Demos and tests only: fake systems on this computer in place of the real ones. */
+export type DevEndpoints = { jira?: string; ado?: string; confluence?: string }
+
+const STATES_FOLDER = 'letture'
+/** The feeds whose account is an address of the person. */
+const WITH_ACCOUNT = ['jira', 'confluence'] as const
+const SEPARATOR = '/'
+
+/**
+ * The readings of the server, wired for who keeps the credentials (the server) and for who reads
+ * (the worker): one database, one data folder, one main key. The settings of a feed come from
+ * the folder of the project and are never written here; what is of the person is the account
+ * and the credential, both kept by the server.
+ */
+export function serverReadingsOf(
+  db: OctoDatabase,
+  dataFolder: string,
+  cipher: SecretCipher,
+  devEndpoints: DevEndpoints = {},
+): ServerSources {
+  const clock = { now: () => new Date() }
+  const credentials = createPgSourceCredentials(db, cipher)
+  const files = createFsProjectFiles()
+  const writer = createFsMemoryWriter()
+  const stored = createFsSourceSettings()
+  const reader = createConnectorFeedReader({ devEndpoints })
+  const indexes = createFsFeedIndexes()
+  const shared = createFsSharedReadings()
+  const states = createJsonSourceStates(join(dataFolder, STATES_FOLDER))
+  const projectIdOf = (folder: string): string => decodeURIComponent(basename(folder))
+  const contents = createFsEvidenceContents({
+    projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
+    contentsFolder: (projectId) => contentsFolderOf(dataFolder, projectId),
+  })
+
+  /** The settings of the folder, with the account of the person where a feed has one. */
+  const settingsOf = (person: Identity): SourceSettings => ({
+    ...stored,
+    async load(projectFolder) {
+      const config = await stored.load(projectFolder)
+      const mine: Record<string, unknown> = { ...config }
+      for (const feed of WITH_ACCOUNT) {
+        const read = config[feed]
+        if (read === null) continue
+        const account = await credentials.account(projectIdOf(projectFolder), feed, person.id)
+        mine[feed] = { ...read, email: account ?? person.email }
+      }
+      return mine as typeof config
+    },
+    // The configuration of a project arrives with its import: a reading never changes it.
+    save: async () => undefined,
+  })
+
+  /** The credentials of one person, as the feeds ask for them: by project and feed. */
+  const vaultOf = (person: Identity): SecretVault => {
+    const named = (key: string): [string, string] => {
+      const at = key.lastIndexOf(SEPARATOR)
+      return [key.slice(0, at), key.slice(at + 1)]
+    }
+    return {
+      get: (key) => credentials.get(...named(key), person.id),
+      set: async (key, value) => {
+        const [projectId, feed] = named(key)
+        const account = isServerFeed(feed)
+          ? await credentials.account(projectId, feed, person.id)
+          : null
+        await credentials.set(projectId, feed, person, value, account)
+      },
+      remove: (key) => credentials.remove(...named(key), person.id),
+    }
+  }
+
+  const readings = createServerReadings({
+    projects: createPgSharedProjects(db),
+    credentials,
+    memberships: createPgMemberships(db),
+    feedsOf: (person) =>
+      createFeeds({
+        settings: settingsOf(person),
+        readings: createReadings({
+          shared,
+          states,
+          clock,
+          me: () => ({ name: person.name, computer: `server ${hostname()}` }),
+        }),
+        indexes,
+        secrets: vaultOf(person),
+        reader,
+        writer,
+        files,
+        clock,
+        identity: () => person,
+      }),
+    projectOf: (project) => projectOnServer(dataFolder, project),
+    log: createPgReadingLog(db),
+    reader,
+    files,
+    contents,
+    ingestion: createIngestion({
+      acquisitions: createPgAcquisitions(db),
+      contents,
+      ids: { next: () => randomUUID() },
+      clock,
+    }),
+    clock,
+    report: (error) => console.error(error),
+  })
+  const tickets = createTicketChanges({
+    tickets: createJiraTicketStates({ devEndpoints }),
+    log: createPgTicketChangeLog(db),
+    async access(projectId, person) {
+      const folder = projectFolderOf(dataFolder, projectId)
+      const config = (await settingsOf(person).load(folder)).jira
+      const secret = await credentials.get(projectId, 'jira', person.id)
+      return config === null || secret === null ? null : { config, secret }
+    },
+    clock,
+  })
+  return { readings, tickets }
+}

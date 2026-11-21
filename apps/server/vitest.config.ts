@@ -11,7 +11,9 @@ export default defineConfig({
   test: {
     exclude: [
       '**/node_modules/**',
-      ...(hasTestDatabase ? [] : ['test/ingestion.test.ts', 'test/asking.test.ts']),
+      ...(hasTestDatabase
+        ? []
+        : ['test/ingestion.test.ts', 'test/asking.test.ts', 'test/readings.test.ts']),
     ],
     testTimeout: 30_000,
   },

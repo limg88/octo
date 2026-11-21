@@ -55,6 +55,8 @@ import type {
   ReleaseAsset,
   RiskRegister,
   Role,
+  ServerFeed,
+  ServerReading,
   SharedProject,
   SharedReading,
   SheetGrid,
@@ -65,6 +67,7 @@ import type {
   SourceState,
   SourcesConfig,
   StarterFile,
+  TicketChange,
   TodayFacts,
   TodaySettings,
   TrackerHours,
@@ -987,6 +990,8 @@ export interface AuditLog {
 export interface SharedProjects {
   /** The projects with these ids, by name; an id of no project gives nothing. */
   byIds(ids: readonly string[]): Promise<SharedProject[]>
+  /** Every project, by name: for what the server does by itself, never for a person. */
+  all(): Promise<SharedProject[]>
 }
 
 /** The acquisitions of the shared projects and the register of what they published. */
@@ -1163,4 +1168,49 @@ export interface RunViews {
     runId: string,
     excluded: (path: string) => boolean,
   ): Promise<{ folder: string; close(): Promise<void> }>
+}
+
+/**
+ * The credentials of the sources, each of the person who gave it for a project. Kept encrypted;
+ * never given back to a client and never written in a log.
+ */
+export interface SourceCredentials {
+  /** `account`: the name the person enters the system with, when it is not their own address. */
+  set(
+    projectId: string,
+    source: string,
+    person: Identity,
+    secret: string,
+    account: string | null,
+  ): Promise<void>
+  get(projectId: string, source: string, personId: string): Promise<string | null>
+  account(projectId: string, source: string, personId: string): Promise<string | null>
+  remove(projectId: string, source: string, personId: string): Promise<void>
+  /** Who gave a credential for the source of the project, the first who did first. */
+  holders(projectId: string, source: string): Promise<Identity[]>
+}
+
+/** How the last reading of each feed of a project went on the server. */
+export interface ReadingLog {
+  record(projectId: string, reading: ServerReading): Promise<void>
+  last(projectId: string): Promise<ServerReading[]>
+}
+
+/**
+ * The state of one ticket of the internal Jira, read and changed with the credential of who
+ * confirms. The client it uses may reach that ticket only. Failures are `feed_*` DomainErrors.
+ */
+export interface TicketStates {
+  read(
+    config: JiraFeedConfig,
+    secret: string,
+    key: string,
+  ): Promise<{ state: string; steps: Array<{ id: string; to: string }> }>
+  move(config: JiraFeedConfig, secret: string, key: string, stepId: string): Promise<void>
+}
+
+/** The changes of state the people of a project confirmed, each with what the tracker said. */
+export interface TicketChangeLog {
+  record(projectId: string, change: TicketChange): Promise<void>
+  of(projectId: string): Promise<TicketChange[]>
 }
