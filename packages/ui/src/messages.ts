@@ -568,6 +568,8 @@ export const messages = {
     undo: 'Rimettilo in elenco',
   },
   noProjectTitle: 'Nessun progetto',
+  noSharedProjectBody:
+    'Non hai un ruolo su nessun progetto condiviso. Un progetto compare qui quando ne sei project manager in NetSuite o quando ricevi una delega.',
   noProjectBody:
     'Un progetto è una cartella del tuo computer. Aggiungine una per fare domande su ciò che contiene.',
   projectShortcut: 'Con ⌘ o Ctrl e un numero passi al progetto in quella posizione.',
@@ -2038,6 +2040,7 @@ const errors: Record<ErrorCode, string> = {
   sign_in_refused: 'L’accesso è riuscito, ma non con un utente dell’organizzazione di questo Octo.',
   sign_in_cancelled: 'Accesso interrotto. Riprova quando vuoi.',
   access_denied: 'Non hai un ruolo su questo progetto.',
+  not_served: 'Per un progetto condiviso questo si fa ancora dall’app sul computer.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',
   risk_invalid: 'Questo rischio non c’è più nel registro.',
   open_point_invalid: 'Questo open point non c’è più, o gli manca il titolo.',

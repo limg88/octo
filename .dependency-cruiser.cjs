@@ -45,6 +45,12 @@ module.exports = {
         path: '^(packages/(infrastructure|connectors|persistence)|apps/[^/]+/src/main)/|^node:|^electron$',
       },
     },
+    {
+      name: 'web-knows-only-the-interface',
+      severity: 'error',
+      from: { path: '^apps/web/src' },
+      to: { path: '^(packages/(?!ui/)|apps/(?!web/))' },
+    },
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
   ],
   options: {

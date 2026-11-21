@@ -36,6 +36,7 @@ import { App } from '../src/App.tsx'
 import { linkMarkers, markerOfLink } from '../src/answer-text.ts'
 import type { OctoApi, Result, SavedBackup } from '../src/api.ts'
 import { messages, progressText } from '../src/messages.ts'
+import { SERVED_BY_SERVER } from '../src/sections.ts'
 import { quotedBlock, readableHere, sourceBlocks } from '../src/source-text.ts'
 
 const aurora: Project = {
@@ -577,6 +578,46 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: messages.manage.open }))
     return screen.getByRole('dialog', { name: messages.manage.title })
   }
+
+  it('works on an api it cannot change, as the bridge of the desktop app gives it', async () => {
+    const { api } = fakeApi()
+    render(<App api={Object.freeze(api)} />)
+
+    expect(await screen.findByRole('heading', { name: 'Aurora' })).toBeTruthy()
+  })
+
+  it('offers only what the server serves: its projects and its sections, nothing of the computer', async () => {
+    const asked: string[] = []
+    const { api } = fakeApi({
+      listProjects: async () => ok([{ ...aurora, folder: '' }]),
+      agentStatus: async () => {
+        asked.push('agentStatus')
+        return ok({ available: false as const, reason: 'not_installed' as const })
+      },
+      checkForUpdate: async () => {
+        asked.push('checkForUpdate')
+        return ok(null)
+      },
+    })
+    render(<App api={api} served={SERVED_BY_SERVER} />)
+
+    expect(await screen.findByRole('heading', { name: 'Aurora' })).toBeTruthy()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([messages.todayTab])
+    expect(screen.queryByText(messages.shell.folder)).toBeNull()
+    expect(screen.queryByText(messages.agentMissingTitle)).toBeNull()
+    await openMenu()
+    const menu = screen.getByRole('menu', { name: messages.projects })
+    expect(within(menu).queryByRole('menuitem')).toBeNull()
+    expect(asked).toEqual([])
+  })
+
+  it('says to who has no role why no shared project is there, without a way to add one', async () => {
+    const { api } = fakeApi({ listProjects: async () => ok([]) })
+    render(<App api={api} served={SERVED_BY_SERVER} />)
+
+    expect(await screen.findByText(messages.noSharedProjectBody)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: messages.addProject })).toBeNull()
+  })
 
   it('switches project from the list in the sidebar, by click or by number', async () => {
     const { api } = fakeApi({ listProjects: async () => ok([aurora, boreale]) })

@@ -6,8 +6,9 @@ type Props = {
   projects: Project[]
   selectedId: string | null
   onSelect: (projectId: string) => void
-  onAdd: () => void
-  onManage: () => void
+  /** Adds or manages the projects; without them the list is what it is given. */
+  onAdd?: () => void
+  onManage?: () => void
   /** Opens the page of all the projects; without it the way there is not offered. */
   onOverview?: () => void
 }
@@ -66,7 +67,7 @@ export function ProjectSwitcher({
               {project.name}
             </button>
           ))}
-          {projects.length > 0 && <hr />}
+          {projects.length > 0 && (onAdd || onManage) && <hr />}
           {onOverview && projects.length > 1 && (
             <button
               type="button"
@@ -78,19 +79,23 @@ export function ProjectSwitcher({
               {messages.overview.open}
             </button>
           )}
-          <button type="button" role="menuitem" className="switcher-item" onClick={choose(onAdd)}>
-            <span aria-hidden="true">+</span>
-            {messages.addProject}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="switcher-item"
-            onClick={choose(onManage)}
-          >
-            <span aria-hidden="true" />
-            {messages.manage.open}
-          </button>
+          {onAdd && (
+            <button type="button" role="menuitem" className="switcher-item" onClick={choose(onAdd)}>
+              <span aria-hidden="true">+</span>
+              {messages.addProject}
+            </button>
+          )}
+          {onManage && (
+            <button
+              type="button"
+              role="menuitem"
+              className="switcher-item"
+              onClick={choose(onManage)}
+            >
+              <span aria-hidden="true" />
+              {messages.manage.open}
+            </button>
+          )}
           {projects.length > 1 && <p className="hint switcher-hint">{messages.projectShortcut}</p>}
         </div>
       )}

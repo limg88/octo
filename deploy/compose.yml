@@ -31,6 +31,11 @@ services:
       OCTO_ENTRA_TENANT_ID: ${OCTO_ENTRA_TENANT_ID:?set OCTO_ENTRA_TENANT_ID}
       OCTO_API_AUDIENCE: ${OCTO_API_AUDIENCE:?set OCTO_API_AUDIENCE}
       OCTO_API_SCOPE: ${OCTO_API_SCOPE:-octo.access}
+      # Without these two the server answers the API and no browser can sign in.
+      OCTO_WEB_CLIENT_ID: ${OCTO_WEB_CLIENT_ID:-}
+      OCTO_WEB_API_SCOPE: ${OCTO_WEB_API_SCOPE:-}
+    volumes:
+      - data:/data
     ports:
       # On this computer only, unless the host says otherwise: the reverse proxy reaches it here.
       - '${OCTO_PUBLISHED_ADDRESS:-127.0.0.1:8080}:8080'
@@ -41,3 +46,5 @@ services:
 
 volumes:
   db: {}
+  # The folders of the shared projects and what is of each person.
+  data: {}

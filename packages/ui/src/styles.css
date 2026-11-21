@@ -4655,3 +4655,88 @@ button.marker[aria-pressed="true"] {
     inset: -12px;
   }
 }
+
+/*
+ * On a phone (360 points and up) the sidebar becomes a bar above the page: the project, its
+ * sections in a row, who is signed in. The page takes the whole width and what stood side by
+ * side goes one under the other. The desktop window never gets this narrow (minimum 900).
+ */
+@media (max-width: 720px) {
+  .shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+
+  .sidebar {
+    flex: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+
+  .sidebar > h2,
+  .section-group-title {
+    display: none;
+  }
+
+  .sidebar .switcher {
+    order: 2;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .section-nav,
+  .section-group {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .section-nav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .sidebar-foot {
+    order: 1;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+  }
+
+  main {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+
+  .project-header,
+  .notice-bar {
+    margin-inline: 12px;
+  }
+
+  .today {
+    padding: 14px 12px 24px;
+  }
+
+  .today-head,
+  .notice-bar,
+  .list-row {
+    flex-wrap: wrap;
+  }
+
+  .today-head .actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

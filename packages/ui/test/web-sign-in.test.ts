@@ -1,0 +1,226 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { type FakeEntra, startFakeEntra } from '../../infrastructure/test/support/fake-entra.ts'
+import { createHttpApi } from '../src/http-api.ts'
+import { createWebSignIn, type WebSignIn } from '../src/web-sign-in.ts'
+
+const TENANT = '11111111-2222-3333-4444-555555555555'
+const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
+const HERE = 'https://octo.example/'
+
+/** A browser as the sign-in uses it: a storage of the tab and the address it was sent to. */
+function browser(entra: FakeEntra, redirectUri = HERE) {
+  const kept = new Map<string, string>()
+  let left: string | null = null
+  const signIn = createWebSignIn({
+    config: { authority: entra.authority, clientId: 'octo-web', scope: API.scope },
+    redirectUri,
+    storage: {
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => void kept.set(key, value),
+      removeItem: (key) => void kept.delete(key),
+    },
+    fetch,
+    leave: (address) => {
+      left = address
+    },
+  })
+  /** Follows the sign-in as the browser would: the address the organization sends back to. */
+  const back = async (): Promise<string> => {
+    const response = await fetch(left ?? '', { redirect: 'manual' })
+    return response.headers.get('location') ?? ''
+  }
+  return { signIn, back, kept, left: () => left }
+}
+
+describe('the sign-in from a browser', () => {
+  let entra: FakeEntra
+
+  beforeAll(async () => {
+    entra = await startFakeEntra({
+      tenantId: TENANT,
+      clientId: 'octo-web',
+      person: { id: 'u-1', name: 'Paola Verdi', email: 'pm@example.test' },
+      api: API,
+      webRedirects: [HERE],
+    })
+  })
+  afterAll(() => entra.close())
+
+  it('leaves for the organization and comes back with a token for the server', async () => {
+    const { signIn, back, left } = browser(entra)
+    expect(signIn.token()).toBeNull()
+
+    await signIn.start()
+    const asked = new URL(left() ?? '')
+    const shown = await signIn.complete(await back())
+
+    expect(asked.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(asked.searchParams.get('scope')).toContain(API.scope)
+    expect(shown).toBe(HERE)
+    expect(signIn.token()?.split('.')).toHaveLength(3)
+  })
+
+  it('does nothing on a page that did not come back from the sign-in', async () => {
+    const { signIn } = browser(entra)
+
+    expect(await signIn.complete(HERE)).toBeNull()
+    expect(signIn.token()).toBeNull()
+  })
+
+  it('does not change a code it did not ask for, or one that comes back with another state', async () => {
+    const stranger = browser(entra)
+    await expect(stranger.signIn.complete(`${HERE}?code=abc&state=xyz`)).rejects.toThrow()
+
+    const { signIn, back } = browser(entra)
+    await signIn.start()
+    const address = new URL(await back())
+    address.searchParams.set('state', 'un-altro')
+    await expect(signIn.complete(address.toString())).rejects.toThrow()
+    expect(signIn.token()).toBeNull()
+  })
+
+  it('has no token when the organization refuses the code', async () => {
+    const { signIn, back, kept } = browser(entra)
+    await signIn.start()
+    const address = await back()
+    // The page was tampered with between leaving and coming back: the proof no longer holds.
+    const pending = JSON.parse(kept.get('octo.sign-in') ?? '{}')
+    kept.set('octo.sign-in', JSON.stringify({ ...pending, verifier: 'un-altra-prova' }))
+
+    await expect(signIn.complete(address)).rejects.toThrow('sign-in refused')
+    expect(signIn.token()).toBeNull()
+  })
+
+  it('says so when the sign-in is not reachable', async () => {
+    const { signIn } = browser({ ...entra, authority: `${entra.origin}/nessuno/v2.0` })
+
+    await expect(signIn.start()).rejects.toThrow('sign-in not reachable')
+  })
+
+  it('signs out by forgetting the token', async () => {
+    const { signIn, back } = browser(entra)
+    await signIn.start()
+    await signIn.complete(await back())
+
+    signIn.signOut()
+
+    expect(signIn.token()).toBeNull()
+  })
+})
+
+describe('OctoApi over HTTP', () => {
+  const SESSION = { identity: { id: 'u-1', name: 'Paola Verdi' }, configured: true }
+  type Answer = { status: number; body: unknown }
+  function setup(answers: Record<string, Answer>, token: string | null = 'un-token') {
+    let held = token
+    const asked: Array<{ path: string; authorization: string | null }> = []
+    let started = false
+    const signIn: WebSignIn = {
+      token: () => held,
+      start: async () => {
+        started = true
+      },
+      complete: async () => null,
+      signOut: () => {
+        held = null
+      },
+    }
+    const api = createHttpApi({
+      origin: 'https://octo.example',
+      signIn,
+      fetch: async (input, init) => {
+        const path = String(input).replace('https://octo.example', '')
+        asked.push({ path, authorization: new Headers(init?.headers).get('authorization') })
+        const answer = answers[path]
+        if (!answer) throw new TypeError('network')
+        return new Response(JSON.stringify(answer.body), { status: answer.status })
+      },
+    })
+    return { api, asked, token: () => held, started: () => started }
+  }
+
+  it('says nobody is signed in without a token, and asks the server nothing', async () => {
+    const { api, asked } = setup({}, null)
+
+    expect(await api.session()).toEqual({ ok: true, value: { identity: null, configured: true } })
+    expect(await api.listProjects()).toEqual({ ok: false, code: 'not_signed_in' })
+    expect(asked).toEqual([])
+  })
+
+  it('asks the server who is signed in, with the token', async () => {
+    const { api, asked } = setup({ '/api/session': { status: 200, body: SESSION } })
+
+    expect(await api.session()).toEqual({ ok: true, value: SESSION })
+    expect(asked).toEqual([{ path: '/api/session', authorization: 'Bearer un-token' }])
+  })
+
+  it('takes a token the server no longer accepts as nobody signed in', async () => {
+    const { api, token } = setup({
+      '/api/session': { status: 401, body: { error: 'sign_in_failed' } },
+    })
+
+    expect(await api.session()).toEqual({ ok: true, value: { identity: null, configured: true } })
+    expect(token()).toBeNull()
+  })
+
+  it('lists the shared projects as the interface lists a project, without a folder', async () => {
+    const { api } = setup({
+      '/api/projects': {
+        status: 200,
+        body: [{ id: 'aurora', name: 'Aurora', codes: ['AUR-1'], role: 'owner' }],
+      },
+    })
+
+    expect(await api.listProjects()).toEqual({
+      ok: true,
+      value: [{ id: 'aurora', name: 'Aurora', folder: '', addedAt: '' }],
+    })
+  })
+
+  it('reads the page of the day of a project, and tells a refusal by its code', async () => {
+    const { api } = setup({
+      '/api/projects/aurora/today': { status: 200, body: { day: '2026-11-21', count: 2 } },
+      '/api/projects/a%2Fb/today': { status: 403, body: { error: 'access_denied' } },
+    })
+
+    expect(await api.todayView('aurora')).toEqual({
+      ok: true,
+      value: { day: '2026-11-21', count: 2 },
+    })
+    expect(await api.todayView('a/b')).toEqual({ ok: false, code: 'access_denied' })
+  })
+
+  it('says a failure it cannot name, and one of the network, as unexpected', async () => {
+    const { api } = setup({ '/api/projects': { status: 500, body: { error: 'internal' } } })
+
+    expect(await api.listProjects()).toEqual({ ok: false, code: 'unexpected' })
+    expect(await api.todayView('aurora')).toEqual({ ok: false, code: 'unexpected' })
+  })
+
+  it('says what the server does not answer yet, and never tells what only the app is told', async () => {
+    const { api } = setup({})
+
+    expect(await api.decideToday('aurora', 'k', 'done', null)).toEqual({
+      ok: false,
+      code: 'not_served',
+    })
+    expect(await api.nextReading()).toEqual({ ok: true, value: null })
+    expect(await api.cancelSignIn()).toEqual({ ok: true, value: null })
+    const stop = api.onSourcesChanged(() => {
+      throw new Error('never told')
+    })
+    expect(stop()).toBeUndefined()
+  })
+
+  it('leaves for the sign-in, and forgets the token at the sign-out', async () => {
+    const { api, started, token } = setup({})
+
+    void api.signIn()
+    await Promise.resolve()
+
+    expect(started()).toBe(true)
+    expect(await api.signOut()).toEqual({ ok: true, value: { identity: null, configured: true } })
+    expect(token()).toBeNull()
+  })
+})

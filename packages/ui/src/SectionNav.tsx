@@ -16,6 +16,8 @@ type Props = {
   counts?: Partial<Record<Section, { count: number; label: string }>>
   /** The sections where Claude is working now: each says so, wherever the PM is. */
   working?: readonly Section[]
+  /** The sections offered here; all of them unless told otherwise. */
+  offered?: readonly Section[]
 }
 
 /** Where the arrow keys go from a section: the one before or after it, round the list. */
@@ -25,9 +27,15 @@ const STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 }
  * The sections of a project in the sidebar, grouped by how often they are used. One list for the
  * keyboard: the arrows move through all of it, whatever the group.
  */
-export function SectionNav({ current: place, onSelect, counts = {}, working = [] }: Props) {
+export function SectionNav({
+  current: place,
+  onSelect,
+  counts = {},
+  working = [],
+  offered = LISTED_SECTIONS,
+}: Props) {
   const current = listedSection(place)
-  const shown = LISTED_SECTIONS
+  const shown = LISTED_SECTIONS.filter((section) => offered.includes(section))
   function onKey(event: KeyboardEvent<HTMLButtonElement>, section: Section) {
     const step = STEPS[event.key]
     if (step === undefined) return

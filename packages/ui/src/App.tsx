@@ -24,7 +24,14 @@ import { ProjectSwitcher } from './ProjectSwitcher.tsx'
 import { SectionNav } from './SectionNav.tsx'
 import { SignIn } from './SignIn.tsx'
 import { type SourceAsked, SourceReader } from './SourceReader.tsx'
-import { KEPT_SECTIONS, listedSection, SECTION_LABELS, type Section } from './sections.ts'
+import {
+  KEPT_SECTIONS,
+  listedSection,
+  SECTION_LABELS,
+  SERVED_ON_DESKTOP,
+  type Section,
+  type Served,
+} from './sections.ts'
 import { readableHere } from './source-text.ts'
 import { ThemeToggle } from './ThemeToggle.tsx'
 import { TodayView } from './TodayView.tsx'
@@ -36,6 +43,8 @@ type Props = {
   api: OctoApi
   /** How a notice of the system is shown: the system's own, unless a test says otherwise. */
   notify?: SystemNotify
+  /** What is offered here; everything, on this computer, unless told otherwise. */
+  served?: Served
 }
 
 /** How many projects the number keys reach. */
@@ -46,12 +55,12 @@ type Opened = { projectId: string | null; sections: readonly Section[] }
 const NONE_OPENED: Opened = { projectId: null, sections: [] }
 const busyKey = (projectId: string, section: Section): string => `${projectId}/${section}`
 
-export function App({ api, notify = systemNotify }: Props) {
+export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: Props) {
   const [projects, setProjects] = useState<Project[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [agent, setAgent] = useState<AgentStatus | null>(null)
   const [error, setError] = useState<ErrorCode | null>(null)
-  const [tab, setTab] = useState<Section>('today')
+  const [tab, setTabNow] = useState<Section>('today')
   const [session, setSession] = useState<SessionView | null>(null)
   /** The page above the projects, shown in place of a project. */
   const [overview, setOverview] = useState(false)
@@ -81,17 +90,16 @@ export function App({ api, notify = systemNotify }: Props) {
   /** The source being read inside Octo; null when none is. */
   const [reading, setReading] = useState<SourceAsked | null>(null)
   /** The api the sections use: a text source is read here, anything else goes to the system. */
-  const shown = useMemo<OctoApi>(
-    () => ({
-      ...api,
-      openEvidence: async (projectId, path, quote) => {
-        if (!readableHere(path)) return api.openEvidence(projectId, path)
-        setReading({ projectId, path, quote: quote ?? null })
-        return { ok: true, value: null }
-      },
-    }),
-    [api],
-  )
+  const shown = useMemo<OctoApi>(() => {
+    const openEvidence: OctoApi['openEvidence'] = async (projectId, path, quote) => {
+      if (!readableHere(path)) return api.openEvidence(projectId, path)
+      setReading({ projectId, path, quote: quote ?? null })
+      return { ok: true, value: null }
+    }
+    // An object standing on the api, not a copy: an api may answer by name what it does not list.
+    // Defined, not assigned: what the bridge of the desktop app exposes is frozen.
+    return Object.create(api, { openEvidence: { value: openEvidence } })
+  }, [api])
   /** One api for each section that stays open: it tells when Claude works for that section. */
   const apis = useMemo(
     () =>
@@ -125,6 +133,12 @@ export function App({ api, notify = systemNotify }: Props) {
 
   const signedIn = session?.identity != null
 
+  /** Goes to a section, when it is offered here; a page that points elsewhere is told why not. */
+  function setTab(next: Section) {
+    if (served.sections.includes(listedSection(next))) setTabNow(next)
+    else setError('not_served')
+  }
+
   /** Asks again whether Claude Code answers: after the PM installed it, without reopening Octo. */
   function checkAgent() {
     void api.agentStatus().then((result) => {
@@ -135,7 +149,8 @@ export function App({ api, notify = systemNotify }: Props) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked once for each sign-in.
   useEffect(() => {
     if (!signedIn) return
-    checkAgent()
+    // Claude Code is of the computer: a server answers with its own, when it has one.
+    if (served.local) checkAgent()
     void api.listProjects().then((result) => {
       if (!result.ok) return setError(result.code)
       setProjects(result.value)
@@ -184,7 +199,8 @@ export function App({ api, notify = systemNotify }: Props) {
             void api.focusWindow()
             setOverview(false)
             setSelectedId(entered.projectId)
-            setTab('today')
+            // The page of the day is offered everywhere: no need to ask whether it is.
+            setTabNow('today')
           },
         )
       }),
@@ -458,14 +474,19 @@ export function App({ api, notify = systemNotify }: Props) {
           projects={projects}
           selectedId={selectedId}
           onSelect={selectProject}
-          onAdd={() => openDialog('add')}
-          onManage={() => openDialog('manage')}
-          onOverview={() => setOverview(true)}
+          {...(served.local
+            ? {
+                onAdd: () => openDialog('add'),
+                onManage: () => openDialog('manage'),
+                onOverview: () => setOverview(true),
+              }
+            : {})}
         />
         {selected && !overview && (
           <SectionNav
             current={tab}
             onSelect={openSection}
+            offered={served.sections}
             counts={{
               today: { count: todayCount, label: messages.today.countLabel(todayCount) },
             }}
@@ -485,7 +506,7 @@ export function App({ api, notify = systemNotify }: Props) {
         </div>
       </nav>
       <main>
-        <UpdateNotice api={api} />
+        {served.local && <UpdateNotice api={api} />}
         {error && dialog === null && (
           <div className="notice-bar notice-bar-warning">
             <p role="alert">{errorText(error)}</p>
@@ -537,10 +558,12 @@ export function App({ api, notify = systemNotify }: Props) {
                 <h2 className="eyebrow">{selected.name}</h2>
                 <h3 className="page-heading">{SECTION_LABELS[listedSection(tab)]}</h3>
               </div>
-              <details className="folder-detail">
-                <summary>{messages.shell.folder}</summary>
-                <p className="folder mono">{selected.folder}</p>
-              </details>
+              {served.local && (
+                <details className="folder-detail">
+                  <summary>{messages.shell.folder}</summary>
+                  <p className="folder mono">{selected.folder}</p>
+                </details>
+              )}
             </header>
             {assignment === 'not_assigned' && (
               <p className="warning" role="status">
@@ -565,12 +588,14 @@ export function App({ api, notify = systemNotify }: Props) {
           !overview && (
             <div className="notice">
               <h2>{messages.noProjectTitle}</h2>
-              <p>{messages.noProjectBody}</p>
-              <div className="actions">
-                <button type="button" className="primary" onClick={() => openDialog('add')}>
-                  {messages.addProject}
-                </button>
-              </div>
+              <p>{served.local ? messages.noProjectBody : messages.noSharedProjectBody}</p>
+              {served.local && (
+                <div className="actions">
+                  <button type="button" className="primary" onClick={() => openDialog('add')}>
+                    {messages.addProject}
+                  </button>
+                </div>
+              )}
             </div>
           )
         )}

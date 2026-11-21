@@ -190,7 +190,7 @@ components:
 
 # Design System: Octo
 
-Registrato il 20/11/2026 dal codice (`apps/desktop/src/renderer/styles.css`), dopo la revisione dell'interfaccia. Se questo file e il CSS non coincidono, vale il CSS.
+Registrato il 20/11/2026 dal codice (`packages/ui/src/styles.css`), dopo la revisione dell'interfaccia. Se questo file e il CSS non coincidono, vale il CSS.
 
 ## Overview
 

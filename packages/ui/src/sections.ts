@@ -53,3 +53,15 @@ export const KEPT_SECTIONS: readonly Section[] = [
   'dashboard',
   'sheet',
 ]
+
+/**
+ * What the place the interface is opened from offers. The desktop app offers everything, on the
+ * folders of the computer; the server offers the shared projects and, for now, some sections.
+ */
+export type Served = {
+  sections: readonly Section[]
+  /** True: the projects are folders of this computer, added, moved and removed from here. */
+  local: boolean
+}
+export const SERVED_ON_DESKTOP: Served = { sections: SECTIONS, local: true }
+export const SERVED_BY_SERVER: Served = { sections: ['today'], local: false }

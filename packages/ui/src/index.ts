@@ -1,2 +1,5 @@
 export { App } from './App.tsx'
 export * from './api.ts'
+export { createHttpApi } from './http-api.ts'
+export { SERVED_BY_SERVER, SERVED_ON_DESKTOP, type Served } from './sections.ts'
+export { createWebSignIn, type WebSignIn, type WebSignInConfig } from './web-sign-in.ts'
