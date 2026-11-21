@@ -1,7 +1,10 @@
+import fastifyStatic from '@fastify/static'
 import {
   type AccessPolicy,
   type Caller,
+  type SessionView,
   type SharedProjects,
+  type SharedProjectView,
   sharedProjectsOf,
 } from '@octo/application'
 import {
@@ -12,15 +15,21 @@ import {
   type Membership,
 } from '@octo/domain'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
+import type { WebSignInConfig } from './config.ts'
+import type { TodayOnServer } from './today.ts'
 
 declare module 'fastify' {
   interface FastifyContextConfig {
     /** What the operation asks to be allowed to do: the policy is asked before the handler runs. */
     action?: Action
+    /** The operation is of the person, not of a project: it only asks who calls. */
+    signedIn?: true
   }
   interface FastifyRequest {
     /** What the policy granted to who calls, for the action of the operation; null before. */
     granted: readonly Membership[] | null
+    /** Who calls, once the token said it; null before, and for what anyone may ask. */
+    caller: Caller | null
   }
 }
 
@@ -29,6 +38,11 @@ export type AppDeps = {
   verify: (token: string) => Promise<Caller>
   policy: AccessPolicy
   projects: SharedProjects
+  today: TodayOnServer
+  /** What the web app is told to sign in; null: the server has no web app. */
+  web: WebSignInConfig | null
+  /** The folder of the built web app, served to anyone; null: none. */
+  webFolder: string | null
   logger?: boolean
 }
 
@@ -53,24 +67,28 @@ function tokenOf(request: FastifyRequest): string {
 }
 
 /**
- * The API of the server. Every operation under `/api/` names the action it needs; before its
- * handler runs, who calls is read from the token and the policy is asked, for the project the
- * address names or for all of them. A handler never decides who may do what.
+ * The API of the server. Every operation under `/api/` names the action it needs, or says it is
+ * of the person alone; before its handler runs, who calls is read from the token and, for an
+ * action, the policy is asked, for the project the address names or for all of them. A handler
+ * never decides who may do what.
  */
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false })
   app.decorateRequest('granted', null)
+  app.decorateRequest('caller', null)
 
   app.addHook('onRoute', (route) => {
-    if (route.url.startsWith(API) && !route.config?.action) {
+    if (route.url.startsWith(API) && !route.config?.action && !route.config?.signedIn) {
       throw new Error(`${route.method} ${route.url} names no action`)
     }
   })
 
   app.addHook('preHandler', async (request) => {
-    const action = request.routeOptions.config.action
-    if (!action) return
+    const { action, signedIn } = request.routeOptions.config
+    if (!action && !signedIn) return
     const caller = await deps.verify(tokenOf(request))
+    request.caller = caller
+    if (!action) return
     const { projectId } = request.params as { projectId?: string }
     request.granted =
       projectId === undefined
@@ -89,16 +107,42 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get('/health', async () => ({ status: 'ok' }))
 
+  /** The one project the address names, as the policy granted it; gone in the meantime: denied. */
+  const grantedProject = async (request: FastifyRequest): Promise<SharedProjectView> => {
+    const [project] = await sharedProjectsOf(deps.projects, request.granted ?? [])
+    if (!project) throw new DomainError('access_denied')
+    return project
+  }
+  const callerOf = (request: FastifyRequest): Caller => {
+    if (!request.caller) throw new DomainError('not_signed_in')
+    return request.caller
+  }
+
+  /** What a browser needs to sign in, told to anyone: none of it is a secret. */
+  app.get('/web-config', async () => deps.web ?? {})
+
+  app.get(
+    `${API}session`,
+    { config: { signedIn: true } },
+    (request): SessionView => ({
+      identity: callerOf(request).identity,
+      configured: true,
+    }),
+  )
+
   app.get(`${API}projects`, { config: { action: 'project.see' } }, (request) =>
     sharedProjectsOf(deps.projects, request.granted ?? []),
   )
 
-  app.get(`${API}projects/:projectId`, { config: { action: 'project.see' } }, async (request) => {
-    const [project] = await sharedProjectsOf(deps.projects, request.granted ?? [])
-    // Granted, and gone in the meantime: told as a project the person has no role on.
-    if (!project) throw new DomainError('access_denied')
-    return project
-  })
+  app.get(`${API}projects/:projectId`, { config: { action: 'project.see' } }, grantedProject)
+
+  app.get(
+    `${API}projects/:projectId/today`,
+    { config: { action: 'project.work' } },
+    async (request) => deps.today(callerOf(request).identity, await grantedProject(request)),
+  )
+
+  if (deps.webFolder !== null) void app.register(fastifyStatic, { root: deps.webFolder })
 
   return app
 }

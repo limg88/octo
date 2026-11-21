@@ -62,9 +62,9 @@ import {
   templateFormatOf,
   WAREHOUSE_TLS_MODES,
 } from '@octo/domain'
+import { CHANNELS, DELIVERABLE_INPUT_LIMIT, type Result, UNEXPECTED_ERROR } from '@octo/ui/api'
 import { type BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { z } from 'zod'
-import { CHANNELS, DELIVERABLE_INPUT_LIMIT, type Result, UNEXPECTED_ERROR } from '../shared/api.ts'
 
 export type IpcDeps = {
   window: BrowserWindow

@@ -2,7 +2,10 @@
 // the organization, a database of its own on the test Postgres, the synthetic project «Aurora»,
 // and the server started as it starts in its container. Nothing real is read or written.
 import { type ChildProcess, spawn } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startFakeEntra } from '../../packages/infrastructure/test/support/fake-entra.ts'
 import {
@@ -53,6 +56,7 @@ await seedProject(database.db, {
   codes: ['AUR-2026-01'],
   owners: [PAOLA.email],
 })
+const dataFolder = await mkdtemp(join(tmpdir(), 'octo-demo-87-'))
 const port = await freePort()
 const origin = `http://127.0.0.1:${port}`
 const server = spawn(process.execPath, [SERVER], {
@@ -62,6 +66,7 @@ const server = spawn(process.execPath, [SERVER], {
     OCTO_ENTRA_AUTHORITY: entra.authority,
     OCTO_ENTRA_TENANT_ID: TENANT,
     OCTO_API_AUDIENCE: API.audience,
+    OCTO_DATA_FOLDER: dataFolder,
     OCTO_HOST: '127.0.0.1',
     OCTO_PORT: String(port),
     OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
@@ -160,6 +165,7 @@ try {
   await new Promise((resolve) => server.once('exit', resolve))
   await database.drop()
   await entra.close()
+  await rm(dataFolder, { recursive: true, force: true })
 }
 
 console.log(

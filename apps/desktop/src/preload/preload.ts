@@ -1,7 +1,7 @@
 import type { AgentProgress, FeedingStep, SheetStep } from '@octo/application'
 import type { Deliverable, UpdateProgress } from '@octo/domain'
+import { CHANNELS, type OctoApi } from '@octo/ui/api'
 import { contextBridge, ipcRenderer } from 'electron'
-import { CHANNELS, type OctoApi } from '../shared/api.ts'
 
 const api: OctoApi = {
   agentStatus: () => ipcRenderer.invoke(CHANNELS.agentStatus),

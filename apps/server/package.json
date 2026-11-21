@@ -12,6 +12,7 @@
     "@octo/domain": "workspace:*",
     "@octo/infrastructure": "workspace:*",
     "@octo/persistence": "workspace:*",
+    "@fastify/static": "10.1.10",
     "fastify": "5.12.8",
     "zod": "4.6.7"
   }

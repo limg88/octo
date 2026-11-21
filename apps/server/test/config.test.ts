@@ -6,6 +6,7 @@ const ENV = {
   OCTO_ENTRA_AUTHORITY: 'https://login.example/t-1/v2.0',
   OCTO_ENTRA_TENANT_ID: 't-1',
   OCTO_API_AUDIENCE: 'octo-api',
+  OCTO_DATA_FOLDER: '/dati',
 }
 
 describe('the configuration of the server', () => {
@@ -19,6 +20,9 @@ describe('the configuration of the server', () => {
         scope: 'octo.access',
       },
       allowLoopbackAuthority: false,
+      dataFolder: '/dati',
+      web: null,
+      webFolder: null,
       host: '0.0.0.0',
       port: 8080,
     })
@@ -39,6 +43,27 @@ describe('the configuration of the server', () => {
       9090,
       true,
     ])
+  })
+
+  it('has a web app when the organization registered one', () => {
+    const config = serverConfigOf({
+      ...ENV,
+      OCTO_WEB_CLIENT_ID: 'octo-web',
+      OCTO_WEB_API_SCOPE: 'api://octo-api/octo.access',
+      OCTO_WEB_FOLDER: '/web',
+    })
+
+    expect(config.web).toEqual({
+      authority: ENV.OCTO_ENTRA_AUTHORITY,
+      clientId: 'octo-web',
+      scope: 'api://octo-api/octo.access',
+    })
+    expect(config.webFolder).toBe('/web')
+    expect(serverConfigOf({ ...ENV, OCTO_WEB_CLIENT_ID: 'octo-web' }).web).toBeNull()
+    expect(serverConfigOf({ ...ENV, OCTO_WEB_CLIENT_ID: '', OCTO_API_SCOPE: '' })).toMatchObject({
+      web: null,
+      access: { scope: 'octo.access' },
+    })
   })
 
   it('names what is missing or wrong, and never a value', () => {

@@ -11,6 +11,7 @@ import {
 } from '@octo/persistence'
 import { buildApp } from './app.ts'
 import { serverConfigOf } from './config.ts'
+import { createTodayOnServer } from './today.ts'
 
 const config = serverConfigOf(process.env)
 const db = openDatabase(config.databaseUrl)
@@ -27,6 +28,9 @@ const app = buildApp({
     now: () => new Date(),
   }),
   projects: createPgSharedProjects(db),
+  today: createTodayOnServer(config.dataFolder, () => new Date()),
+  web: config.web,
+  webFolder: config.webFolder,
   logger: true,
 })
 

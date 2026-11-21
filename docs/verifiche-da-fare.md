@@ -185,3 +185,9 @@ Esiti in `prove-arresto.md`.
 | A2.3 | Il nome d'accesso è l'indirizzo che NetSuite conosce, e gli ospiti sono marcati | Con l'Entra vero: guarda `preferred_username` e `acct` nel token di un PM e di un ospite (chiede il claim facoltativo `acct` nella registrazione dell'API) | `preferred_username` del PM è l'indirizzo del project manager in NetSuite; il PM ha `acct: 0`; l'ospite ha `acct: 1` ed è rifiutato; senza il claim nessuno entra | da fare |
 | A2.2 | I container sull'host vero | Sull'host: `docker compose --env-file <file> -f deploy/compose.yml up -d --build --wait`, dietro il reverse proxy dell'host | `db` e `server` sani; `/health` risponde in HTTPS dall'indirizzo pubblicato | da fare |
 
+## A3 — interfaccia condivisa
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A3.1 | La web app su un telefono vero | Dopo A2.2: apri l'indirizzo pubblicato dal telefono, entra, apri «Oggi»; poi «Aggiungi a Home» | «Oggi» si legge senza scorrere di lato; l'app installata si apre a tutto schermo | da fare |
+| A3.2 | L'accesso dal browser sull'Entra vero | Con la registrazione della web app (applicazione a pagina singola, ritorno all'indirizzo pubblicato con la barra finale): entra dal browser | Si entra e `/api/session` dice chi sei; se no, è scritto che cosa l'Entra vero chiede di diverso (CORS, forma del ritorno) | da fare |
