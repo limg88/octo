@@ -1,3 +1,5 @@
+import { OCTO_FOLDER } from './extracted-document.ts'
+
 /**
  * How evidence enters a shared project: whoever publishes (the desktop app, a remote reader, an
  * upload) opens an acquisition, sends its parts and confirms. Nothing is seen before the
@@ -36,6 +38,20 @@ export type RegisteredEvidence = EvidencePart & {
 
 /** A revision an acquisition adds to the register. */
 export type EvidenceChange = RegisteredEvidence & { isNew: boolean }
+
+/** The acquisition that brings a whole project that lived on a computer, its settings included. */
+export const IMPORT_SOURCE = 'import'
+
+/**
+ * True for a path of what Octo itself is configured with in a project: its hidden folders under
+ * `_octo/` (the settings the server reads, the scripts it runs). Evidence never goes there: a
+ * source that publishes for a project must not be able to change how the server works on it.
+ */
+export function isConfigurationPath(path: string): boolean {
+  const [first, second = ''] = path.split('/')
+  if (first?.toLowerCase() !== OCTO_FOLDER) return false
+  return second.startsWith('.')
+}
 
 const SHA256 = /^[0-9a-f]{64}$/
 const MAX_PATH_CHARS = 1024

@@ -2045,6 +2045,7 @@ const errors: Record<ErrorCode, string> = {
   acquisition_incomplete:
     'L’acquisizione non è completa: mancano dei file. Nulla è stato pubblicato.',
   acquisition_not_found: 'Il server non conosce questa acquisizione.',
+  conflict: 'Qualcun altro ha cambiato la stessa cosa mentre la guardavi. Nulla è stato scritto.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',
   risk_invalid: 'Questo rischio non c’è più nel registro.',
   open_point_invalid: 'Questo open point non c’è più, o gli manca il titolo.',

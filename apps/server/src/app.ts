@@ -12,6 +12,7 @@ import {
   type Action,
   DomainError,
   type DomainErrorCode,
+  IMPORT_SOURCE,
   isDomainError,
   type Membership,
 } from '@octo/domain'
@@ -181,6 +182,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const { projectId, acquisitionId } = acquisitionOf(request)
     return deps.ingestion.open(projectId, acquisitionId, sent(openingSchema, request.body))
   })
+
+  // An import brings a whole project, Octo's own settings included: for who may configure it.
+  app.put(
+    `${API}projects/:projectId/imports/:acquisitionId`,
+    { config: { action: 'project.configure' } },
+    (request) => {
+      const { projectId, acquisitionId } = acquisitionOf(request)
+      const { mode } = sent(openingSchema.pick({ mode: true }), request.body)
+      return deps.ingestion.open(projectId, acquisitionId, { source: IMPORT_SOURCE, mode }, true)
+    },
+  )
 
   app.put(`${ACQUISITION}/parts`, { config: { action: 'project.work' } }, (request) => {
     const { projectId, acquisitionId } = acquisitionOf(request)

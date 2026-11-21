@@ -16,6 +16,7 @@ describe('what a role allows on a shared project', () => {
     expect(ACTIONS.filter((action) => allows('delegate', action))).toEqual([
       'project.see',
       'project.work',
+      'project.configure',
     ])
   })
 

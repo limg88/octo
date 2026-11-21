@@ -19,7 +19,13 @@ export type Database = {
     changed: number | null
     unchanged: number | null
   }
-  acquisition_part: { acquisition_id: string; path: string; sha256: string; size: string }
+  acquisition_part: {
+    project_id: string
+    acquisition_id: string
+    path: string
+    sha256: string
+    size: string
+  }
   /** A file of the folder of a project: stable for its path, whatever its content becomes. */
   evidence: { id: string; project_id: string; path: string; class: Generated<string> }
   evidence_revision: {
@@ -27,6 +33,7 @@ export type Database = {
     revision: number
     sha256: string
     size: string
+    project_id: string
     acquisition_id: string
     at: Date
   }

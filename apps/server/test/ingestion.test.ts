@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -211,6 +211,50 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
     expect(notBytes.statusCode).toBe(400)
     expect([unknown.statusCode, unknown.json()]).toEqual([404, { error: 'acquisition_not_found' }])
     expect(noParts.statusCode).toBe(400)
+  })
+
+  it('keeps the acquisitions of a project apart from those of another with the same id', async () => {
+    await seedProject(database.db, {
+      id: 'boreale',
+      name: 'Boreale',
+      codes: [],
+      owners: [PAOLA.email],
+    })
+    const boreale = createHttpIngestionClient({
+      origin,
+      projectId: 'boreale',
+      token: () => entra.accessTokenOf(),
+    })
+    const content = new TextEncoder().encode('di Boreale')
+    const part = { path: 'nota.md', sha256: createHash('sha256').update(content).digest('hex') }
+    const aurora = clientOf()
+    await aurora.open('stesso-id', { source: 'lettore', mode: 'partial' })
+
+    await boreale.open('stesso-id', { source: 'lettore', mode: 'partial' })
+    await boreale.upload('stesso-id', part, content)
+    await boreale.confirm('stesso-id', [part])
+
+    expect((await boreale.register()).map((evidence) => evidence.path)).toEqual(['nota.md'])
+    expect((await aurora.register()).some((evidence) => evidence.path === 'nota.md')).toBe(false)
+    await expect(aurora.confirm('stesso-id', [part])).rejects.toThrow('acquisition_incomplete')
+  })
+
+  it('does not let a source that is not an import write what Octo is configured with', async () => {
+    const client = clientOf()
+    const content = new TextEncoder().encode('{}')
+    const sha256 = createHash('sha256').update(content).digest('hex')
+    await client.open('x-3', { source: 'lettore', mode: 'partial' })
+
+    await expect(
+      client.upload('x-3', { path: '_octo/.impostazioni/sources.json', sha256 }, content),
+    ).rejects.toThrow('acquisition_invalid')
+    const direct = await app.inject({
+      method: 'PUT',
+      url: '/api/projects/aurora/acquisitions/x-4',
+      headers: { authorization: `Bearer ${entra.accessTokenOf()}` },
+      payload: { source: 'import', mode: 'full' },
+    })
+    expect([direct.statusCode, direct.json()]).toEqual([403, { error: 'access_denied' }])
   })
 
   it('answers 409 to a confirmation that names a part never sent', async () => {

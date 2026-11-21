@@ -7,6 +7,8 @@ import {
   DomainError,
   type EvidencePart,
   evidencePathOf,
+  IMPORT_SOURCE,
+  isConfigurationPath,
   isSha256,
   missingParts,
   type RegisteredEvidence,
@@ -22,8 +24,17 @@ export type AcquisitionInput = { source: string; mode: string; period?: string |
  * again changes nothing.
  */
 export type Ingestion = {
-  /** Opens an acquisition, or finds it again when a new attempt opens it with the same words. */
-  open(projectId: string, id: string, input: AcquisitionInput): Promise<Acquisition>
+  /**
+   * Opens an acquisition, or finds it again when a new attempt opens it with the same words.
+   * `mayConfigure`: who opens may set how Octo works on the project. Only then the acquisition
+   * can be an import, the one kind that brings Octo's own settings with the evidence.
+   */
+  open(
+    projectId: string,
+    id: string,
+    input: AcquisitionInput,
+    mayConfigure?: boolean,
+  ): Promise<Acquisition>
   /** Receives a part: its content is kept, not shown. `sha256` is what the sender says it is. */
   upload(
     projectId: string,
@@ -65,10 +76,11 @@ export function createIngestion(deps: IngestionDeps): Ingestion {
   }
 
   return {
-    async open(projectId, id, input) {
+    async open(projectId, id, input, mayConfigure = false) {
       if (!named(id) || !named(input.source) || !isMode(input.mode)) {
         throw new DomainError('acquisition_invalid')
       }
+      if (input.source === IMPORT_SOURCE && !mayConfigure) throw new DomainError('access_denied')
       const asked: Acquisition = {
         id,
         projectId,
@@ -95,9 +107,13 @@ export function createIngestion(deps: IngestionDeps): Ingestion {
       const acquisition = await found(projectId, id)
       const path = evidencePathOf(announced.path)
       if (path === null || !isSha256(announced.sha256)) throw new DomainError('acquisition_invalid')
+      // What Octo is configured with enters only with an import, opened by who may configure.
+      if (isConfigurationPath(path) && acquisition.source !== IMPORT_SOURCE) {
+        throw new DomainError('acquisition_invalid', 'configuration')
+      }
       if (acquisition.outcome !== null) {
         // Published already: a new attempt may send again what it sent, and nothing else.
-        const sent = (await acquisitions.parts(id)).find((part) => part.path === path)
+        const sent = (await acquisitions.parts(projectId, id)).find((part) => part.path === path)
         if (sent?.sha256 !== announced.sha256) throw new DomainError('acquisition_invalid')
         return sent
       }
@@ -105,14 +121,14 @@ export function createIngestion(deps: IngestionDeps): Ingestion {
       // What arrived is not what was announced: the content stays unused and the part is refused.
       if (kept.sha256 !== announced.sha256) throw new DomainError('acquisition_invalid', 'content')
       const part = { path, ...kept }
-      await acquisitions.addPart(id, part)
+      await acquisitions.addPart(projectId, id, part)
       return part
     },
 
     async confirm(projectId, id, expected) {
       const acquisition = await found(projectId, id)
       if (acquisition.outcome !== null) return acquisition.outcome
-      const received = await acquisitions.parts(id)
+      const received = await acquisitions.parts(projectId, id)
       const wanted = new Set(expected.map((part) => part.path))
       if (missingParts(expected, received).length > 0) {
         throw new DomainError('acquisition_incomplete')

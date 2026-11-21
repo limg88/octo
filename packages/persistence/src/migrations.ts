@@ -67,17 +67,24 @@ const MIGRATIONS: Record<string, Migration> = {
         .addColumn('added', 'integer')
         .addColumn('changed', 'integer')
         .addColumn('unchanged', 'integer')
-        .addPrimaryKeyConstraint('acquisition_pk', ['id'])
+        // An id is of its project: the same id in another project is another acquisition.
+        .addPrimaryKeyConstraint('acquisition_pk', ['project_id', 'id'])
         .execute()
       await db.schema
         .createTable('acquisition_part')
-        .addColumn('acquisition_id', 'text', (column) =>
-          column.notNull().references('acquisition.id').onDelete('cascade'),
+        .addColumn('project_id', 'text', (column) => column.notNull())
+        .addColumn('acquisition_id', 'text', (column) => column.notNull())
+        .addForeignKeyConstraint(
+          'acquisition_part_of',
+          ['project_id', 'acquisition_id'],
+          'acquisition',
+          ['project_id', 'id'],
+          (constraint) => constraint.onDelete('cascade'),
         )
         .addColumn('path', 'text', (column) => column.notNull())
         .addColumn('sha256', 'text', (column) => column.notNull())
         .addColumn('size', 'bigint', (column) => column.notNull())
-        .addPrimaryKeyConstraint('acquisition_part_pk', ['acquisition_id', 'path'])
+        .addPrimaryKeyConstraint('acquisition_part_pk', ['project_id', 'acquisition_id', 'path'])
         .execute()
       await db.schema
         .createTable('evidence')
@@ -98,8 +105,13 @@ const MIGRATIONS: Record<string, Migration> = {
         .addColumn('revision', 'integer', (column) => column.notNull())
         .addColumn('sha256', 'text', (column) => column.notNull())
         .addColumn('size', 'bigint', (column) => column.notNull())
-        .addColumn('acquisition_id', 'text', (column) =>
-          column.notNull().references('acquisition.id'),
+        .addColumn('project_id', 'text', (column) => column.notNull())
+        .addColumn('acquisition_id', 'text', (column) => column.notNull())
+        .addForeignKeyConstraint(
+          'evidence_revision_from',
+          ['project_id', 'acquisition_id'],
+          'acquisition',
+          ['project_id', 'id'],
         )
         .addColumn('at', 'timestamptz', (column) => column.notNull())
         .addPrimaryKeyConstraint('evidence_revision_pk', ['evidence_id', 'revision'])
