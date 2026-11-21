@@ -24,7 +24,7 @@ Conclusione: la versione definitiva è il motore di v0 (Claude che legge liberam
 | Pseudonimizzazione | tolta (era una scelta prudenziale, non un obbligo) |
 | Server | API, autorizzazione, letture pianificate e agente: è il posto dove vive un progetto condiviso. *Rovescia* «solo per la memoria distillata»: il server del distillato di T2 non si fa |
 | Parole | «deliverable» e «istruzioni»; il termine «ricette» non si usa |
-| Manutenzione | una persona: pacchetti condivisi e desktop sotto le 50.000 righe effettive, interfaccia sotto le 20.000, programmi del server sotto le 12.000 a parte (vedi «Tetto del codice») |
+| Manutenzione | una persona: pacchetti condivisi e desktop sotto le 50.000 righe effettive, interfaccia sotto le 20.000 (21.000 provvisorie fino ad A12, deciso il 21/11/2026), programmi del server sotto le 12.000 a parte (vedi «Tetto del codice») |
 | Repository | privato; nessun dato di clienti, demo su dati sintetici |
 
 ### Tetto del codice (deciso il 18/11/2026)

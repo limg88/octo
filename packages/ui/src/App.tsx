@@ -1,0 +1,620 @@
+import type { AgentStatus, SessionView } from '@octo/application'
+import type { Assignment, Project, RestoreOutcome } from '@octo/domain'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { AllProjectsView } from './AllProjectsView.tsx'
+import { AskView } from './AskView.tsx'
+import type { ErrorCode, OctoApi } from './api.ts'
+import { watchedApi } from './busy-api.ts'
+import {
+  type DashboardFocus,
+  type Handoff,
+  NO_DASHBOARD_FOCUS,
+  NO_TODAY_FOCUS,
+  type TodayFocus,
+} from './context.ts'
+import { DashboardView } from './DashboardView.tsx'
+import { DeliverablesView } from './DeliverablesView.tsx'
+import { Logo } from './Logo.tsx'
+import { errorText, messages } from './messages.ts'
+import { type SystemNotify, systemNotify } from './notify.ts'
+import { AddProjectDialog, ManageProjectsDialog } from './ProjectDialogs.tsx'
+import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
+import { ProjectSheetView } from './ProjectSheetView.tsx'
+import { ProjectSwitcher } from './ProjectSwitcher.tsx'
+import { SectionNav } from './SectionNav.tsx'
+import { SignIn } from './SignIn.tsx'
+import { type SourceAsked, SourceReader } from './SourceReader.tsx'
+import { KEPT_SECTIONS, listedSection, SECTION_LABELS, type Section } from './sections.ts'
+import { readableHere } from './source-text.ts'
+import { ThemeToggle } from './ThemeToggle.tsx'
+import { TodayView } from './TodayView.tsx'
+import { signalText } from './today-text.ts'
+import { UpdateNotice } from './UpdateNotice.tsx'
+import { useTheme } from './use-theme.ts'
+
+type Props = {
+  api: OctoApi
+  /** How a notice of the system is shown: the system's own, unless a test says otherwise. */
+  notify?: SystemNotify
+}
+
+/** How many projects the number keys reach. */
+const SHORTCUT_PROJECTS = 9
+
+/** The sections of a project the PM already opened: they stay as they were left, out of sight. */
+type Opened = { projectId: string | null; sections: readonly Section[] }
+const NONE_OPENED: Opened = { projectId: null, sections: [] }
+const busyKey = (projectId: string, section: Section): string => `${projectId}/${section}`
+
+export function App({ api, notify = systemNotify }: Props) {
+  const [projects, setProjects] = useState<Project[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [agent, setAgent] = useState<AgentStatus | null>(null)
+  const [error, setError] = useState<ErrorCode | null>(null)
+  const [tab, setTab] = useState<Section>('today')
+  const [session, setSession] = useState<SessionView | null>(null)
+  /** The page above the projects, shown in place of a project. */
+  const [overview, setOverview] = useState(false)
+  const [assignment, setAssignment] = useState<Assignment>('unknown')
+  const [dialog, setDialog] = useState<'add' | 'manage' | null>(null)
+  const [backupNotes, setBackupNotes] = useState<string[]>([])
+  /** The project just taken off the list, while it can still be put back with one click. */
+  const [removed, setRemoved] = useState<Project | null>(null)
+  const theme = useTheme(api)
+  /** What goes with the PM from a section to the next one, inside the same project. */
+  const [askSeed, setAskSeed] = useState<string | null>(null)
+  const [handoff, setHandoff] = useState<Handoff | null>(null)
+  const [todayFocus, setTodayFocus] = useState<TodayFocus>(NO_TODAY_FOCUS)
+  /** How many things the page of the day asks of the PM, said beside its name. */
+  const [todayCount, setTodayCount] = useState(0)
+  /** The section in view now, for what is told later: a reading that ends, a notice. */
+  const tabNow = useRef(tab)
+  tabNow.current = tab
+  const [dashboardFocus, setDashboardFocus] = useState<DashboardFocus>(NO_DASHBOARD_FOCUS)
+  /** The part of the settings a page sent the PM to; null: the settings open as usual. */
+  const [settingsPart, setSettingsPart] = useState<SettingsPart | null>(null)
+  const [opened, setOpened] = useState<Opened>(NONE_OPENED)
+  /** The part of «Commessa» last in view: it stays the same while the PM is elsewhere. */
+  const sheetPlace = useRef<'sheet' | 'hours' | 'forecast'>('sheet')
+  /** Where Claude is working now, as project and section. */
+  const [busy, setBusy] = useState<readonly string[]>([])
+  /** The source being read inside Octo; null when none is. */
+  const [reading, setReading] = useState<SourceAsked | null>(null)
+  /** The api the sections use: a text source is read here, anything else goes to the system. */
+  const shown = useMemo<OctoApi>(
+    () => ({
+      ...api,
+      openEvidence: async (projectId, path, quote) => {
+        if (!readableHere(path)) return api.openEvidence(projectId, path)
+        setReading({ projectId, path, quote: quote ?? null })
+        return { ok: true, value: null }
+      },
+    }),
+    [api],
+  )
+  /** One api for each section that stays open: it tells when Claude works for that section. */
+  const apis = useMemo(
+    () =>
+      Object.fromEntries(
+        KEPT_SECTIONS.map((section) => [
+          section,
+          watchedApi(shown, (projectId, working) => {
+            const key = busyKey(projectId, section)
+            setBusy((now) => (working ? [...now, key] : now.filter((other) => other !== key)))
+          }),
+        ]),
+      ) as Record<Section, OctoApi>,
+    [shown],
+  )
+
+  // Nothing of a project follows the PM into another one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the project is what is watched.
+  useEffect(() => {
+    setAskSeed(null)
+    setHandoff(null)
+    setTodayFocus(NO_TODAY_FOCUS)
+    setDashboardFocus(NO_DASHBOARD_FOCUS)
+  }, [selectedId])
+
+  useEffect(() => {
+    void api.session().then((result) => {
+      if (result.ok) setSession(result.value)
+      else setError(result.code)
+    })
+  }, [api])
+
+  const signedIn = session?.identity != null
+
+  /** Asks again whether Claude Code answers: after the PM installed it, without reopening Octo. */
+  function checkAgent() {
+    void api.agentStatus().then((result) => {
+      if (result.ok) setAgent(result.value)
+    })
+  }
+  // Nothing is asked of Octo before somebody is signed in: it would be refused.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked once for each sign-in.
+  useEffect(() => {
+    if (!signedIn) return
+    checkAgent()
+    void api.listProjects().then((result) => {
+      if (!result.ok) return setError(result.code)
+      setProjects(result.value)
+      setSelectedId(result.value[0]?.id ?? null)
+    })
+  }, [api, signedIn])
+
+  // What the page of the day asks is counted for the project in view. While the page is open
+  // it says so itself; elsewhere it is asked at the start and after every reading.
+  useEffect(() => {
+    setTodayCount(0)
+    if (!signedIn || selectedId === null) return
+    let current = true
+    const count = () =>
+      void api.todayView(selectedId).then((result) => {
+        if (current && result.ok) setTodayCount(result.value.count)
+      })
+    if (tabNow.current !== 'today') count()
+    const stop = api.onSourcesChanged((projectId) => {
+      if (projectId === selectedId && tabNow.current !== 'today') count()
+    })
+    return () => {
+      current = false
+      stop()
+    }
+  }, [api, signedIn, selectedId])
+
+  // A signal that comes first after a reading is told by the system, unless the PM is looking
+  // at that very page; a click on the notice opens it.
+  useEffect(
+    () =>
+      api.onTodayEntered((entered) => {
+        const watching =
+          document.hasFocus() && !overview && tab === 'today' && selectedId === entered.projectId
+        if (watching) return
+        notify(
+          signalText(entered.item).title,
+          entered.meeting
+            ? messages.today.prep.notifyBody(
+                entered.projectName,
+                entered.meeting.minutes,
+                entered.meeting.toBring,
+              )
+            : messages.today.notifyBody(entered.projectName),
+          () => {
+            void api.focusWindow()
+            setOverview(false)
+            setSelectedId(entered.projectId)
+            setTab('today')
+          },
+        )
+      }),
+    [api, notify, overview, tab, selectedId],
+  )
+
+  // Whether the project is the person's in the company system: asked once per project.
+  useEffect(() => {
+    setAssignment('unknown')
+    if (!signedIn || selectedId === null) return
+    let current = true
+    void api.assignment(selectedId).then((result) => {
+      if (current && result.ok) setAssignment(result.value)
+    })
+    return () => {
+      current = false
+    }
+  }, [api, signedIn, selectedId])
+
+  async function signOut() {
+    setError(null)
+    const result = await api.signOut()
+    if (!result.ok) return setError(result.code)
+    setProjects([])
+    setSelectedId(null)
+    setOverview(false)
+    setTab('today')
+    setSession(result.value)
+  }
+
+  /** Choosing a project leaves the page of all the projects. */
+  function selectProject(projectId: string) {
+    setOverview(false)
+    setSelectedId(projectId)
+  }
+
+  // Command or Control with a number goes to the project in that place of the list.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
+      const place = Number(event.key)
+      if (!Number.isInteger(place) || place < 1 || place > SHORTCUT_PROJECTS) return
+      const project = projects[place - 1]
+      if (!project) return
+      event.preventDefault()
+      setOverview(false)
+      setSelectedId(project.id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [projects])
+
+  function openDialog(next: 'add' | 'manage') {
+    setError(null)
+    setDialog(next)
+  }
+
+  function closeDialog() {
+    setError(null)
+    setDialog(null)
+  }
+
+  /** A project that enters the list is opened on what feeds it. */
+  function enter(project: Project) {
+    setDialog(null)
+    setRemoved(null)
+    setProjects((previous) => [...previous, project])
+    setOverview(false)
+    setSelectedId(project.id)
+    setTab('sources')
+  }
+
+  async function addProject() {
+    setError(null)
+    const result = await api.addProject()
+    if (!result.ok) return setError(result.code)
+    if (result.value !== null) enter(result.value)
+  }
+
+  async function createProject(name: string) {
+    setError(null)
+    const result = await api.createProject(name)
+    if (!result.ok) return setError(result.code)
+    if (result.value !== null) enter(result.value)
+  }
+
+  async function saveBackup() {
+    setError(null)
+    setBackupNotes([])
+    const result = await api.saveBackup()
+    if (!result.ok) return setError(result.code)
+    if (result.value === null) return
+    setDialog(null)
+    setBackupNotes([messages.backup.saved(result.value.file, result.value.projects)])
+  }
+
+  async function restoreBackup() {
+    setError(null)
+    setBackupNotes([])
+    const result = await api.restoreBackup()
+    if (!result.ok) return setError(result.code)
+    if (result.value === null) return
+    setDialog(null)
+    setBackupNotes(restoreNotes(result.value))
+    const listed = await api.listProjects()
+    if (!listed.ok) return setError(listed.code)
+    setProjects(listed.value)
+    setSelectedId((current) => current ?? listed.value[0]?.id ?? null)
+  }
+
+  async function removeProject(project: Project) {
+    setError(null)
+    const result = await api.removeProject(project.id)
+    if (!result.ok) return setError(result.code)
+    const remaining = projects.filter((candidate) => candidate.id !== project.id)
+    setProjects(remaining)
+    if (project.id === selectedId) setSelectedId(remaining[0]?.id ?? null)
+    setDialog(null)
+    setRemoved(project)
+  }
+
+  async function relocateProject(project: Project) {
+    setError(null)
+    const result = await api.relocateProject(project.id)
+    if (!result.ok) return setError(result.code)
+    const moved = result.value
+    if (moved === null) return
+    setProjects((previous) => previous.map((other) => (other.id === moved.id ? moved : other)))
+  }
+
+  async function putBack(project: Project) {
+    setError(null)
+    const result = await api.restoreProject(project.id)
+    if (!result.ok) return setError(result.code)
+    setRemoved(null)
+    setProjects((previous) => [...previous, result.value])
+    setSelectedId(result.value.id)
+  }
+
+  /** A section chosen from the menu opens as usual, not on what another page asked of it. */
+  function openSection(section: Section) {
+    setSettingsPart(null)
+    setTab(section)
+  }
+
+  // What the project is like is asked again at every section: saving its settings changes it.
+  const selected = projects.find((project) => project.id === selectedId) ?? null
+
+  /** Opens «Chiedi» with a question about something of the project, for the PM to send. */
+  function askAbout(question: string) {
+    setAskSeed(question)
+    setTab('ask')
+  }
+
+  // A section opened once stays mounted while the project is the same: a request to Claude that
+  // runs there is still received when the PM comes back. Another project starts from nothing.
+  const section = listedSection(tab)
+  if (tab === 'sheet' || tab === 'hours' || tab === 'forecast') sheetPlace.current = tab
+  const sameProject = opened.projectId === selectedId
+  if (
+    selected &&
+    KEPT_SECTIONS.includes(section) &&
+    !(sameProject && opened.sections.includes(section))
+  ) {
+    setOpened({
+      projectId: selected.id,
+      sections: sameProject ? [...opened.sections, section] : [section],
+    })
+  }
+
+  /** A section of the project in view; `active` is false while it waits out of sight. */
+  function sectionView(project: Project, name: Section, active: boolean): ReactNode {
+    if (name === 'today') {
+      return (
+        <TodayView
+          api={apis.today}
+          project={project}
+          active={active}
+          canJudge={agent?.available === true}
+          onOpenSection={setTab}
+          onOpenBugs={(filter) => {
+            setDashboardFocus({ ...NO_DASHBOARD_FOCUS, filter })
+            setTab('dashboard')
+          }}
+          onAsk={askAbout}
+          focus={todayFocus}
+          onFocus={setTodayFocus}
+          onCount={setTodayCount}
+          onOpenSettings={() => {
+            setSettingsPart('today')
+            setTab('sources')
+          }}
+        />
+      )
+    }
+    if (name === 'ask') {
+      return (
+        <AskView
+          api={apis.ask}
+          project={project}
+          canCompute={agent?.available === true && agent.computes === true}
+          seed={askSeed}
+          onSeedUsed={() => setAskSeed(null)}
+          onDraft={(next) => {
+            setHandoff(next)
+            setTab('deliverables')
+          }}
+        />
+      )
+    }
+    if (name === 'deliverables') {
+      return (
+        <DeliverablesView
+          api={apis.deliverables}
+          project={project}
+          active={active}
+          handoff={handoff}
+          onHandoffDone={() => setHandoff(null)}
+        />
+      )
+    }
+    if (name === 'dashboard') {
+      return (
+        <DashboardView
+          api={apis.dashboard}
+          project={project}
+          active={active}
+          canAsk={agent?.available === true}
+          onOpenSources={() => setTab('sources')}
+          onAsk={askAbout}
+          focus={dashboardFocus}
+          onFocus={setDashboardFocus}
+        />
+      )
+    }
+    return (
+      <ProjectSheetView
+        api={shown}
+        project={project}
+        active={active}
+        place={sheetPlace.current}
+        onOpenSection={setTab}
+      />
+    )
+  }
+
+  if (!signedIn) {
+    return (
+      <SignIn
+        api={api}
+        session={session}
+        error={error}
+        onSignedIn={(next) => {
+          setError(null)
+          setSession(next)
+        }}
+      />
+    )
+  }
+
+  return (
+    <div className="shell">
+      <nav className="sidebar" aria-label={messages.projects}>
+        <div className="brand">
+          <Logo />
+          <h1>{messages.brand}</h1>
+          <ThemeToggle shown={theme.shown} onChoose={theme.choose} />
+        </div>
+        <h2>{messages.project}</h2>
+        <ProjectSwitcher
+          projects={projects}
+          selectedId={selectedId}
+          onSelect={selectProject}
+          onAdd={() => openDialog('add')}
+          onManage={() => openDialog('manage')}
+          onOverview={() => setOverview(true)}
+        />
+        {selected && !overview && (
+          <SectionNav
+            current={tab}
+            onSelect={openSection}
+            counts={{
+              today: { count: todayCount, label: messages.today.countLabel(todayCount) },
+            }}
+            working={KEPT_SECTIONS.filter((name) => busy.includes(busyKey(selected.id, name)))}
+          />
+        )}
+        <div className="sidebar-foot">
+          {session?.identity && (
+            <p className="agent">
+              {messages.session.signedInAs(session.identity.name)}{' '}
+              <button type="button" className="quiet" onClick={() => void signOut()}>
+                {messages.session.signOut}
+              </button>
+            </p>
+          )}
+          {agent?.available && <p className="agent">{messages.agentReady(agent.version)}</p>}
+        </div>
+      </nav>
+      <main>
+        <UpdateNotice api={api} />
+        {error && dialog === null && (
+          <div className="notice-bar notice-bar-warning">
+            <p role="alert">{errorText(error)}</p>
+            <CloseButton onClose={() => setError(null)} />
+          </div>
+        )}
+        {backupNotes.length > 0 && (
+          <div className="notice-bar">
+            <div role="status">
+              {backupNotes.map((note) => (
+                <p key={note}>{note}</p>
+              ))}
+            </div>
+            <CloseButton onClose={() => setBackupNotes([])} />
+          </div>
+        )}
+        {removed && (
+          <div className="notice-bar">
+            <p role="status">{messages.manage.removed(removed.name)}</p>
+            <button type="button" onClick={() => void putBack(removed)}>
+              {messages.manage.undo}
+            </button>
+            <CloseButton onClose={() => setRemoved(null)} />
+          </div>
+        )}
+        {agent?.available === false && (
+          <div className="notice-bar notice-bar-warning">
+            <p role="alert">
+              <strong>{messages.agentMissingTitle}</strong>. {messages.agentMissingBody}
+            </p>
+            <button type="button" onClick={checkAgent}>
+              {messages.agentRetry}
+            </button>
+          </div>
+        )}
+        {overview && (
+          <AllProjectsView
+            api={api}
+            onOpen={(projectId) => {
+              selectProject(projectId)
+              setTab('today')
+            }}
+          />
+        )}
+        {selected ? (
+          <div className="section-view" hidden={overview}>
+            <header className="project-header">
+              <div className="page-title">
+                <h2 className="eyebrow">{selected.name}</h2>
+                <h3 className="page-heading">{SECTION_LABELS[listedSection(tab)]}</h3>
+              </div>
+              <details className="folder-detail">
+                <summary>{messages.shell.folder}</summary>
+                <p className="folder mono">{selected.folder}</p>
+              </details>
+            </header>
+            {assignment === 'not_assigned' && (
+              <p className="warning" role="status">
+                {messages.assignment.notAssigned}
+              </p>
+            )}
+            {opened.projectId === selected.id &&
+              opened.sections.map((name) => (
+                <div
+                  key={`${selected.id}/${name}`}
+                  className="section-view"
+                  hidden={name !== section}
+                >
+                  {sectionView(selected, name, name === section && !overview)}
+                </div>
+              ))}
+            {section === 'sources' && (
+              <ProjectSettings api={api} project={selected} part={settingsPart} />
+            )}
+          </div>
+        ) : (
+          !overview && (
+            <div className="notice">
+              <h2>{messages.noProjectTitle}</h2>
+              <p>{messages.noProjectBody}</p>
+              <div className="actions">
+                <button type="button" className="primary" onClick={() => openDialog('add')}>
+                  {messages.addProject}
+                </button>
+              </div>
+            </div>
+          )
+        )}
+      </main>
+      {reading && <SourceReader api={api} source={reading} onClose={() => setReading(null)} />}
+      {dialog === 'add' && (
+        <AddProjectDialog
+          error={error}
+          onClose={closeDialog}
+          onAddFolder={() => void addProject()}
+          onCreate={(name) => void createProject(name)}
+        />
+      )}
+      {dialog === 'manage' && (
+        <ManageProjectsDialog
+          projects={projects}
+          error={error}
+          onClose={closeDialog}
+          onRemove={(project) => void removeProject(project)}
+          onRelocate={(project) => void relocateProject(project)}
+          onSaveBackup={() => void saveBackup()}
+          onRestoreBackup={() => void restoreBackup()}
+        />
+      )}
+    </div>
+  )
+}
+
+function CloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <button type="button" className="quiet" aria-label={messages.close} onClick={onClose}>
+      ×
+    </button>
+  )
+}
+
+/** What a restore did, one line for each thing the PM has to know. */
+function restoreNotes(outcome: RestoreOutcome): string[] {
+  const { restored, alreadyHere, skipped } = outcome
+  if (restored.length + alreadyHere.length + skipped.length === 0) return [messages.backup.nothing]
+  return [
+    ...(restored.length > 0 ? [messages.backup.restored(restored)] : []),
+    ...(alreadyHere.length > 0 ? [messages.backup.alreadyHere(alreadyHere)] : []),
+    ...(skipped.length > 0 ? [messages.backup.skipped(skipped)] : []),
+    ...(restored.length > 0 ? [messages.backup.credentials] : []),
+  ]
+}

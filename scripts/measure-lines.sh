@@ -17,5 +17,6 @@ interface=$(count packages/ui/src apps/desktop/src apps/web/src)
 server=$(count apps/server/src apps/worker/src packages/persistence/src)
 
 printf 'shared and desktop: %6d / 50000\n' "$shared"
-printf 'interface:          %6d / 20000\n' "$interface"
+# Provisional until A12, decided on 21/11/2026: the local mode leaves only then (§8).
+printf 'interface:          %6d / 21000\n' "$interface"
 printf 'server:             %6d / 12000\n' "$server"

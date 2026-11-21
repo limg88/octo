@@ -1,8 +1,7 @@
+import { App, type OctoApi } from '@octo/ui'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { OctoApi } from '../shared/api.ts'
-import { App } from './App.tsx'
-import './styles.css'
+import '@octo/ui/styles.css'
 
 declare global {
   interface Window {

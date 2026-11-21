@@ -5,7 +5,7 @@ export default defineConfig({
     projects: ['packages/*', 'apps/desktop', 'apps/server'],
     coverage: {
       provider: 'v8',
-      include: ['packages/*/src/**/*.ts', 'apps/*/src/**/*.{ts,tsx}'],
+      include: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}'],
       // Composition roots and Electron wiring (main process, preload, renderer entry) are
       // exercised by the demos, not by unit tests.
       exclude: [

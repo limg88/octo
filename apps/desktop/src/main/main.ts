@@ -133,9 +133,9 @@ import {
   withShellPath,
   wslState,
 } from '@octo/infrastructure'
+import { CHANNELS } from '@octo/ui/api'
 import { app, BrowserWindow, safeStorage, shell } from 'electron'
 import releaseKeys from '../../release-keys.json' with { type: 'json' }
-import { CHANNELS } from '../shared/api.ts'
 import { registerIpc } from './ipc.ts'
 
 const WINDOW_SIZE = { width: 1280, height: 860, minWidth: 900, minHeight: 600 }
