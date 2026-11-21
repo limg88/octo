@@ -177,3 +177,10 @@ Esiti in `prove-arresto.md`.
 | A1.3 | S2 sull'host vero: la sandbox parte nel container | Sull'host dei container: `bash deploy/prove/run.sh sandbox` | È scritto con quali opzioni parte (profilo seccomp, maschere di `/proc`), o che non parte | da fare |
 | A1.4 | S1 con la credenziale a consumo del pilota | Con `OCTO_LLM_API_KEY` del provider scelto: `bash deploy/prove/run.sh s1` | La prova passa con `credential: provider`; il costo della domanda è confrontato con quello fatturato | da fare |
 
+## A2 — scheletro del server
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A2.1 | Il server accetta i token dell'Entra vero | Dopo la registrazione dell'API (A0.1): server avviato con autorità, organizzazione e destinatario veri; chiedi `/api/projects` con il token di un PM | 200 con i suoi progetti; con il token di un'altra app o di un altro tenant 401 o 403 | da fare |
+| A2.2 | I container sull'host vero | Sull'host: `docker compose --env-file <file> -f deploy/compose.yml up -d --build --wait`, dietro il reverse proxy dell'host | `db` e `server` sani; `/health` risponde in HTTPS dall'indirizzo pubblicato | da fare |
+

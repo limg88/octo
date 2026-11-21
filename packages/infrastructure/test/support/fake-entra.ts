@@ -11,6 +11,8 @@ export type FakeEntraOptions = {
   tenantId: string
   clientId: string
   person: FakeEntraPerson
+  /** Other people of the organization: the sign-in is theirs when it is asked with their address. */
+  others?: readonly FakeEntraPerson[]
   /**
    * True: the page of the sign-in shows a button the person presses, as in a demo. False: the
    * sign-in answers at once, as a test needs.
@@ -50,6 +52,11 @@ export type FakeEntra = {
   fault(next: FakeEntraFault | null): void
   /** Forgets every sign-in it renewed: the next renewal is refused. */
   revoke(): void
+  /**
+   * An access token for the API as the sign-in would give it to this person of the organization
+   * (the first, without an address): for the tests of who reads tokens, not of the sign-in.
+   */
+  accessTokenOf(email?: string): string
   close(): Promise<void>
 }
 
@@ -66,9 +73,19 @@ async function bodyOf(request: IncomingMessage): Promise<URLSearchParams> {
 export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEntra> {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const other = generateKeyPairSync('rsa', { modulusLength: 2048 })
-  type Asked = { challenge: string; nonce: string; redirectUri: string; scope: string }
+  type Asked = {
+    challenge: string
+    nonce: string
+    redirectUri: string
+    scope: string
+    person: FakeEntraPerson
+  }
   const codes = new Map<string, Asked>()
-  const refreshTokens = new Set<string>()
+  const refreshTokens = new Map<string, FakeEntraPerson>()
+  const people = [options.person, ...(options.others ?? [])]
+  /** Who signs in: the person the request names by address, or the first. */
+  const personOf = (email: string | null): FakeEntraPerson =>
+    people.find((person) => person.email === email) ?? options.person
   let fault: FakeEntraFault | null = null
   let origin = ''
   const path = `/${options.tenantId}/v2.0`
@@ -84,7 +101,7 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
     return `${signed}.${base64Url(sign('RSA-SHA256', Buffer.from(signed), key))}`
   }
 
-  function idToken(nonce: string | null): string {
+  function idToken(nonce: string | null, person: FakeEntraPerson): string {
     const now = Math.floor(Date.now() / 1000)
     const claims = {
       iss: fault === 'issuer' ? ELSEWHERE : issuer(),
@@ -92,17 +109,17 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
       exp: fault === 'expired' ? now - 2 * HOUR_S : now + HOUR_S,
       iat: now,
       tid: fault === 'tenant' ? OTHER_TENANT : options.tenantId,
-      oid: options.person.id,
-      name: options.person.name,
-      preferred_username: options.person.email,
-      email: options.person.email,
+      oid: person.id,
+      name: person.name,
+      preferred_username: person.email,
+      email: person.email,
       ...(nonce === null ? {} : { nonce: fault === 'nonce' ? 'un-altro' : nonce }),
     }
     return signedToken(claims, { key: fault === 'signature', algorithm: fault === 'algorithm' })
   }
 
   /** The token for the API of Octo, when the organization registered one and its scope is asked. */
-  function accessToken(scope: string): string | null {
+  function accessToken(scope: string, person: FakeEntraPerson): string | null {
     const api = options.api
     if (!api || !scope.split(' ').includes(api.scope)) return null
     const now = Math.floor(Date.now() / 1000)
@@ -112,9 +129,9 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
       exp: fault === 'access_expired' ? now - 2 * HOUR_S : now + HOUR_S,
       iat: now,
       tid: fault === 'access_tenant' ? OTHER_TENANT : options.tenantId,
-      oid: options.person.id,
-      name: options.person.name,
-      preferred_username: options.person.email,
+      oid: person.id,
+      name: person.name,
+      preferred_username: person.email,
       scp: fault === 'access_scope' ? 'altro.permesso' : api.scope.split('/').at(-1),
       azp: options.clientId,
       ...(options.roles ? { roles: options.roles } : {}),
@@ -123,8 +140,8 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
   }
 
   const webOrigins = new Set((options.webRedirects ?? []).map((address) => new URL(address).origin))
-  const tokensFor = (scope: string): object => {
-    const access = accessToken(scope)
+  const tokensFor = (scope: string, person: FakeEntraPerson): object => {
+    const access = accessToken(scope, person)
     return access === null ? {} : { access_token: access, token_type: 'Bearer' }
   }
 
@@ -166,6 +183,7 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
         nonce: url.searchParams.get('nonce') ?? '',
         redirectUri,
         scope: url.searchParams.get('scope') ?? '',
+        person: personOf(url.searchParams.get('login_hint')),
       })
       const back = new URL(redirectUri)
       back.searchParams.set('code', code)
@@ -182,10 +200,12 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
       const body = await bodyOf(request)
       if (fault === 'no_tokens') return json(200, { token_type: 'Bearer' })
       if (body.get('grant_type') === 'refresh_token') {
-        if (!refreshTokens.has(body.get('refresh_token') ?? '')) {
-          return json(400, { error: 'invalid_grant' })
-        }
-        return json(200, { id_token: idToken(null), ...tokensFor(body.get('scope') ?? '') })
+        const renewed = refreshTokens.get(body.get('refresh_token') ?? '')
+        if (!renewed) return json(400, { error: 'invalid_grant' })
+        return json(200, {
+          id_token: idToken(null, renewed),
+          ...tokensFor(body.get('scope') ?? '', renewed),
+        })
       }
       const asked = codes.get(body.get('code') ?? '')
       codes.delete(body.get('code') ?? '')
@@ -198,11 +218,11 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
         return json(400, { error: 'invalid_grant' })
       }
       const refreshToken = randomUUID()
-      refreshTokens.add(refreshToken)
+      refreshTokens.set(refreshToken, asked.person)
       return json(200, {
-        id_token: idToken(asked.nonce),
+        id_token: idToken(asked.nonce, asked.person),
         refresh_token: refreshToken,
-        ...tokensFor(asked.scope),
+        ...tokensFor(asked.scope, asked.person),
       })
     }
     return response.writeHead(404).end()
@@ -217,6 +237,11 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
       fault = next
     },
     revoke: () => refreshTokens.clear(),
+    accessTokenOf: (email) => {
+      const token = options.api ? accessToken(options.api.scope, personOf(email ?? null)) : null
+      if (token === null) throw new Error('The fake sign-in was given no API')
+      return token
+    },
     close: () => new Promise((resolve) => server.close(() => resolve())),
   }
 }
