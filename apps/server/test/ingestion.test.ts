@@ -9,6 +9,7 @@ import {
   createIngestion,
   createSharedPoints,
   type SharedAsk,
+  type SharedDeliverables,
   type TicketLedger,
   type TodayView,
 } from '@octo/application'
@@ -135,6 +136,7 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
       tickets: null,
       company: {} as Company,
       ledger: {} as TicketLedger,
+      deliverables: {} as SharedDeliverables,
       publisher: null,
       web: null,
       webFolder: null,

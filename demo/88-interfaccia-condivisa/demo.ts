@@ -127,7 +127,7 @@ try {
     check(
       'solo le sezioni servite dal server',
       // «Oggi» carries the count of its signals beside its name.
-      sections.length === 2 && /^Oggi/.test(sections[0] ?? '') && sections[1] === 'Chiedi',
+      /^Oggi/.test(sections[0] ?? '') && sections.slice(1).join(', ') === 'Chiedi, Deliverable',
       sections.join(', '),
     )
     const installable = await page.evaluate(async () => {

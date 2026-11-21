@@ -9,9 +9,12 @@ import {
   eventsOfExport,
   exportColumns,
   type FieldPrecedence,
+  fromNotifier,
   historyOf,
+  isUncitablePath,
   type ReconciledTicket,
   reconcile,
+  shortHash,
   TICKET_FIELDS,
   TICKET_ORIGINS,
   type TicketEvent,
@@ -64,11 +67,16 @@ export type TicketLedger = {
     key: string,
   ): Promise<{ ticket: ReconciledTicket; events: TicketEvent[] }>
   precedence(projectId: string): Promise<FieldPrecedence>
+  notifiers(projectId: string): Promise<string[]>
+  /** The addresses, or `@domain`s, the project takes notifications from. */
+  setNotifiers(projectId: string, notifiers: readonly string[]): Promise<string[]>
   /** `ticket_export_invalid` for an order that does not name every origin once. */
   setPrecedence(projectId: string, precedence: FieldPrecedence): Promise<FieldPrecedence>
 }
 
 const ROOT = ''
+/** An address, or a whole domain written `@domain`. */
+const NOTIFIER = /^[^\s@]*@[^\s@]+\.[^\s@]+$/
 const RECORD_FILE = /\.md$/i
 const RECORD_LINE = /^record: (\{.*\})$/m
 const TRACKER_FILE = /^system: "(jira|ado)"$/m
@@ -131,12 +139,21 @@ export function createTicketLedger(deps: TicketLedgerDeps): TicketLedger {
     },
 
     async takeNotification(projectId, path) {
+      // What is never a source of the project is not read here either.
+      if (isUncitablePath(path)) throw new DomainError('feed_not_found')
       const content = await deps.files.readText(deps.projectFolder(projectId), path)
       const header = content === null ? null : documentHeader(content)
       if (content === null || header === null) throw new DomainError('feed_not_found')
+      // Anybody can write a mail that looks like a notification: only the senders the project
+      // named are believed.
+      const notifiers = await deps.events.notifiers(projectId)
+      if (!fromNotifier(header.fields.get('da') ?? '', notifiers)) {
+        throw new DomainError('notification_sender_unknown')
+      }
       const event = eventOfNotification(
         {
-          id: header.fields.get('id') ?? path,
+          // Named by what the server holds, not by what the mail says of itself.
+          id: `${path}#${shortHash(content)}`,
           subject: header.fields.get('oggetto') ?? '',
           text: header.lines.slice(header.end + 1).join('\n'),
           date: header.fields.get('data') ?? null,
@@ -151,7 +168,7 @@ export function createTicketLedger(deps: TicketLedgerDeps): TicketLedger {
       const folder = deps.projectFolder(projectId)
       const events: TicketEvent[] = []
       for (const path of await deps.files.under(folder, ROOT)) {
-        if (!RECORD_FILE.test(path)) continue
+        if (!RECORD_FILE.test(path) || isUncitablePath(path)) continue
         const record = recordOf((await deps.files.readText(folder, path)) ?? '')
         if (record !== null) events.push(eventOfRecord(record, now()))
       }
@@ -172,6 +189,17 @@ export function createTicketLedger(deps: TicketLedgerDeps): TicketLedger {
     },
 
     precedence: precedenceOf,
+
+    notifiers: (projectId) => deps.events.notifiers(projectId),
+
+    async setNotifiers(projectId, notifiers) {
+      const named = [...new Set(notifiers.map((notifier) => notifier.trim().toLowerCase()))]
+      if (!named.every((notifier) => NOTIFIER.test(notifier))) {
+        throw new DomainError('ticket_export_invalid')
+      }
+      await deps.events.setNotifiers(projectId, named)
+      return named
+    },
 
     async setPrecedence(projectId, precedence) {
       const whole = TICKET_FIELDS.every((field) => {

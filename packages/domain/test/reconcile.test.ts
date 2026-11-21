@@ -5,6 +5,7 @@ import {
   eventOfRecord,
   eventsOfExport,
   exportColumns,
+  fromNotifier,
   historyOf,
   reconcile,
   type TicketEvent,
@@ -229,6 +230,23 @@ describe('a notification mail of a tracker', () => {
       key: 'AUR-12',
       at: null,
     })
+  })
+
+  it('is never of a moment still to come: a date it claims ahead of now is taken as now', () => {
+    const ahead = eventOfNotification({ ...mail, date: '2031-01-01T00:00:00.000Z' }, NOW)
+    expect(ahead?.at).toBe(NOW)
+  })
+
+  it('is believed only from the senders the project named', () => {
+    const service = 'Service Desk <noreply@freshservice.example>'
+    expect(fromNotifier(service, ['noreply@freshservice.example'])).toBe(true)
+    expect(fromNotifier(service, [' @Freshservice.example '])).toBe(true)
+    expect(fromNotifier(service, ['@service.example'])).toBe(false)
+    expect(
+      fromNotifier('Truffa <noreply@freshservice.example.evil.test>', ['@freshservice.example']),
+    ).toBe(false)
+    expect(fromNotifier(service, [])).toBe(false)
+    expect(fromNotifier('senza indirizzo', ['@freshservice.example'])).toBe(false)
   })
 
   it('is of no ticket when its subject names none: nothing is guessed', () => {

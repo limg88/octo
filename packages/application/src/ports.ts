@@ -1008,6 +1008,8 @@ export interface Acquisitions {
   parts(projectId: string, acquisitionId: string): Promise<EvidencePart[]>
   /** Every file of the project as the register knows it now. */
   register(projectId: string): Promise<RegisteredEvidence[]>
+  /** Says who a file of the project may be shown to; false when the register has no such file. */
+  classify(projectId: string, path: string, evidenceClass: string): Promise<boolean>
   /** The content a file had at a revision, and the revision it is at now; null: never had it. */
   revision(
     projectId: string,
@@ -1037,7 +1039,7 @@ export interface EvidenceContents {
 }
 
 /** The kinds of record the people of a project share. */
-export type SharedKind = 'open_point'
+export type SharedKind = 'open_point' | 'deliverable'
 
 /**
  * The state the people of a shared project write together, record by record, each with its
@@ -1159,8 +1161,12 @@ export interface UsageRegister {
 
 /** The line the runs of the model wait in: few at a time, in the order they were asked. */
 export interface RunQueue {
-  send(run: { projectId: string; questionId: string }): Promise<void>
+  /** `kind`: what is run; absent, a question of «Chiedi». */
+  send(run: { projectId: string; questionId: string; kind?: RunKind }): Promise<void>
 }
+
+/** What a worker runs for a person: a question, or the writing of a deliverable. */
+export type RunKind = 'ask' | 'deliverable'
 
 /**
  * The folder a run reads instead of the project: the same files at the same paths, without those
@@ -1284,4 +1290,7 @@ export interface TicketEvents {
   /** The origins the project believes most, field by field; null: the default. */
   precedence(projectId: string): Promise<FieldPrecedence | null>
   setPrecedence(projectId: string, precedence: FieldPrecedence): Promise<void>
+  /** The addresses the project takes the notifications of its tracker from; none: from nobody. */
+  notifiers(projectId: string): Promise<string[]>
+  setNotifiers(projectId: string, notifiers: readonly string[]): Promise<void>
 }

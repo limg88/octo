@@ -279,6 +279,10 @@ export function eventOfNotification(
   mail: { id: string; subject: string; text: string; date: string | null },
   acquiredAt: string,
 ): TicketEvent | null {
+  // A mail says its own date: one that claims a moment still to come is taken as of now, so
+  // that it cannot outlast what the tracker says next.
+  const claimed = mail.date !== null && !Number.isNaN(Date.parse(mail.date)) ? mail.date : null
+  const at = claimed !== null && Date.parse(claimed) > Date.parse(acquiredAt) ? acquiredAt : claimed
   const found = NOTIFIED_KEY.exec(mail.subject)
   const key = (found?.[1] ?? found?.[2] ?? '').toUpperCase()
   if (key === '') return null
@@ -287,8 +291,22 @@ export function eventOfNotification(
     const said = NOTIFIED_FIELDS[field].exec(mail.text)?.[1]?.trim()
     if (said) fields[field] = { set: said }
   }
-  const at = mail.date !== null && !Number.isNaN(Date.parse(mail.date)) ? mail.date : null
   return { id: mail.id, origin: 'mail', key, at, acquiredAt, fields }
+}
+
+/**
+ * True when a mail comes from one of the addresses a project takes notifications from: an
+ * address, or a whole `@domain`. With none named, no mail is a notification: anybody can write
+ * a mail that looks like one.
+ */
+export function fromNotifier(sender: string, notifiers: readonly string[]): boolean {
+  const address = (/[^\s<>,;"]+@[^\s<>,;"]+/.exec(sender)?.[0] ?? '').toLowerCase()
+  if (address === '') return false
+  return notifiers
+    .map((notifier) => notifier.trim().toLowerCase())
+    .some((notifier) =>
+      notifier.startsWith('@') ? address.endsWith(notifier) : address === notifier,
+    )
 }
 
 /** What the tracker itself says of a ticket, as the feed wrote it: every field, set or emptied. */

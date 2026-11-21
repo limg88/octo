@@ -9,6 +9,7 @@ import {
   createIngestion,
   createSharing,
   type ServerReadings,
+  type SharedDeliverables,
   type SharedPoints,
   type Sharing,
   type TicketChanges,
@@ -188,6 +189,7 @@ describe('a project of a computer, shared on the server', () => {
       readings: null as ServerReadings | null,
       tickets: null as TicketChanges | null,
       ledger: {} as TicketLedger,
+      deliverables: {} as SharedDeliverables,
       company: createCompany({
         projects: createPgSharedProjects(database.db),
         records: createPgCompanyRecords(database.db),

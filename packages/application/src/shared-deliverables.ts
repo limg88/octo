@@ -1,0 +1,383 @@
+import {
+  type Author,
+  type CheckedAnswer,
+  type Conflict,
+  ConflictError,
+  checkAnswer,
+  cleanInputs,
+  countedCost,
+  type Deliverable,
+  type DeliverableDraft,
+  type DeliverableKind,
+  DomainError,
+  type DomainErrorCode,
+  EVIDENCE_CLASSES,
+  type Evidence,
+  type EvidenceClass,
+  excludedFromRun,
+  isDomainError,
+  mayHaveSpent,
+  type Role,
+  type UsageBudget,
+  type Versioned,
+  withoutMarkers,
+} from '@octo/domain'
+import type {
+  Acquisitions,
+  Clock,
+  DeliverableWriter,
+  DocumentRenderer,
+  EvidenceReader,
+  IdGenerator,
+  RunQueue,
+  RunViews,
+  SharedRecords,
+  ShippedCatalog,
+  UsageRegister,
+} from './ports.ts'
+import { withRevisions } from './shared-ask.ts'
+
+/** A deliverable of a shared project: what is written, for whom, and who asked the last writing. */
+export type SharedDeliverable = {
+  deliverable: Deliverable
+  /** Who it is for: one for the client is written from the evidence for the client only. */
+  destination: EvidenceClass
+  /** Who asked the writing that runs or ran last, with the role that let them. */
+  asked: { by: Author; role: Role; request: string | null; runId: string }
+  approvedBy: Author | null
+}
+
+export type SharedDeliverablesDeps = {
+  shipped: ShippedCatalog
+  records: SharedRecords
+  usage: UsageRegister
+  budget: UsageBudget
+  queue: RunQueue
+  acquisitions: Pick<Acquisitions, 'register' | 'classify'>
+  evidence: EvidenceReader
+  renderer: Pick<DocumentRenderer, 'word'>
+  projectFolder: (projectId: string) => string
+  clock: Clock
+  ids: IdGenerator
+  /** Told a failure of a run that is not an outcome of the model: ours to look at. */
+  report?: (error: unknown) => void
+}
+
+/** What only who runs the model has: the worker. */
+export type WritingDeps = { writer: DeliverableWriter; views: RunViews }
+
+/**
+ * The deliverables of a shared project. A writing is put in line as a question is; a worker
+ * writes the draft on a view of the folder for its destination (a draft for the client never
+ * sees internal evidence), checks its citations and has it read again by the red team. The
+ * deliverable has a version: who approves, or asks a change, says the version they read, and is
+ * shown the other when somebody moved first. An approved one becomes a Word file on request.
+ */
+export type SharedDeliverables = {
+  /** The kinds the server writes: those of Octo that need no calculation. */
+  catalog(): Promise<DeliverableKind[]>
+  list(projectId: string): Promise<Versioned<SharedDeliverable>[]>
+  get(projectId: string, id: string): Promise<Versioned<SharedDeliverable>>
+  start(
+    projectId: string,
+    person: Author,
+    role: Role,
+    input: { kindId: string; inputs: Readonly<Record<string, string>> },
+  ): Promise<Versioned<SharedDeliverable>>
+  /** Asks the draft again with a change in words; only a draft under review, at `expected`. */
+  revise(
+    projectId: string,
+    person: Author,
+    role: Role,
+    id: string,
+    request: string,
+    expected: number,
+  ): Promise<Versioned<SharedDeliverable>>
+  /** Approves the draft read at `expected`; `ConflictError` when it is no longer there. */
+  approve(
+    projectId: string,
+    person: Author,
+    id: string,
+    expected: number,
+  ): Promise<Versioned<SharedDeliverable>>
+  /** The approved text as a Word file. `deliverable_not_ready` before the approval. */
+  word(projectId: string, id: string): Promise<{ name: string; bytes: Uint8Array }>
+  /** Says who a file of the project may be shown to. `evidence_not_found` for no such file. */
+  classify(projectId: string, path: string, evidenceClass: string): Promise<void>
+  /** Writes a deliverable in line. It never throws for a writing that failed: that is its outcome. */
+  run(run: { projectId: string; questionId: string }, deps: WritingDeps): Promise<void>
+}
+
+const KIND = 'deliverable'
+const PURPOSE = 'deliverable'
+const TITLE_FIELDS = ['tema', 'periodo', 'riunione'] as const
+const NOT_REVIEWABLE: DomainErrorCode = 'deliverable_not_ready'
+
+export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDeliverables {
+  const now = (): Date => deps.clock.now()
+
+  async function catalog(): Promise<DeliverableKind[]> {
+    // No calculation runs on the server: a kind that needs one is written on a computer.
+    return (await deps.shipped.kinds()).filter((kind) => kind.calculation === undefined)
+  }
+  async function kindOf(id: string): Promise<DeliverableKind> {
+    const kind = (await catalog()).find((candidate) => candidate.id === id)
+    if (!kind) throw new DomainError('deliverable_kind_unknown')
+    return kind
+  }
+  const all = (projectId: string) =>
+    deps.records.list(projectId, KIND) as Promise<Versioned<SharedDeliverable>[]>
+
+  async function get(projectId: string, id: string): Promise<Versioned<SharedDeliverable>> {
+    const found = (await all(projectId)).find((one) => one.id === id)
+    if (!found) throw new DomainError('deliverable_not_found')
+    return found
+  }
+
+  /** Writes the next version of a deliverable read at `expected`, or shows who moved first. */
+  async function write(
+    projectId: string,
+    author: Author,
+    read: Versioned<SharedDeliverable>,
+    value: SharedDeliverable,
+    expected: number,
+  ): Promise<Versioned<SharedDeliverable>> {
+    const conflict: Conflict<SharedDeliverable> = { id: read.id, theirs: read, mine: value }
+    if (read.version !== expected) throw new ConflictError(conflict)
+    const written = await deps.records.write(
+      projectId,
+      KIND,
+      { id: read.id, value, expected },
+      { author, at: now(), how: 'written', over: null },
+    )
+    if (written === null) {
+      throw new ConflictError({ ...conflict, theirs: await get(projectId, read.id) })
+    }
+    return written as Versioned<SharedDeliverable>
+  }
+
+  /** Sets aside the share of a writing for who asks it; gives the name it is counted under. */
+  async function reserve(projectId: string, person: Author, id: string): Promise<string> {
+    const runId = `${id}/${deps.ids.next()}`
+    const run = { id: runId, personId: person.id, projectId, purpose: PURPOSE, at: now() } as const
+    if (!(await deps.usage.reserve(run, deps.budget))) throw new DomainError('usage_cap_reached')
+    return runId
+  }
+  const inLine = (projectId: string, id: string): Promise<void> =>
+    deps.queue.send({ projectId, questionId: id, kind: KIND })
+
+  /** The sources a draft cites, read from the view of its run: what is not there is not found. */
+  async function check(folder: string, draft: DeliverableDraft): Promise<CheckedAnswer> {
+    const paths = [...new Set(draft.citations.map((citation) => citation.path))]
+    const read = await Promise.all(
+      paths.map(
+        async (path): Promise<[string, Evidence]> => [path, await deps.evidence.read(folder, path)],
+      ),
+    )
+    return checkAnswer(draft, new Map(read))
+  }
+
+  async function written(shared: SharedDeliverable, projectId: string, run: WritingDeps) {
+    const { deliverable, destination, asked } = shared
+    const startedAt = now()
+    const round = (error: DomainErrorCode | null) => ({
+      at: startedAt.toISOString(),
+      request: asked.request,
+      durationMs: now().getTime() - startedAt.getTime(),
+      error,
+    })
+    const previous = deliverable.written
+    const register = await deps.acquisitions.register(projectId)
+    const classes = new Map(register.map((evidence) => [evidence.path, evidence.class]))
+    const view = await run.views.open(deps.projectFolder(projectId), deliverable.id, (path) =>
+      excludedFromRun(path, classes.get(path), { role: asked.role, destination }),
+    )
+    try {
+      const kind = await kindOf(deliverable.kindId)
+      const models: NonNullable<Deliverable['models']> = { write: null, review: null }
+      const draft = await run.writer.draft({
+        projectFolder: view.folder,
+        kind,
+        projectInstructions: null,
+        inputs: deliverable.inputs,
+        revision: previous && asked.request ? { draft: previous, request: asked.request } : null,
+        onModel: (used) => {
+          models.write = used
+        },
+      })
+      const checked = withRevisions(await check(view.folder, draft), register)
+      const redTeam = await run.writer.redTeam({
+        projectFolder: view.folder,
+        kind,
+        text: withoutMarkers(checked.text),
+        onModel: (used) => {
+          models.review = used
+        },
+      })
+      return {
+        ...deliverable,
+        status: 'review' as const,
+        draft: checked,
+        written: draft,
+        redTeam,
+        models,
+        readyAt: now().toISOString(),
+        rounds: [...deliverable.rounds, round(null)],
+      }
+    } catch (error) {
+      if (!isDomainError(error)) throw error
+      // A change that failed leaves the draft that was being reviewed as it was.
+      return {
+        ...deliverable,
+        status: previous ? ('review' as const) : ('failed' as const),
+        rounds: [...deliverable.rounds, round(error.code)],
+      }
+    } finally {
+      await view.close()
+    }
+  }
+
+  return {
+    catalog,
+    list: all,
+    get,
+
+    async start(projectId, person, role, input) {
+      const kind = await kindOf(input.kindId)
+      const inputs = cleanInputs(kind, input.inputs)
+      const id = deps.ids.next()
+      const deliverable: Deliverable = {
+        id,
+        projectId,
+        kindId: kind.id,
+        title: TITLE_FIELDS.map((key) => inputs[key]).find(Boolean) ?? kind.title,
+        inputs,
+        status: 'writing',
+        createdAt: now().toISOString(),
+        rounds: [],
+        draft: null,
+        written: null,
+        redTeam: null,
+        readyAt: null,
+        reviewMs: 0,
+        approvedAt: null,
+        files: [],
+      }
+      const value: SharedDeliverable = {
+        deliverable,
+        destination: kind.audience === 'client' ? 'cliente' : 'interna',
+        asked: { by: person, role, request: null, runId: await reserve(projectId, person, id) },
+        approvedBy: null,
+      }
+      const first = await deps.records.write(
+        projectId,
+        KIND,
+        { id, value, expected: 0 },
+        { author: person, at: now(), how: 'written', over: null },
+      )
+      await inLine(projectId, id)
+      return first as Versioned<SharedDeliverable>
+    },
+
+    async revise(projectId, person, role, id, request, expected) {
+      const read = await get(projectId, id)
+      const words = request.trim()
+      if (read.value.deliverable.status !== 'review' || words === '') {
+        throw new DomainError(NOT_REVIEWABLE)
+      }
+      if (read.version !== expected) {
+        throw new ConflictError({ id, theirs: read, mine: read.value })
+      }
+      const runId = await reserve(projectId, person, id)
+      const value: SharedDeliverable = {
+        ...read.value,
+        deliverable: { ...read.value.deliverable, status: 'writing' },
+        asked: { by: person, role, request: words, runId },
+      }
+      try {
+        const next = await write(projectId, person, read, value, expected)
+        await inLine(projectId, id)
+        return next
+      } catch (error) {
+        // Somebody moved first: nothing runs, and what was set aside goes back.
+        await deps.usage.release(runId)
+        throw error
+      }
+    },
+
+    async approve(projectId, person, id, expected) {
+      const read = await get(projectId, id)
+      if (read.value.deliverable.status !== 'review') throw new DomainError(NOT_REVIEWABLE)
+      const value: SharedDeliverable = {
+        ...read.value,
+        deliverable: {
+          ...read.value.deliverable,
+          status: 'approved',
+          approvedAt: now().toISOString(),
+        },
+        approvedBy: person,
+      }
+      return write(projectId, person, read, value, expected)
+    },
+
+    async word(projectId, id) {
+      const { deliverable } = (await get(projectId, id)).value
+      if (deliverable.status !== 'approved' || deliverable.draft === null) {
+        throw new DomainError(NOT_REVIEWABLE)
+      }
+      const text = withoutMarkers(deliverable.draft.text)
+      return {
+        name: `${deliverable.title}.docx`,
+        bytes: await deps.renderer.word(deliverable.title, text),
+      }
+    },
+
+    async classify(projectId, path, evidenceClass) {
+      if (!EVIDENCE_CLASSES.includes(evidenceClass as EvidenceClass)) {
+        throw new DomainError('evidence_not_found')
+      }
+      if (!(await deps.acquisitions.classify(projectId, path, evidenceClass))) {
+        throw new DomainError('evidence_not_found')
+      }
+    },
+
+    async run({ projectId, questionId }, run) {
+      const read = (await all(projectId)).find((one) => one.id === questionId)
+      if (!read || read.value.deliverable.status !== 'writing') return
+      let deliverable: Deliverable
+      try {
+        deliverable = await written(read.value, projectId, run)
+      } catch (error) {
+        deps.report?.(error)
+        deliverable = { ...read.value.deliverable, status: 'failed' }
+      }
+      // The writer does not say what it used: a writing that reached the model is counted for
+      // what was set aside, and one that never did gives it back.
+      const failure = deliverable.rounds.at(-1)?.error ?? null
+      if (
+        deliverable.rounds.length > read.value.deliverable.rounds.length &&
+        !mayHaveSpent(failure)
+      ) {
+        await deps.usage.release(read.value.asked.runId)
+      } else {
+        await deps.usage.settle(read.value.asked.runId, {
+          model: deliverable.models?.write ?? null,
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheWriteTokens: 0,
+          cacheReadTokens: 0,
+          costUsd: countedCost(null, deps.budget),
+        })
+      }
+      // The writing is of who asked it; a deliverable somebody else moved meanwhile is left.
+      await deps.records
+        .write(
+          projectId,
+          KIND,
+          { id: read.id, value: { ...read.value, deliverable }, expected: read.version },
+          { author: read.value.asked.by, at: now(), how: 'written', over: null },
+        )
+        .catch((error: unknown) => deps.report?.(error))
+    },
+  }
+}

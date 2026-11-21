@@ -1,17 +1,21 @@
 import type {
   AgentProgress,
   SessionView,
+  SharedDeliverable,
   SharedProjectView,
   SourcePassage,
   TodayView,
 } from '@octo/application'
 import {
+  type Deliverable,
+  type DeliverableKind,
   DOMAIN_ERROR_CODES,
   type DomainErrorCode,
   type HistoryEntry,
   type OpenPoint,
   type Project,
   type QuestionRecord,
+  type Versioned,
 } from '@octo/domain'
 import {
   type ErrorCode,
@@ -44,16 +48,29 @@ export type ServerApi = Pick<
   | 'onProgress'
   | 'readEvidence'
   | 'sourceAt'
+  | 'deliverableCatalog'
+  | 'listDeliverables'
+  | 'startDeliverable'
+  | 'reviseDeliverable'
+  | 'approveDeliverable'
+  | 'deliverableInstructions'
 >
 
 /** The page of the day as the server sends it: with the version each open point is at. */
 type ServedToday = TodayView & { pointVersions?: Record<string, number> }
+
+/** A deliverable as the server sends it: with the version it is at. */
+type SharedVersion = Versioned<SharedDeliverable>
+/** How often a writing in line is looked at again. */
+const WRITING_POLL_MS = 700
 
 export type HttpApiDeps = {
   /** Where the server is; empty: where the page itself comes from. */
   origin: string
   signIn: WebSignIn
   fetch: typeof fetch
+  /** How often a writing in line is looked at again; for the tests. */
+  pollMs?: number
 }
 
 const UNAUTHORIZED = 401
@@ -160,6 +177,32 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     }
   }
 
+  /** The version of each deliverable as the page last read it: an approval or a change says it. */
+  const deliverableVersions = new Map<string, number>()
+  const DELIVERABLES = (projectId: string, id = ''): string =>
+    `${of(projectId)}/deliverables${id === '' ? '' : `/${encodeURIComponent(id)}`}`
+  const read = (projectId: string, shared: SharedVersion): Deliverable => {
+    deliverableVersions.set(`${projectId}/${shared.id}`, shared.version)
+    return shared.value.deliverable
+  }
+  const readOne = (projectId: string, result: Result<SharedVersion>): Result<Deliverable> =>
+    result.ok ? { ok: true, value: read(projectId, result.value) } : result
+  const versionOf = (projectId: string, id: string): number =>
+    deliverableVersions.get(`${projectId}/${id}`) ?? 0
+
+  /** Follows a writing in line until it ends: the draft to review, or why there is none. */
+  async function writtenOf(
+    projectId: string,
+    queued: Result<SharedVersion>,
+  ): Promise<Result<Deliverable>> {
+    let last = queued
+    while (last.ok && last.value.value.deliverable.status === 'writing') {
+      await new Promise((resolve) => setTimeout(resolve, deps.pollMs ?? WRITING_POLL_MS))
+      last = await get<SharedVersion>(DELIVERABLES(projectId, last.value.id))
+    }
+    return readOne(projectId, last)
+  }
+
   const served: ServerApi = {
     async session() {
       if (deps.signIn.token() === null) return { ok: true, value: NOBODY }
@@ -226,6 +269,30 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return source.ok ? { ok: true, value: source.value.text } : source
     },
     sourceAt: (projectId, path, revision) => get<SourcePassage>(SOURCES(projectId, path, revision)),
+    deliverableCatalog: () => get<DeliverableKind[]>('/api/deliverable-kinds'),
+    async listDeliverables(projectId) {
+      const listed = await get<SharedVersion[]>(DELIVERABLES(projectId))
+      if (!listed.ok) return listed
+      const newest = [...listed.value].sort((one, other) =>
+        other.value.deliverable.createdAt.localeCompare(one.value.deliverable.createdAt),
+      )
+      return { ok: true, value: newest.map((shared) => read(projectId, shared)) }
+    },
+    async startDeliverable(projectId, kindId, inputs) {
+      return writtenOf(projectId, await call('POST', DELIVERABLES(projectId), { kindId, inputs }))
+    },
+    async reviseDeliverable(projectId, deliverableId, request) {
+      const expected = versionOf(projectId, deliverableId)
+      const path = `${DELIVERABLES(projectId, deliverableId)}/revisions`
+      return writtenOf(projectId, await call('POST', path, { request, expected }))
+    },
+    async approveDeliverable(projectId, deliverableId) {
+      const expected = versionOf(projectId, deliverableId)
+      const path = `${DELIVERABLES(projectId, deliverableId)}/approval`
+      return readOne(projectId, await call<SharedVersion>('POST', path, { expected }))
+    },
+    // What a person adds to how a kind is written is of a computer, for now: here, nothing.
+    deliverableInstructions: async () => ({ ok: true, value: '' }),
     // The server reads the sources by itself from its own increment: until then, never.
     nextReading: async () => ({ ok: true, value: null }),
   }

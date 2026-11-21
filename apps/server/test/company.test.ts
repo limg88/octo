@@ -9,6 +9,7 @@ import {
   createIngestion,
   type ServerReadings,
   type SharedAsk,
+  type SharedDeliverables,
   type SharedPoints,
   type TicketChanges,
   type TicketLedger,
@@ -146,6 +147,7 @@ describe('the company system on the server: owners, delegates, the unit and its 
       readings: null as ServerReadings | null,
       tickets: null as TicketChanges | null,
       ledger: {} as TicketLedger,
+      deliverables: {} as SharedDeliverables,
       company: createCompany({
         projects: createPgSharedProjects(database.db),
         records: createPgCompanyRecords(database.db),

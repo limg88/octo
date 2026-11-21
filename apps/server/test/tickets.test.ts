@@ -9,6 +9,7 @@ import {
   type Ingestion,
   type ServerReadings,
   type SharedAsk,
+  type SharedDeliverables,
   type SharedPoints,
   type TicketChanges,
   type TodayView,
@@ -152,6 +153,7 @@ describe('the tickets of a shared project, from the API, an export and a mail', 
       readings: null as ServerReadings | null,
       tickets: null as TicketChanges | null,
       company: {} as Company,
+      deliverables: {} as SharedDeliverables,
       ledger: createTicketLedger({
         events: createPgTicketEvents(database.db),
         files: createFsProjectFiles(),
@@ -199,6 +201,14 @@ describe('the tickets of a shared project, from the API, an export and a mail', 
     const exported = await call(PAOLA, 'POST', 'ticket-exports', { text: EXPORT, mapping: MAPPING })
     expect(exported.body).toMatchObject({ added: 2, rejects: [{ row: 4 }] })
 
+    // A mail is a notification only from a sender the project named: until then, from nobody.
+    expect(await call(PAOLA, 'POST', 'ticket-notifications', { path: NOTIFICATION })).toEqual({
+      status: 403,
+      body: { error: 'notification_sender_unknown' },
+    })
+    expect(
+      (await call(LUCIA, 'PUT', 'ticket-notifiers', { notifiers: ['@freshservice.example'] })).body,
+    ).toEqual(['@freshservice.example'])
     const mailed = await call(PAOLA, 'POST', 'ticket-notifications', { path: NOTIFICATION })
     expect(mailed.body).toEqual({ added: 1, ticket: 'AUR-1' })
 
@@ -312,6 +322,16 @@ describe('the tickets of a shared project, from the API, an export and a mail', 
     expect(
       (await call(PAOLA, 'POST', 'ticket-notifications', { path: '../../etc/passwd' })).status,
     ).toBe(400)
+    // What is never a source is not read as a notification, and names no ticket.
+    const hidden = { path: '_octo/.cronologia/2026-11.jsonl' }
+    expect((await call(PAOLA, 'POST', 'ticket-notifications', hidden)).body).toEqual({
+      error: 'feed_not_found',
+    })
+    const noAddress = { notifiers: ['non un indirizzo'] }
+    expect((await call(PAOLA, 'PUT', 'ticket-notifiers', noAddress)).body).toEqual({
+      error: 'ticket_export_invalid',
+    })
+    expect((await call(MARCO, 'PUT', 'ticket-notifiers', { notifiers: [] })).status).toBe(403)
     expect((await call(MARCO, 'GET', 'tickets')).status).toBe(403)
     expect(
       (await call(MARCO, 'POST', 'ticket-exports', { text: EXPORT, mapping: MAPPING })).status,

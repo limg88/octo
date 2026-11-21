@@ -64,4 +64,7 @@ export type Served = {
   local: boolean
 }
 export const SERVED_ON_DESKTOP: Served = { sections: SECTIONS, local: true }
-export const SERVED_BY_SERVER: Served = { sections: ['today', 'ask'], local: false }
+export const SERVED_BY_SERVER: Served = {
+  sections: ['today', 'ask', 'deliverables'],
+  local: false,
+}

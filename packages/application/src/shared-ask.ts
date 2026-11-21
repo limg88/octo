@@ -92,7 +92,7 @@ const PURPOSE = 'ask'
  * Each citation that holds with the evidence and the revision its quote was checked against. One
  * that does not hold gets none: a source kept out of the run is not offered to be opened.
  */
-function withRevisions(answer: CheckedAnswer, register: readonly RegisteredEvidence[]) {
+export function withRevisions(answer: CheckedAnswer, register: readonly RegisteredEvidence[]) {
   const known = new Map(register.map((evidence) => [evidence.path, evidence]))
   return {
     ...answer,

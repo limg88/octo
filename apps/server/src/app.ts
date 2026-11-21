@@ -9,6 +9,7 @@ import {
   type ServerReadings,
   type SessionView,
   type SharedAsk,
+  type SharedDeliverables,
   type SharedPoints,
   type SharedProjects,
   type SharedProjectView,
@@ -21,12 +22,14 @@ import {
   type Author,
   DomainError,
   type DomainErrorCode,
+  EVIDENCE_CLASSES,
   type ExportMapping,
   IMPORT_SOURCE,
   isConflictError,
   isDomainError,
   type Membership,
   OPEN_POINT_STATES,
+  type Role,
   TICKET_ORIGINS,
   TODAY_KINDS,
 } from '@octo/domain'
@@ -67,6 +70,7 @@ export type AppDeps = {
   tickets: TicketChanges | null
   company: Company
   ledger: TicketLedger
+  deliverables: SharedDeliverables
   /** Where what is not asked of the policy is written: who made a shared project. */
   audit?: (event: AuditEvent) => Promise<void>
   /**
@@ -161,7 +165,23 @@ const MAX_EXPORT_CHARS = 8 * 1024 * 1024
 const exportText = z.string().min(1).max(MAX_EXPORT_CHARS)
 const exportPreviewSchema = z.object({ text: exportText, mapping: mappingSchema.nullish() })
 const exportSchema = z.object({ text: exportText, mapping: mappingSchema })
+const notifiersSchema = z.object({ notifiers: z.array(column).max(MAX_OWNERS) })
 const notificationSchema = z.object({ path: z.string().min(1).max(MAX_PATH_CHARS) })
+const MAX_INPUT_CHARS = 20_000
+const deliverableSchema = z.object({
+  kindId: z.string().min(1).max(MAX_STATE_CHARS),
+  inputs: z.record(z.string().max(MAX_STATE_CHARS), z.string().max(MAX_INPUT_CHARS)),
+})
+const version = z.number().int().min(1)
+const revisionSchema = z.object({
+  request: z.string().min(1).max(MAX_INPUT_CHARS),
+  expected: version,
+})
+const approvalSchema = z.object({ expected: version })
+const classSchema = z.object({
+  path: z.string().min(1).max(MAX_PATH_CHARS),
+  class: z.enum(EVIDENCE_CLASSES),
+})
 const unitSchema = z.object({ unit: z.string().max(MAX_STATE_CHARS) })
 const delegationSchema = z.object({ delegate: z.string().min(1).max(MAX_PATH_CHARS) })
 const ownersSchema = z.object({ owners: z.array(z.string().max(MAX_PATH_CHARS)).max(MAX_OWNERS) })
@@ -213,6 +233,7 @@ const NOT_FOUND = 404
 const CONFLICT = 409
 const ACCEPTED = 202
 const CREATED = 201
+const WORD_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const TOO_MANY = 429
 const OK = 200
 /** How often a question that waits is looked at again for who follows it. */
@@ -228,8 +249,11 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = {
   acquisition_incomplete: CONFLICT,
   conflict: CONFLICT,
   usage_cap_reached: TOO_MANY,
+  notification_sender_unknown: FORBIDDEN,
   project_code_taken: CONFLICT,
   question_not_found: NOT_FOUND,
+  deliverable_not_found: NOT_FOUND,
+  evidence_not_found: NOT_FOUND,
 }
 
 function tokenOf(request: FastifyRequest): string {
@@ -576,6 +600,98 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     (request) => tickets().history(pointOf(request).projectId),
   )
 
+  // The deliverables of a project: a writing is put in line, the draft is read with its sources
+  // checked and what the red team found, and approved by who says the version they read.
+  const DELIVERABLES = `${API}projects/:projectId/deliverables`
+  const INVALID_DELIVERABLE = 'deliverable_input_missing'
+  const deliverableOf = (request: FastifyRequest) =>
+    request.params as { projectId: string; deliverableId: string }
+  const roleOf = (request: FastifyRequest): Role => {
+    const [granted] = request.granted ?? []
+    if (!granted) throw new DomainError('access_denied')
+    return granted.role
+  }
+
+  app.get(`${API}deliverable-kinds`, { config: { signedIn: true } }, () =>
+    deps.deliverables.catalog(),
+  )
+
+  app.get(DELIVERABLES, { config: { action: 'project.work' } }, (request) =>
+    deps.deliverables.list(pointOf(request).projectId),
+  )
+
+  app.post(DELIVERABLES, { config: { action: 'project.work' } }, async (request, reply) => {
+    const input = sent(deliverableSchema, request.body, INVALID_DELIVERABLE)
+    const { projectId } = pointOf(request)
+    const queued = await deps.deliverables.start(
+      projectId,
+      authorOf(request),
+      roleOf(request),
+      input,
+    )
+    return reply.status(ACCEPTED).send(queued)
+  })
+
+  app.get(`${DELIVERABLES}/:deliverableId`, { config: { action: 'project.work' } }, (request) => {
+    const { projectId, deliverableId } = deliverableOf(request)
+    return deps.deliverables.get(projectId, deliverableId)
+  })
+
+  app.post(
+    `${DELIVERABLES}/:deliverableId/revisions`,
+    { config: { action: 'project.work' } },
+    async (request, reply) => {
+      const { projectId, deliverableId } = deliverableOf(request)
+      const { request: words, expected } = sent(revisionSchema, request.body, INVALID_DELIVERABLE)
+      const queued = await deps.deliverables.revise(
+        projectId,
+        authorOf(request),
+        roleOf(request),
+        deliverableId,
+        words,
+        expected,
+      )
+      return reply.status(ACCEPTED).send(queued)
+    },
+  )
+
+  app.post(
+    `${DELIVERABLES}/:deliverableId/approval`,
+    { config: { action: 'project.work' } },
+    (request) => {
+      const { projectId, deliverableId } = deliverableOf(request)
+      const { expected } = sent(approvalSchema, request.body, INVALID_DELIVERABLE)
+      return deps.deliverables.approve(projectId, authorOf(request), deliverableId, expected)
+    },
+  )
+
+  app.get(
+    `${DELIVERABLES}/:deliverableId/word`,
+    { config: { action: 'project.work' } },
+    async (request, reply) => {
+      const { projectId, deliverableId } = deliverableOf(request)
+      const file = await deps.deliverables.word(projectId, deliverableId)
+      return reply
+        .header('content-type', WORD_TYPE)
+        .header(
+          'content-disposition',
+          `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        )
+        .send(Buffer.from(file.bytes))
+    },
+  )
+
+  // Who a file of the project may be shown to: said by who may configure the project.
+  app.put(
+    `${API}projects/:projectId/evidence/class`,
+    { config: { action: 'project.configure' } },
+    async (request) => {
+      const said = sent(classSchema, request.body, 'evidence_not_found')
+      await deps.deliverables.classify(pointOf(request).projectId, said.path, said.class)
+      return said
+    },
+  )
+
   // The tickets of a project, from what the tracker, the exports and its notifications say. An
   // export is shown before it is kept: the person says which column is what.
   const EXPORTS = `${API}projects/:projectId/ticket-exports`
@@ -616,6 +732,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get(`${API}projects/:projectId/ticket-precedence`, working, (request) =>
     deps.ledger.precedence(pointOf(request).projectId),
+  )
+
+  app.get(`${API}projects/:projectId/ticket-notifiers`, working, (request) =>
+    deps.ledger.notifiers(pointOf(request).projectId),
+  )
+
+  app.put(
+    `${API}projects/:projectId/ticket-notifiers`,
+    { config: { action: 'project.configure' } },
+    (request) => {
+      const { notifiers } = sent(notifiersSchema, request.body, INVALID_EXPORT)
+      return deps.ledger.setNotifiers(pointOf(request).projectId, notifiers)
+    },
   )
 
   app.put(

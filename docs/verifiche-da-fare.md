@@ -234,3 +234,11 @@ Esiti in `prove-arresto.md`.
 | A10.1 | Le notifiche vere di Freshservice | Su dieci mail di notifica vere condivise da un progetto: `POST …/ticket-notifications` | Per ognuna: il ticket è riconosciuto dall'oggetto e i campi dal testo, o è scritto quale forma hanno davvero (e le righe di `eventOfNotification` da cambiare) | da fare |
 | A10.2 | Un export vero di un tracker di un cliente | Carica un export vero con la sua mappatura | Anteprima e scarti tornano con il file; è scritto quali colonne servono e in che formato è la data | da fare |
 | A10.3 | La precedenza giusta per un progetto vero | Con il PM di un progetto che ha tracker ed export: guarda le discrepanze di una settimana | È scritto a quale fonte credere per ogni campo, e se la regola «vale l'ultima cosa detta dal tracker» regge | da fare |
+
+## A11 — deliverable e SAL
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A11.1 | Un SAL con il modello vero | Con `OCTO_LLM_API_KEY`: chiedi un SAL di un progetto di prova dalla web app | La bozza arriva con citazioni verificate e rilettura critica; è scritto quanto costa una scrittura (bozza più rilettura) e quanto riservare | da fare |
+| A11.2 | Le evidenze «per il cliente» di un progetto vero | Con il PM: quali file del progetto possono andare al cliente | È scritto come si decide (per cartella? per fonte?) e se dirlo file per file regge; oggi ogni file è interno finché non si dice altro | da fare |
+| A11.3 | L'approvazione da un telefono vero | Dopo A3.1: approva un SAL di prova dal telefono | Si legge e si approva senza scorrere di lato; il Word scaricato si apre | da fare |

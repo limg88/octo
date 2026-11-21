@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { createTicketLedger } from '@octo/application'
 import {
   createClaudeCliRunner,
+  createClaudeDeliverableWriter,
   createEnvelopeCipher,
   createFsProjectFiles,
   createFsRunViews,
@@ -16,7 +17,7 @@ import {
   openDatabase,
   openRunQueue,
 } from '@octo/persistence'
-import { sharedAskOf, viewsFolderOf } from './asking.ts'
+import { sharedAskOf, sharedDeliverablesOf, viewsFolderOf } from './asking.ts'
 import { runEnvironmentOf, workerConfigOf } from './config.ts'
 import { serverReadingsOf } from './readings.ts'
 import { projectFolderOf } from './today.ts'
@@ -29,17 +30,19 @@ const ask = sharedAskOf(db, config.dataFolder, config.budget, queue)
 // «Con calcoli» is not offered here: the sandbox keeps a run from writing outside its work folder,
 // not from reading the folders of the other projects (docs/prove-arresto.md, S2). Without a work
 // folder a question with calculations is refused, as on a computer with no sandbox.
-const run = {
-  agent: createClaudeCliRunner({
-    command: locateClaude({
-      platform: process.platform,
-      env: process.env,
-      home: homedir(),
-      exists: existsSync,
-    }),
-    env: runEnvironmentOf(process.env),
-    provider: config.provider,
+/** Claude Code as the worker starts it: paid by use, with the paths of the system and nothing else. */
+const claude = {
+  command: locateClaude({
+    platform: process.platform,
+    env: process.env,
+    home: homedir(),
+    exists: existsSync,
   }),
+  env: runEnvironmentOf(process.env),
+  provider: config.provider,
+}
+const run = {
+  agent: createClaudeCliRunner(claude),
   views: createFsRunViews(viewsFolderOf(config.dataFolder)),
 }
 
@@ -55,7 +58,11 @@ const ledger = createTicketLedger({
 const left = await ask.recover()
 if (left > 0) console.log(`closed ${left} question(s) a worker left without an outcome`)
 
-await queue.work(config.concurrency, (job) => ask.run(job, run))
+const deliverables = sharedDeliverablesOf(db, config.dataFolder, config.budget, queue)
+const writing = { writer: createClaudeDeliverableWriter(claude), views: run.views }
+await queue.work(config.concurrency, (job) =>
+  job.kind === 'deliverable' ? deliverables.run(job, writing) : ask.run(job, run),
+)
 
 // The sources are read here too, at their hours, with nobody's computer on.
 if (config.sources.mainKey === null) console.log('no main key: the sources are not read')

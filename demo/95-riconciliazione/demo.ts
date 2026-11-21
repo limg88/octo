@@ -174,6 +174,12 @@ try {
     '\n== 2. Arrivano l’export, la mail di notifica e ciò che dice il tracker: in quest’ordine',
   )
   const exported = await call('POST', 'ticket-exports', { text: EXPORT, mapping: MAPPING })
+  const unknown = await call('POST', 'ticket-notifications', { path: NOTIFICATION })
+  check(
+    'una mail è una notifica solo da un mittente che il progetto ha nominato',
+    unknown.error === 'notification_sender_unknown',
+  )
+  await call('PUT', 'ticket-notifiers', { notifiers: ['@freshservice.example'] })
   const mailed = await call('POST', 'ticket-notifications', { path: NOTIFICATION })
   const read = await call('POST', 'ticket-records')
   check(

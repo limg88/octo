@@ -301,7 +301,8 @@ const MIGRATIONS: Record<string, Migration> = {
         .addColumn('project_id', 'text', (column) =>
           column.primaryKey().references('shared_project.id').onDelete('cascade'),
         )
-        .addColumn('value', 'jsonb', (column) => column.notNull())
+        .addColumn('value', 'jsonb')
+        .addColumn('notifiers', 'jsonb', (column) => column.notNull().defaultTo(sql`'[]'::jsonb`))
         .execute()
     },
   },
