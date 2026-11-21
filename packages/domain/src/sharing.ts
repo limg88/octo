@@ -53,17 +53,16 @@ export function fromDedicatedChannel(mail: MailChannel, rules: MailRules): boole
   return inFolder || withAddress
 }
 
-/** How a file of a project stands toward the server. */
-export type Shareable = 'yes' | 'never' | 'mail'
-
 /**
- * Whether a file of a project may go to the server: never what is of the person (their history,
- * the state of this computer, what they are working on); a file of the mail folder only by the
- * rule of the mail; everything else of the project, yes.
+ * True for a file of a project that never goes to the server: what is of the person (their
+ * history, the state of this computer, what they are working on) and what a system or a tool
+ * leaves in a folder. Everything else may go, but for the mail: that is decided by what the
+ * file is, not by where it lies (`mailChannelOf`).
  */
-export function shareableKind(path: string, mailFolder: string | null): Shareable {
-  const parts = path.split('/')
-  if (parts.some((part) => NOT_OF_THE_PROJECT.has(part))) return 'never'
-  if (NEVER_SHARED.some((folder) => under(path, folder))) return 'never'
-  return mailFolder !== null && under(path, mailFolder) ? 'mail' : 'yes'
+export function neverShared(path: string): boolean {
+  if (path.split('/').some((part) => NOT_OF_THE_PROJECT.has(part))) return true
+  return NEVER_SHARED.some((folder) => under(path, folder))
 }
+
+/** Rules that name no channel: with them no mail goes by itself. */
+export const NO_MAIL_CHANNELS: MailRules = { keywords: [], folders: [], excludeSenders: [] }

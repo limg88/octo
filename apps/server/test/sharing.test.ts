@@ -12,6 +12,7 @@ import {
   type SharedPoints,
   type Sharing,
   type TicketChanges,
+  type TicketLedger,
   type TodayView,
 } from '@octo/application'
 import { NO_SOURCES, type Project } from '@octo/domain'
@@ -186,6 +187,7 @@ describe('a project of a computer, shared on the server', () => {
       ),
       readings: null as ServerReadings | null,
       tickets: null as TicketChanges | null,
+      ledger: {} as TicketLedger,
       company: createCompany({
         projects: createPgSharedProjects(database.db),
         records: createPgCompanyRecords(database.db),
@@ -193,6 +195,7 @@ describe('a project of a computer, shared on the server', () => {
         clock: { now: () => new Date() },
         suffix: () => randomUUID().slice(0, 8),
       }),
+      audit: createPgAuditLog(database.db).record,
       publisher: null,
       web: null,
       webFolder: null,
@@ -289,6 +292,30 @@ describe('a project of a computer, shared on the server', () => {
     expect(await onServer(view.sharedId ?? '')).toContain(PERSONAL)
   })
 
+  it('knows a mail by what its file is: moved elsewhere, or with its settings gone, it still waits', async () => {
+    const moved = 'archivio/vecchia-posta/cena.md'
+    await mkdir(dirname(join(local, moved)), { recursive: true })
+    await writeFile(join(local, moved), AURORA[PERSONAL] ?? '')
+
+    expect((await sharing.view(project)).proposed.map((one) => one.path)).toEqual([moved])
+    await sharing.publish(project)
+    const { sharedId } = await sharing.view(project)
+    expect(await onServer(sharedId ?? '')).not.toContain(moved)
+
+    // The settings of the mail are taken away: no mail goes by itself, not even the client's.
+    const settings = createFsSourceSettings()
+    const before = await settings.load(local)
+    await settings.save(local, { ...before, mail: null })
+    const later = `${MAIL}/2026-11/2026-11-21_1000_dal-cliente_cccc3333.md`
+    await writeFile(join(local, later), AURORA[FROM_CLIENT] ?? '')
+    expect((await sharing.view(project)).proposed.map((one) => one.path).sort()).toEqual(
+      [FROM_CLIENT, later, moved].sort(),
+    )
+    await settings.save(local, before)
+    await rm(join(local, moved))
+    await rm(join(local, later))
+  })
+
   it('makes of who shares the first owner, and gives each code to one project only', async () => {
     const { sharedId } = await sharing.view(project)
     const owners = await database.db
@@ -297,6 +324,14 @@ describe('a project of a computer, shared on the server', () => {
       .where('project_id', '=', sharedId ?? '')
       .execute()
     expect(owners).toEqual([{ email: PAOLA.email }])
+    // Nobody is asked whether they may share: who did is written.
+    const made = await database.db
+      .selectFrom('audit_event')
+      .select(['person_id', 'action'])
+      .where('project_id', '=', sharedId ?? '')
+      .where('action', '=', 'project.configure')
+      .execute()
+    expect(made[0]).toEqual({ person_id: PAOLA.id, action: 'project.configure' })
 
     // Another person, another computer: the same code is taken.
     const other = await mkdtemp(join(tmpdir(), 'octo-stato-altro-'))

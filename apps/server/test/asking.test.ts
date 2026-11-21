@@ -12,6 +12,7 @@ import {
   type Ingestion,
   type SharedAsk,
   type SharedPoints,
+  type TicketLedger,
   type TodayView,
 } from '@octo/application'
 import { type DraftAnswer, PRIVATE_FOLDER } from '@octo/domain'
@@ -180,6 +181,7 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
       readings: null,
       tickets: null,
       company: {} as Company,
+      ledger: {} as TicketLedger,
       publisher: null,
       pollMs: 20,
       web: null,

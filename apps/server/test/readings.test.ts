@@ -11,6 +11,7 @@ import {
   type ServerReadings,
   type SharedAsk,
   type SharedPoints,
+  type TicketLedger,
   type TodayView,
 } from '@octo/application'
 import { type JiraFeedConfig, NO_SOURCES } from '@octo/domain'
@@ -167,6 +168,7 @@ describe('the readings of the server, with nobody’s computer on', () => {
       ingestion: {} as Ingestion,
       ask: {} as SharedAsk,
       company: {} as Company,
+      ledger: {} as TicketLedger,
       publisher: null,
       web: null,
       webFolder: null,

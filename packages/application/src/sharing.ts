@@ -2,8 +2,9 @@ import {
   DomainError,
   fromDedicatedChannel,
   mailChannelOf,
+  NO_MAIL_CHANNELS,
+  neverShared,
   type Project,
-  shareableKind,
 } from '@octo/domain'
 import type {
   ProjectFiles,
@@ -51,26 +52,26 @@ export type Sharing = {
 }
 
 const ROOT = ''
+/** A mail of the memory is a Markdown file: only those are read to know. */
+const MAIL_FILE = /\.md$/i
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 
 export function createSharing(deps: SharingDeps): Sharing {
-  /** The files of the project by how they stand toward the server. */
+  /**
+   * The files of the project by how they stand toward the server. A mail is known by what its
+   * file is, wherever it lies: one moved out of the mail folder, or left behind by settings that
+   * changed, is still a mail. With no settings of the mail, no mail goes by itself.
+   */
   async function sorted(project: Project, link: SharedLink | null) {
-    const mail = (await deps.settings.load(project.folder)).mail
+    const rules = (await deps.settings.load(project.folder)).mail ?? NO_MAIL_CHANNELS
     const allowed = new Set(link?.sharedMail ?? [])
     const going: Array<{ path: string; content: Uint8Array }> = []
     const proposed: ProposedMail[] = []
     for (const path of await deps.files.under(project.folder, ROOT)) {
-      const kind = shareableKind(path, mail?.targetFolder ?? null)
-      if (kind === 'never') continue
+      if (neverShared(path)) continue
       const content = await deps.files.read(project.folder, path)
-      if (kind === 'yes') {
-        going.push({ path, content })
-        continue
-      }
-      const channel = mailChannelOf(decoded(content))
-      // What is in the mail folder and is not a mail (its note of reading) is of the project.
-      if (channel === null || allowed.has(path) || (mail && fromDedicatedChannel(channel, mail))) {
+      const channel = MAIL_FILE.test(path) ? mailChannelOf(decoded(content)) : null
+      if (channel === null || allowed.has(path) || fromDedicatedChannel(channel, rules)) {
         going.push({ path, content })
       } else proposed.push({ path, subject: channel.subject, from: channel.from })
     }

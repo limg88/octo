@@ -100,6 +100,7 @@ export const DOMAIN_ERROR_CODES = [
   'question_not_found',
   'ticket_change_invalid',
   'delegation_invalid',
+  'ticket_export_invalid',
   'project_not_shared',
   'project_code_taken',
   'shared_project_invalid',

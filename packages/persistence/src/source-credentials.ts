@@ -1,10 +1,18 @@
-import type { ReadingLog, SourceCredentials, TicketChangeLog } from '@octo/application'
+import type {
+  ReadingLog,
+  SourceCredentials,
+  TicketChangeLog,
+  TicketEvents,
+} from '@octo/application'
 import type {
   DomainErrorCode,
+  FieldPrecedence,
   Identity,
   ReadingOutcome,
   ServerFeed,
   TicketChangeOutcome,
+  TicketEvent,
+  TicketOrigin,
 } from '@octo/domain'
 import type { OctoDatabase } from './database.ts'
 
@@ -164,6 +172,69 @@ export function createPgTicketChangeLog(db: OctoDatabase): TicketChangeLog {
         by: { id: row.by_id, name: row.by_name },
         at: row.at.toISOString(),
       }))
+    },
+  }
+}
+
+/** What the sources said of the tickets of the shared projects, on Postgres. */
+export function createPgTicketEvents(db: OctoDatabase): TicketEvents {
+  return {
+    async add(projectId, events) {
+      if (events.length === 0) return 0
+      // The same event twice in one batch is one: the database would refuse the pair.
+      const once = new Map(events.map((event) => [`${event.origin}/${event.id}`, event]))
+      const added = await db
+        .insertInto('ticket_event')
+        .values(
+          [...once.values()].map((event) => ({
+            project_id: projectId,
+            origin: event.origin,
+            id: event.id,
+            key: event.key,
+            at: event.at === null ? null : new Date(event.at),
+            acquired_at: new Date(event.acquiredAt),
+            fields: JSON.stringify(event.fields),
+          })),
+        )
+        .onConflict((conflict) => conflict.doNothing())
+        .returning('id')
+        .execute()
+      return added.length
+    },
+
+    async of(projectId) {
+      const rows = await db
+        .selectFrom('ticket_event')
+        .selectAll()
+        .where('project_id', '=', projectId)
+        .orderBy('acquired_at')
+        .execute()
+      return rows.map((row) => ({
+        id: row.id,
+        origin: row.origin as TicketOrigin,
+        key: row.key,
+        at: row.at?.toISOString() ?? null,
+        acquiredAt: row.acquired_at.toISOString(),
+        fields: row.fields as TicketEvent['fields'],
+      }))
+    },
+
+    async precedence(projectId) {
+      const row = await db
+        .selectFrom('ticket_precedence')
+        .select('value')
+        .where('project_id', '=', projectId)
+        .executeTakeFirst()
+      return (row?.value as FieldPrecedence | undefined) ?? null
+    },
+
+    async setPrecedence(projectId, precedence) {
+      const value = JSON.stringify(precedence)
+      await db
+        .insertInto('ticket_precedence')
+        .values({ project_id: projectId, value })
+        .onConflict((conflict) => conflict.column('project_id').doUpdateSet({ value }))
+        .execute()
     },
   }
 }

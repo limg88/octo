@@ -226,3 +226,11 @@ Esiti in `prove-arresto.md`.
 | A9.1 | L'app desktop contro il server vero | Con `serverUrl` e `apiScope` in `accesso.json` e l'accesso dell'organizzazione: apri l'app | I progetti condivisi compaiono accanto a quelli del computer; «Oggi» e «Chiedi» di uno condiviso rispondono dal server; uscendo e rientrando il token si rinnova da solo | da fare |
 | A9.2 | Condividere un progetto vero di prova | Da «Fonti» → «Condivisione», con una commessa di prova | Il progetto nasce sul server; dopo la lettura successiva del lettore remoto i titolari sono quelli di NetSuite | da fare |
 | A9.3 | La posta dei canali dedicati su un progetto vero | Su un progetto con cartella di posta o indirizzi dedicati: guarda che cosa sale e che cosa è proposto | Sale solo la posta dei canali dedicati; è scritto quante mail restano proposte in una settimana, per capire se la regola regge | da fare |
+
+## A10 — export e riconciliazione
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A10.1 | Le notifiche vere di Freshservice | Su dieci mail di notifica vere condivise da un progetto: `POST …/ticket-notifications` | Per ognuna: il ticket è riconosciuto dall'oggetto e i campi dal testo, o è scritto quale forma hanno davvero (e le righe di `eventOfNotification` da cambiare) | da fare |
+| A10.2 | Un export vero di un tracker di un cliente | Carica un export vero con la sua mappatura | Anteprima e scarti tornano con il file; è scritto quali colonne servono e in che formato è la data | da fare |
+| A10.3 | La precedenza giusta per un progetto vero | Con il PM di un progetto che ha tracker ed export: guarda le discrepanze di una settimana | È scritto a quale fonte credere per ogni campo, e se la regola «vale l'ultima cosa detta dal tracker» regge | da fare |

@@ -16,7 +16,7 @@ export const MAX_TICKETS_PER_REQUEST = 100
 export const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,19}$/
 
 /** The rows of a CSV file, quoted cells and line breaks inside them included. */
-function csvRows(text: string): string[][] {
+export function csvRows(text: string, separator = ','): string[][] {
   const rows: string[][] = []
   let row: string[] = []
   let cell = ''
@@ -30,7 +30,7 @@ function csvRows(text: string): string[][] {
         at += 1
       } else quoted = false
     } else if (char === '"') quoted = true
-    else if (char === ',') {
+    else if (char === separator) {
       row.push(cell)
       cell = ''
     } else if (char === '\n') {

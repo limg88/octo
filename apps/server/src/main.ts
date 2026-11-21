@@ -6,11 +6,13 @@ import {
   createCompany,
   createIngestion,
   createSharedPoints,
+  createTicketLedger,
 } from '@octo/application'
 import {
   createAccessTokenVerifier,
   createEnvelopeCipher,
   createFsEvidenceContents,
+  createFsProjectFiles,
   createFsProjectProjection,
 } from '@octo/infrastructure'
 import {
@@ -21,6 +23,7 @@ import {
   createPgMemberships,
   createPgSharedProjects,
   createPgSharedRecords,
+  createPgTicketEvents,
   migrate,
   openDatabase,
   openRunQueue,
@@ -86,6 +89,13 @@ const app = buildApp({
   readings: sources?.readings ?? null,
   tickets: sources?.tickets ?? null,
   company,
+  ledger: createTicketLedger({
+    events: createPgTicketEvents(db),
+    files: createFsProjectFiles(),
+    projectFolder: (projectId) => projectFolderOf(config.dataFolder, projectId),
+    clock,
+  }),
+  audit: audit.record,
   publisher:
     config.publisherKey === null ? null : { key: config.publisherKey, record: audit.record },
   ingestion: createIngestion({

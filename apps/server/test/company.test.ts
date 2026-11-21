@@ -11,6 +11,7 @@ import {
   type SharedAsk,
   type SharedPoints,
   type TicketChanges,
+  type TicketLedger,
   type TodayView,
 } from '@octo/application'
 import {
@@ -144,6 +145,7 @@ describe('the company system on the server: owners, delegates, the unit and its 
       ask: {} as SharedAsk,
       readings: null as ServerReadings | null,
       tickets: null as TicketChanges | null,
+      ledger: {} as TicketLedger,
       company: createCompany({
         projects: createPgSharedProjects(database.db),
         records: createPgCompanyRecords(database.db),

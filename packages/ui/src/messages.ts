@@ -2097,6 +2097,8 @@ const errors: Record<ErrorCode, string> = {
     'Una di queste commesse è già di un progetto condiviso: chiedi a chi lo ha creato.',
   shared_project_invalid:
     'Per condividere un progetto servono un nome e almeno una commessa (PRJ e sei cifre).',
+  ticket_export_invalid:
+    'Questo export non si legge così: controlla quale colonna è la chiave del ticket e quale la data.',
   delegation_invalid:
     'Questa delega non si può dare: serve l’indirizzo aziendale di un’altra persona.',
   publication_invalid: 'Ciò che il lettore remoto ha pubblicato non è leggibile.',

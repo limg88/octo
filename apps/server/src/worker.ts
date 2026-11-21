@@ -2,16 +2,24 @@
 // the server put in line, few at a time, and answers each on a view of its project.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { createTicketLedger } from '@octo/application'
 import {
   createClaudeCliRunner,
   createEnvelopeCipher,
+  createFsProjectFiles,
   createFsRunViews,
   locateClaude,
 } from '@octo/infrastructure'
-import { openDatabase, openRunQueue } from '@octo/persistence'
+import {
+  createPgSharedProjects,
+  createPgTicketEvents,
+  openDatabase,
+  openRunQueue,
+} from '@octo/persistence'
 import { sharedAskOf, viewsFolderOf } from './asking.ts'
 import { runEnvironmentOf, workerConfigOf } from './config.ts'
 import { serverReadingsOf } from './readings.ts'
+import { projectFolderOf } from './today.ts'
 
 const config = workerConfigOf(process.env)
 const db = openDatabase(config.databaseUrl)
@@ -35,6 +43,14 @@ const run = {
   views: createFsRunViews(viewsFolderOf(config.dataFolder)),
 }
 
+const projects = createPgSharedProjects(db)
+const ledger = createTicketLedger({
+  events: createPgTicketEvents(db),
+  files: createFsProjectFiles(),
+  projectFolder: (projectId) => projectFolderOf(config.dataFolder, projectId),
+  clock: { now: () => new Date() },
+})
+
 // One worker in the pilot: what was being answered when it last stopped has no one answering it.
 const left = await ask.recover()
 if (left > 0) console.log(`closed ${left} question(s) a worker left without an outcome`)
@@ -53,6 +69,12 @@ else {
   await queue.readEvery(config.readingsCron, async () => {
     for (const { feed, outcome, by } of await readings.readAll()) {
       console.log(`read ${feed}: ${outcome} as ${by.name}`)
+    }
+    // What the trackers now say of each ticket enters its history, beside exports and mails.
+    for (const project of await projects.all()) {
+      await ledger
+        .takeRecords(project.id)
+        .catch((error: unknown) => console.error('the tickets could not be read', error))
     }
   })
 }

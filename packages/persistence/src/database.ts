@@ -157,6 +157,18 @@ export type Database = {
     period: string
     at: Date
   }
+  /** One thing a source said of a ticket of a project: kept once, by origin and id. */
+  ticket_event: {
+    project_id: string
+    origin: string
+    id: string
+    key: string
+    at: Date | null
+    acquired_at: Date
+    fields: unknown
+  }
+  /** The origins a project believes most, field by field. */
+  ticket_precedence: { project_id: string; value: unknown }
   audit_event: {
     id: Generated<string>
     at: Date
