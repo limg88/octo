@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Demo 86: the stop tests of the server plan (docs/architettura-server.md §10), on synthetic
 # data only. S3 runs on this computer with a real browser and the fake sign-in; S1 and S2 run in
-# a Linux container and are paid to the provider, so they need OCTO_LLM_API_KEY (in the
-# environment or in .env.local) and are skipped, saying so, without it.
+# a Linux container and need a credential: OCTO_LLM_API_KEY (paid by use) or OCTO_LLM_OAUTH_TOKEN
+# (a subscription), in the environment or in .env.local. Without one they are skipped, saying so.
 set -uo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 

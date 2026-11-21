@@ -5,15 +5,17 @@
 # Usage: bash deploy/prove/run.sh [s1|s2|sandbox]...   (default: sandbox s1 s2)
 # The credential of the provider is read from OCTO_LLM_API_KEY (and OCTO_LLM_BASE_URL, optional)
 # of the environment, or from .env.local; it is never written in the repository or in the image.
+# Without it, OCTO_LLM_OAUTH_TOKEN (the token of `claude setup-token`) makes a subscription pay.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 IMAGE=octo-prove
 # The sandbox needs unprivileged user namespaces, which the default seccomp profile of Docker
-# refuses. This is what S2 found; what the real host allows is in docs/verifiche-da-fare.md.
-SANDBOX_OPTIONS=(--security-opt seccomp=unconfined)
+# refuses, and mounts its own /proc, which Docker refuses while it masks parts of the real one.
+# This is what S2 found; what the real host allows is in docs/verifiche-da-fare.md.
+SANDBOX_OPTIONS=(--security-opt seccomp=unconfined --security-opt systempaths=unconfined)
 
-if [ -z "${OCTO_LLM_API_KEY:-}" ] && [ -f .env.local ]; then
+if [ -z "${OCTO_LLM_API_KEY:-}" ] && [ -z "${OCTO_LLM_OAUTH_TOKEN:-}" ] && [ -f .env.local ]; then
   set -a
   # shellcheck disable=SC1091
   . ./.env.local
@@ -23,20 +25,25 @@ fi
 echo "== image"
 docker build -q -f deploy/prove/Dockerfile -t "$IMAGE" . >/dev/null
 
+CREDENTIAL=(-e OCTO_LLM_API_KEY -e OCTO_LLM_BASE_URL)
+if [ -z "${OCTO_LLM_API_KEY:-}" ] && [ -n "${OCTO_LLM_OAUTH_TOKEN:-}" ]; then
+  CREDENTIAL=(-e OCTO_LLM_OAUTH_TOKEN -e OCTO_CLAUDE_PATH=/octo/deploy/prove/claude-subscription.sh)
+fi
+
 need_credential() {
-  if [ -z "${OCTO_LLM_API_KEY:-}" ]; then
-    echo "$1: skipped, OCTO_LLM_API_KEY is not set" >&2
+  if [ -z "${OCTO_LLM_API_KEY:-}" ] && [ -z "${OCTO_LLM_OAUTH_TOKEN:-}" ]; then
+    echo "$1: skipped, neither OCTO_LLM_API_KEY nor OCTO_LLM_OAUTH_TOKEN is set" >&2
     return 1
   fi
 }
 
 run_test() {
-  docker run --rm -e OCTO_LLM_API_KEY -e OCTO_LLM_BASE_URL "${@:2}" "$IMAGE" \
+  docker run --rm "${CREDENTIAL[@]}" "${@:2}" "$IMAGE" \
     pnpm exec vitest run --config vitest.recinto.config.ts "$1"
 }
 
 sandbox() {
-  local probe='bwrap --ro-bind / / --unshare-all --die-with-parent true'
+  local probe='bwrap --ro-bind / / --proc /proc --dev /dev --unshare-all --die-with-parent true'
   echo "== sandbox, default profile of Docker"
   docker run --rm "$IMAGE" sh -c "$probe" && echo "starts" || echo "does not start"
   echo "== sandbox, ${SANDBOX_OPTIONS[*]}"

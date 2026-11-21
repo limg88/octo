@@ -7,7 +7,7 @@ Prima di costruire il server (`docs/architettura-server.md`) vanno provate le tr
 
 ## Prerequisiti
 - `pnpm install` fatto; Docker acceso.
-- Per S1 e S2: la credenziale a consumo del provider nella variabile `OCTO_LLM_API_KEY` (nell'ambiente, o in `.env.local`, che git ignora). Facoltativo `OCTO_LLM_BASE_URL`. Senza, i due passi vengono saltati e lo script lo dice (ed esce con errore: le prove non sono complete).
+- Per S1 e S2: la credenziale a consumo del provider nella variabile `OCTO_LLM_API_KEY` (nell'ambiente, o in `.env.local`, che git ignora). Facoltativo `OCTO_LLM_BASE_URL`. In mancanza, `OCTO_LLM_OAUTH_TOKEN` con il token di `claude setup-token`: paga un abbonamento, e vale solo per le prove. Senza né l'una né l'altro, i due passi vengono saltati e lo script lo dice (ed esce con errore: le prove non sono complete).
 - S1 e S2 spendono pochi centesimi di credito.
 
 ## Passi
@@ -21,12 +21,12 @@ Prima di costruire il server (`docs/architettura-server.md`) vanno provate le tr
    ```
    == sandbox, default profile of Docker
    does not start
-   == sandbox, --security-opt seccomp=unconfined
+   == sandbox, --security-opt seccomp=unconfined --security-opt systempaths=unconfined
    starts
    ```
-   È il primo esito di S2: con il profilo predefinito di Docker il recinto non parte.
-5. **S1** — atteso: 2 test verdi e, nell'uscita, il blocco `S1 { … }` con `system: linux-…`, il modello, `usage` con i token letti dal risultato e le citazioni tutte `verified`.
-6. **S2** — atteso: 2 test verdi in `hostile.recinto.ts`: lo script ostile non scrive nulla fuori dalla cartella di lavoro, e il calcolo legittimo riesce.
+   È il primo esito di S2: con le opzioni predefinite di Docker il recinto non parte.
+5. **S1** — atteso: 2 test verdi e, nell'uscita, il blocco `S1 { … }` con `credential` (chi paga: `provider` o `subscription`), `system: linux-…`, il modello, `usage` con i token letti dal risultato e le citazioni tutte `verified`.
+6. **S2** — atteso: 2 test verdi in `hostile.recinto.ts`: lo script ostile non scrive nulla fuori dalla cartella di lavoro, della home vera non vede nulla, e il calcolo legittimo riesce.
 
 Per rifare un solo passo:
 ```bash

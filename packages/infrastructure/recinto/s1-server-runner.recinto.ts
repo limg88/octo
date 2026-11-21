@@ -2,6 +2,7 @@
 // paid by use to a provider instead of a person's seat, answers on the synthetic project
 // «Aurora» with citations the code verifies, and says the tokens it used.
 // Run inside the image of deploy/prove with OCTO_LLM_API_KEY set: `bash deploy/prove/run.sh s1`.
+// With OCTO_LLM_OAUTH_TOKEN instead, a person's subscription pays: the outcome says which.
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -10,10 +11,17 @@ import type { AgentUsage } from '@octo/application'
 import { checkAnswer, type Evidence } from '@octo/domain'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClaudeCliRunner, createFsEvidenceReader, locateClaude } from '../src/index.ts'
-import { PROVIDER_KEY_VARIABLE, providerOf } from './provider.ts'
+import {
+  credentialKindOf,
+  PROVIDER_KEY_VARIABLE,
+  providerOf,
+  SUBSCRIPTION_TOKEN_VARIABLE,
+} from './provider.ts'
 
 const RUN_TIMEOUT_MS = 10 * 60 * 1000
 const provider = providerOf(process.env)
+const credential = credentialKindOf(process.env)
+const NO_CREDENTIAL = `set ${PROVIDER_KEY_VARIABLE} or ${SUBSCRIPTION_TOKEN_VARIABLE}`
 
 /** «Aurora»: a few synthetic sources of the kinds a real project has. */
 const AURORA: Record<string, string> = {
@@ -56,21 +64,25 @@ afterAll(async () => {
 })
 
 describe('S1: the runner of today on a Linux server, paid by use', () => {
-  it('is given a credential of the provider', () => {
-    expect(provider, `set ${PROVIDER_KEY_VARIABLE}`).not.toBeNull()
+  it('is given a credential', () => {
+    expect(credential, NO_CREDENTIAL).not.toBeNull()
   })
 
   it(
     'answers on Aurora with verified citations and says the tokens it used',
     async () => {
-      if (provider === null) throw new Error(`set ${PROVIDER_KEY_VARIABLE}`)
+      if (credential === null) throw new Error(NO_CREDENTIAL)
       const command = locateClaude({
         platform: process.platform,
         env: process.env,
         home: homedir(),
         exists: existsSync,
       })
-      const runner = createClaudeCliRunner({ command, env: process.env, provider })
+      const runner = createClaudeCliRunner({
+        command,
+        env: process.env,
+        ...(provider === null ? {} : { provider }),
+      })
       let usage: AgentUsage | null = null
       let model = ''
 
@@ -93,6 +105,7 @@ describe('S1: the runner of today on a Linux server, paid by use', () => {
       for (const { path } of draft.citations) evidence.set(path, await reader.read(project, path))
       const answer = checkAnswer(draft, evidence)
       const outcome = {
+        credential,
         system: `${process.platform}-${process.arch}`,
         claude: (await runner.status()) as { version?: string },
         model,

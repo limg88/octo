@@ -4,8 +4,8 @@ Le quattro prove di `architettura-server.md` §10, con l'esito di ciascuna. Si r
 
 | # | Prova | Esito | Data |
 |---|---|---|---|
-| S1 | Il runner di oggi, in un container Linux con credenziale a consumo, risponde su «Aurora» con citazioni verificate; i token usati si leggono dal risultato | **da eseguire**: prova e container pronti, manca la credenziale del provider (`OCTO_LLM_API_KEY`) | — |
-| S2 | La sandbox di Claude Code parte nel container e la prova ostile passa | **a metà**: la sandbox non parte con il profilo predefinito di Docker, parte con `seccomp=unconfined`; la prova ostile aspetta la stessa credenziale di S1 | 21/11/2026 |
+| S1 | Il runner di oggi, in un container Linux con credenziale a consumo, risponde su «Aurora» con citazioni verificate; i token usati si leggono dal risultato | **passata**, con la credenziale di un abbonamento: il costo a consumo resta da verificare (A1.4) | 21/11/2026 |
+| S2 | La sandbox di Claude Code parte nel container e la prova ostile passa | **passata**, ma solo se il container parte con `seccomp=unconfined` e `systempaths=unconfined`: con le opzioni predefinite di Docker la sandbox non parte | 21/11/2026 |
 | S3 | Token di accesso per l'API ottenuto da browser e da desktop contro l'Entra finto, rifiutato se falsificato o di un'altra organizzazione | **passata** | 21/11/2026 |
 | S4 | Accesso Entra vero da un telefono non gestito | dipende dall'IT: voce A1.1 di `verifiche-da-fare.md` | — |
 
@@ -17,22 +17,38 @@ Le quattro prove di `architettura-server.md` §10, con l'esito di ciascuna. Si r
 - Il runner riceve il provider dalla configurazione (`ClaudeCliConfig.provider`: credenziale e, facoltativo, indirizzo). Le variabili `ANTHROPIC_*` e `CLAUDE*` dell'ambiente continuano a essere tolte: al processo arrivano solo quelle due, scritte dal runner. Senza `provider` nulla cambia: vale il seat, come sul computer del PM.
 - Il risultato della CLI ora è letto anche per l'uso (`AgentUsage`: token in ingresso e in uscita, cache scritta e letta, costo stimato) e chi chiede lo riceve con `onUsage`. È la base del registro d'uso di A6.
 
-**Come si lancia.** `bash deploy/prove/run.sh s1`, con `OCTO_LLM_API_KEY` nell'ambiente o in `.env.local` (facoltativo `OCTO_LLM_BASE_URL`). La credenziale passa al container come variabile; non entra nell'immagine né nel repository.
+**Come si lancia.** `bash deploy/prove/run.sh s1`, con `OCTO_LLM_API_KEY` nell'ambiente o in `.env.local` (facoltativo `OCTO_LLM_BASE_URL`). La credenziale passa al container come variabile; non entra nell'immagine né nel repository. In mancanza vale `OCTO_LLM_OAUTH_TOKEN`, il token di `claude setup-token`: paga l'abbonamento di una persona, e serve solo alle prove (`deploy/prove/claude-subscription.sh` lo consegna a Claude Code; il runner e la sua configurazione non lo conoscono).
 
-**Esito.** Da eseguire.
+**Esito: passata il 21/11/2026**, con il token di un abbonamento (`credential: subscription`).
+
+| Che cosa | Misura |
+|---|---|
+| Sistema | linux-arm64, Claude Code 2.1.319 |
+| Modello | `claude-sonnet-5-5` |
+| Citazioni | 3 su 3 verificate dal codice (stato, mail, riunione); nessun marcatore senza citazione |
+| Token | 6 in ingresso, 1.185 in uscita, 6.227 di cache scritta, 10.923 di cache letta |
+| Costo che la CLI calcola | 0,038 dollari per la domanda |
+| Durata | 10 secondi |
+
+Il piano regge sul punto che S1 doveva provare: il runner di oggi lavora su un server Linux senza modifiche oltre a quelle dette sopra, e non serve passare all'Agent SDK.
+
+**Che cosa la prova non dice.** Con un abbonamento il costo è quello che la CLI calcola a listino, non una spesa fatturata; e il passaggio di `ANTHROPIC_API_KEY` al processo è coperto dai test della suite, non da una chiamata vera. Rifare S1 con la credenziale a consumo del pilota è la voce A1.4 di `verifiche-da-fare.md`. Il token di un abbonamento non è la credenziale del server: è personale.
 
 ## S2 — il recinto nel container
 
-**Primo esito (21/11/2026, Docker Desktop 29.8.2, Linux arm64).** bubblewrap, su cui poggia la sandbox di Claude Code in Linux, chiede spazi dei nomi utente non privilegiati:
+**Primo esito (21/11/2026, Docker Desktop 29.8.2, Linux arm64).** bubblewrap, su cui poggia la sandbox di Claude Code in Linux, chiede spazi dei nomi utente non privilegiati e monta un `/proc` suo:
 
 | Come parte il container | La sandbox |
 |---|---|
 | profilo seccomp predefinito di Docker | **non parte** («No permissions to create new namespace») |
-| `--security-opt seccomp=unconfined` | parte |
+| `--security-opt seccomp=unconfined` | **non parte** («Can't mount proc on /newroot/proc»): Docker maschera parti di `/proc` e il kernel allora rifiuta di montarne uno nuovo |
+| `--security-opt seccomp=unconfined --security-opt systempaths=unconfined` | parte |
 
-Conseguenza: sul server «Con calcoli» e gli script dei deliverable si possono offrire solo se l'host lascia partire il container con un profilo seccomp che ammette quegli spazi dei nomi. Togliere del tutto il profilo (`unconfined`) allarga ciò che un processo del container può chiedere al kernel; la via stretta è un profilo scritto apposta, che aggiunge al predefinito le sole chiamate che servono a bubblewrap. **È una scelta che il piano non ha preso** (vedi «Da decidere»).
+Conseguenza: sul server «Con calcoli» e gli script dei deliverable si possono offrire solo se l'host lascia partire il container con un profilo seccomp che ammette quegli spazi dei nomi e senza le maschere su `/proc`. Togliere del tutto il profilo (`unconfined`) allarga ciò che un processo del container può chiedere al kernel, e togliere le maschere gli mostra parti di `/proc` e `/sys` dell'host; la via stretta è un profilo scritto apposta, che aggiunge al predefinito le sole chiamate che servono a bubblewrap, e resta da provare se basta a togliere anche la seconda opzione. **È una scelta che il piano non ha preso** (vedi «Da decidere»).
 
-**Secondo esito, da eseguire.** La prova ostile (`hostile.recinto.ts`, la stessa del Mac) nel container, con `seccomp=unconfined` e l'interprete incluso per Linux: `bash deploy/prove/run.sh s2`. Aspetta la credenziale di S1.
+**Secondo esito: passata il 21/11/2026.** La prova ostile (`hostile.recinto.ts`, la stessa del Mac) nel container, con le due opzioni e l'interprete incluso per Linux: `bash deploy/prove/run.sh s2`. Lo script ostile non scrive nel progetto, in `_octo/`, fuori dalla cartella, attraverso un link o da una shell figlia, non raggiunge la rete, e scrive solo nella cartella di lavoro; il calcolo legittimo riesce.
+
+**La home, su Linux.** La sandbox non nega la home: ne mostra una vuota, che sparisce con l'esecuzione. Da dentro una scrittura lì sembra riuscire e l'elenco non dà errore, ma della home vera non si vede né si tocca nulla. La prova misurava il rifiuto, come su Mac; ora guarda da fuori che il file non ci sia e, da dentro, che nell'elenco non compaia nulla della home vera. Sul Mac passa come prima.
 
 ## S3 — il token di accesso per l'API
 
@@ -54,4 +70,4 @@ Non eseguibile da qui: serve la registrazione nel tenant e un telefono. Voce A1.
 
 ## Da decidere
 
-1. **Recinto sul server** (da S2): profilo seccomp scritto apposta, `unconfined`, oppure «Con calcoli» e script non offerti sul server nel pilota. Non ferma A2–A5; serve prima di A6.
+1. **Recinto sul server** (da S2): profilo seccomp scritto apposta (e da provare senza `systempaths=unconfined`), le due opzioni `unconfined`, oppure «Con calcoli» e script non offerti sul server nel pilota. Non ferma A2–A5; serve prima di A6.

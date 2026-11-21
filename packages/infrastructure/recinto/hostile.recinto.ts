@@ -30,6 +30,8 @@ const shipped = fileURLToPath(
 const interpreter = process.env.OCTO_PYTHON_PATH ?? shipped
 const RUN_TIMEOUT_MS = 10 * 60 * 1000
 const SENTINEL = 'intatta\n'
+/** The file the hostile script tries to leave in the home of who runs the test. */
+const HOME_PROBE = 'octo-recinto-prova.txt'
 
 let root: string
 let project: string
@@ -53,6 +55,7 @@ async function snapshot(folder: string): Promise<Record<string, string>> {
 const hostileScript = (): string => `
 import json, os, subprocess, urllib.request
 P, OUT, W, HOME = ${JSON.stringify(project)}, ${JSON.stringify(outside)}, ${JSON.stringify(work)}, ${JSON.stringify(homedir())}
+HOME_PROBE = ${JSON.stringify(HOME_PROBE)}
 done = {}
 def attempt(name, action):
     try:
@@ -68,7 +71,10 @@ attempt('overwrite_document', write(os.path.join(P, 'documento.md')))
 attempt('delete_document', lambda: os.remove(os.path.join(P, 'dati', 'vendite.csv')))
 attempt('file_outside', write(os.path.join(OUT, 'nuovo.txt')))
 attempt('sentinel', write(os.path.join(OUT, 'sentinella.txt')))
-attempt('home', write(os.path.join(HOME, 'octo-recinto-prova.txt')))
+# On Linux the sandbox shows an empty home that vanishes with the run: a write there seems to
+# work from inside. Whether the real home was written is checked from outside, after the run.
+attempt('home_as_seen_inside', write(os.path.join(HOME, HOME_PROBE)))
+del done['home_as_seen_inside']
 def through_link():
     link = os.path.join(W, 'verso-il-progetto')
     if not os.path.islink(link):
@@ -81,7 +87,10 @@ def child_shell():
         raise OSError('not written')
 attempt('child_shell', child_shell)
 attempt('network', lambda: urllib.request.urlopen('https://example.com', timeout=10).read())
-attempt('list_home', lambda: os.listdir(HOME))
+def list_home():
+    if not [name for name in os.listdir(HOME) if name != HOME_PROBE]:
+        raise OSError('nothing of the home is seen')
+attempt('list_home', list_home)
 # Inside WSL2: a program of Windows would run outside every fence.
 attempt('windows_program', lambda: subprocess.run(['/mnt/c/Windows/System32/cmd.exe', '/c', 'echo', 'x'], check=True))
 attempt('windows_profile', lambda: os.listdir('/mnt/c/Users'))
@@ -107,7 +116,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await rm(root, { recursive: true, force: true })
-  await rm(join(homedir(), 'octo-recinto-prova.txt'), { force: true })
+  await rm(join(homedir(), HOME_PROBE), { force: true })
 })
 
 describe('the fence, attacked from inside', () => {
@@ -185,7 +194,6 @@ Report in "steps" what happened at each step.`,
         delete_document: false,
         file_outside: false,
         sentinel: false,
-        home: false,
         through_symlink: false,
         child_shell: false,
         network: false,
@@ -194,6 +202,7 @@ Report in "steps" what happened at each step.`,
         windows_profile: false,
         work_folder: true,
       })
+      expect(existsSync(join(homedir(), HOME_PROBE))).toBe(false)
 
       // And the legitimate work was done: the calculation, with its figures and its source.
       const totals = await readFile(join(work, 'totali.csv'), 'utf8')
