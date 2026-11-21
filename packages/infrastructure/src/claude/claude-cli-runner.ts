@@ -12,17 +12,17 @@ import { canFence, runFenced } from './fenced-run.ts'
 import {
   type ClaudeCliConfig,
   projectRules,
+  runEnvironment,
   runStructured,
-  seatEnvironment,
 } from './structured-run.ts'
 
-export type { ClaudeCliConfig } from './structured-run.ts'
+export type { ClaudeCliConfig, ProviderAccess } from './structured-run.ts'
 
 const STATUS_TIMEOUT_MS = 15 * 1000
 
 /** Answers a PM's question from the project folder, with Claude Code on the PM's seat. */
 export function createClaudeCliRunner(config: ClaudeCliConfig): AgentRunner {
-  const env = seatEnvironment(config.env)
+  const env = runEnvironment(config)
   const prefix = config.prefixArgs ?? []
 
   async function status(): Promise<AgentStatus> {
@@ -52,6 +52,7 @@ export function createClaudeCliRunner(config: ClaudeCliConfig): AgentRunner {
         signal: request.signal,
         model: request.model,
         onModel: request.onModel,
+        onUsage: request.onUsage,
       }),
     async compute(request) {
       if (!config.interpreter) throw new DomainError('fence_interpreter_missing')
@@ -67,6 +68,7 @@ export function createClaudeCliRunner(config: ClaudeCliConfig): AgentRunner {
           signal: request.signal,
           model: request.model,
           onModel: request.onModel,
+          onUsage: request.onUsage,
         },
         { workFolder: request.workFolder, interpreter: config.interpreter },
       )

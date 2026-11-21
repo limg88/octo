@@ -68,6 +68,17 @@ export type AgentProgress = {
   target: string
 }
 
+/** What a run of the agent used, as the run itself says: the base of the usage register. */
+export type AgentUsage = {
+  inputTokens: number
+  outputTokens: number
+  /** Tokens written to and read from the cache of the prompt, counted apart by the provider. */
+  cacheWriteTokens: number
+  cacheReadTokens: number
+  /** What the run cost as the CLI estimates it, in dollars; null when it does not say. */
+  costUsd: number | null
+}
+
 export type AgentStatus =
   /** `computes`: it can run calculations inside its fence on this computer. */
   | { available: true; version: string; computes?: boolean }
@@ -86,6 +97,8 @@ export type AskRequest = {
   liveSources?: readonly LiveSource[]
   /** Told which model answers, as soon as the run says it. */
   onModel?: (model: string) => void
+  /** Told what the run used, once it has ended well. */
+  onUsage?: (usage: AgentUsage) => void
   onProgress?: (progress: AgentProgress) => void
   signal?: AbortSignal
 }
@@ -901,7 +914,12 @@ export interface TrackerAdvisor {
 }
 
 /** What a sign-in gives: who the person is and what renews the sign-in without asking again. */
-export type SignedIn = { identity: Identity; refreshToken: string | null }
+export type SignedIn = {
+  identity: Identity
+  refreshToken: string | null
+  /** The token for the API of Octo, when the sign-in was asked for one; it lasts about an hour. */
+  accessToken?: string | null
+}
 
 /**
  * The organization's own sign-in. Failures are DomainErrors with a `sign_in_*` code; a person of

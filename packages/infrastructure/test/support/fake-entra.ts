@@ -16,6 +16,12 @@ export type FakeEntraOptions = {
    * sign-in answers at once, as a test needs.
    */
   interactive?: boolean
+  /** The API of Octo as the organization registered it: with it, access tokens are issued too. */
+  api?: { audience: string; scope: string }
+  /** The roles of the app the organization gave the person: they travel in the access token. */
+  roles?: readonly string[]
+  /** Where a web app may ask the sign-in to come back, besides `http://localhost:<port>`. */
+  webRedirects?: readonly string[]
 }
 
 /** What a test can make the fake do wrong, to see that Octo refuses it. */
@@ -28,6 +34,13 @@ export type FakeEntraFault =
   | 'nonce'
   | 'algorithm'
   | 'no_tokens'
+  /** The same, on the access token only: the token that says who the person is stays right. */
+  | 'access_signature'
+  | 'access_audience'
+  | 'access_tenant'
+  | 'access_issuer'
+  | 'access_expired'
+  | 'access_scope'
 
 export type FakeEntra = {
   origin: string
@@ -53,37 +66,77 @@ async function bodyOf(request: IncomingMessage): Promise<URLSearchParams> {
 export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEntra> {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const other = generateKeyPairSync('rsa', { modulusLength: 2048 })
-  const codes = new Map<string, { challenge: string; nonce: string; redirectUri: string }>()
+  type Asked = { challenge: string; nonce: string; redirectUri: string; scope: string }
+  const codes = new Map<string, Asked>()
   const refreshTokens = new Set<string>()
   let fault: FakeEntraFault | null = null
   let origin = ''
   const path = `/${options.tenantId}/v2.0`
   const issuer = () => `${origin}${path}`
 
+  const OTHER_TENANT = '99999999-9999-9999-9999-999999999999'
+  const ELSEWHERE = 'https://altrove.example/v2.0'
+
+  function signedToken(claims: object, wrong: { key: boolean; algorithm: boolean }): string {
+    const header = { alg: wrong.algorithm ? 'HS256' : 'RS256', typ: 'JWT', kid: KEY_ID }
+    const signed = `${base64Url(JSON.stringify(header))}.${base64Url(JSON.stringify(claims))}`
+    const key = wrong.key ? other.privateKey : privateKey
+    return `${signed}.${base64Url(sign('RSA-SHA256', Buffer.from(signed), key))}`
+  }
+
   function idToken(nonce: string | null): string {
     const now = Math.floor(Date.now() / 1000)
-    const header = { alg: fault === 'algorithm' ? 'HS256' : 'RS256', typ: 'JWT', kid: KEY_ID }
     const claims = {
-      iss: fault === 'issuer' ? 'https://altrove.example/v2.0' : issuer(),
+      iss: fault === 'issuer' ? ELSEWHERE : issuer(),
       aud: fault === 'audience' ? 'un-altra-app' : options.clientId,
       exp: fault === 'expired' ? now - 2 * HOUR_S : now + HOUR_S,
       iat: now,
-      tid: fault === 'tenant' ? '99999999-9999-9999-9999-999999999999' : options.tenantId,
+      tid: fault === 'tenant' ? OTHER_TENANT : options.tenantId,
       oid: options.person.id,
       name: options.person.name,
       preferred_username: options.person.email,
       email: options.person.email,
       ...(nonce === null ? {} : { nonce: fault === 'nonce' ? 'un-altro' : nonce }),
     }
-    const signed = `${base64Url(JSON.stringify(header))}.${base64Url(JSON.stringify(claims))}`
-    const key = fault === 'signature' ? other.privateKey : privateKey
-    return `${signed}.${base64Url(sign('RSA-SHA256', Buffer.from(signed), key))}`
+    return signedToken(claims, { key: fault === 'signature', algorithm: fault === 'algorithm' })
+  }
+
+  /** The token for the API of Octo, when the organization registered one and its scope is asked. */
+  function accessToken(scope: string): string | null {
+    const api = options.api
+    if (!api || !scope.split(' ').includes(api.scope)) return null
+    const now = Math.floor(Date.now() / 1000)
+    const claims = {
+      iss: fault === 'access_issuer' ? ELSEWHERE : issuer(),
+      aud: fault === 'access_audience' ? 'un-altra-api' : api.audience,
+      exp: fault === 'access_expired' ? now - 2 * HOUR_S : now + HOUR_S,
+      iat: now,
+      tid: fault === 'access_tenant' ? OTHER_TENANT : options.tenantId,
+      oid: options.person.id,
+      name: options.person.name,
+      preferred_username: options.person.email,
+      scp: fault === 'access_scope' ? 'altro.permesso' : api.scope.split('/').at(-1),
+      azp: options.clientId,
+      ...(options.roles ? { roles: options.roles } : {}),
+    }
+    return signedToken(claims, { key: fault === 'access_signature', algorithm: false })
+  }
+
+  const webOrigins = new Set((options.webRedirects ?? []).map((address) => new URL(address).origin))
+  const tokensFor = (scope: string): object => {
+    const access = accessToken(scope)
+    return access === null ? {} : { access_token: access, token_type: 'Bearer' }
   }
 
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', origin)
+    // A web app of another origin reads the answers only when the organization registered it.
+    const from = request.headers.origin ?? ''
+    const cors = webOrigins.has(from) ? { 'access-control-allow-origin': from } : {}
     const json = (status: number, value: unknown) =>
-      response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+      response
+        .writeHead(status, { 'content-type': 'application/json', ...cors })
+        .end(JSON.stringify(value))
 
     if (url.pathname === `${path}/.well-known/openid-configuration`) {
       return json(200, {
@@ -101,7 +154,10 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
     if (url.pathname === `${path}/authorize`) {
       const redirectUri = url.searchParams.get('redirect_uri') ?? ''
       const wrongClient = url.searchParams.get('client_id') !== options.clientId
-      if (wrongClient || !/^http:\/\/localhost:\d+$/.test(redirectUri)) {
+      const registered =
+        /^http:\/\/localhost:\d+$/.test(redirectUri) ||
+        (options.webRedirects ?? []).includes(redirectUri)
+      if (wrongClient || !registered) {
         return response.writeHead(400).end('richiesta non valida')
       }
       const code = randomUUID()
@@ -109,6 +165,7 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
         challenge: url.searchParams.get('code_challenge') ?? '',
         nonce: url.searchParams.get('nonce') ?? '',
         redirectUri,
+        scope: url.searchParams.get('scope') ?? '',
       })
       const back = new URL(redirectUri)
       back.searchParams.set('code', code)
@@ -128,7 +185,7 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
         if (!refreshTokens.has(body.get('refresh_token') ?? '')) {
           return json(400, { error: 'invalid_grant' })
         }
-        return json(200, { id_token: idToken(null) })
+        return json(200, { id_token: idToken(null), ...tokensFor(body.get('scope') ?? '') })
       }
       const asked = codes.get(body.get('code') ?? '')
       codes.delete(body.get('code') ?? '')
@@ -142,7 +199,11 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
       }
       const refreshToken = randomUUID()
       refreshTokens.add(refreshToken)
-      return json(200, { id_token: idToken(asked.nonce), refresh_token: refreshToken })
+      return json(200, {
+        id_token: idToken(asked.nonce),
+        refresh_token: refreshToken,
+        ...tokensFor(asked.scope),
+      })
     }
     return response.writeHead(404).end()
   })

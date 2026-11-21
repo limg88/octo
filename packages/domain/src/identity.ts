@@ -19,6 +19,11 @@ export type SignInConfig = {
   clientId: string
   /** The only organization whose people may enter. */
   tenantId: string
+  /**
+   * The permission of the API of Octo, as the organization names it (`api://<id>/octo.access`):
+   * with it the sign-in also gives a token for the server. Absent: no server is used.
+   */
+  apiScope?: string
 }
 
 /** What an organization gives to let its people sign in to Octo. Neither is a secret. */

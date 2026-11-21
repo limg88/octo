@@ -33,7 +33,7 @@ Non chiediamo permessi di applicazione, né accesso a Graph oltre al profilo di 
 - Un host (una macchina virtuale basta) con Docker o equivalente, raggiungibile in HTTPS dai telefoni dei project manager: da Internet dietro l'accesso aziendale, oppure solo da VPN se è la vostra regola. [Ci dite voi quale delle due.]
 - Dimensioni di partenza: 4 vCPU, 8 GB di memoria, 100 GB di disco, copie di sicurezza del volume e del database.
 - Un nome host e un certificato.
-- Una cosa tecnica da verificare insieme: una parte facoltativa di Octo esegue calcoli in una sandbox (bubblewrap) dentro il container, che richiede gli *spazi dei nomi utente non privilegiati* sull'host. Se sull'host sono disabilitati, quella sola funzione resta spenta e il resto non cambia.
+- Una cosa tecnica da verificare insieme: una parte facoltativa di Octo esegue calcoli in una sandbox (bubblewrap) dentro il container, che richiede gli *spazi dei nomi utente non privilegiati* sull'host e un container avviato senza il profilo seccomp predefinito e senza le maschere su `/proc` (in Docker: `seccomp=unconfined`, o un profilo scritto apposta, e `systempaths=unconfined`). Se sull'host sono disabilitati, quella sola funzione resta spenta e il resto non cambia.
 - Un secondo punto, che può essere lo stesso host: una macchina **nella rete da cui si raggiunge il data warehouse di NetSuite (DWSI)** senza la VPN personale di un project manager. Lì gira un piccolo lettore che interroga il warehouse in sola lettura e pubblica verso l'API di Octo solo in uscita, in HTTPS, con un token di servizio. L'utente di sola lettura del warehouse resta su quella macchina.
 
 **3. Raggiungibilità dei tracker dei clienti**

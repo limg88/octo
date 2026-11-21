@@ -750,5 +750,17 @@ if (question.includes('#lento')) {
       `args:${args.includes('--restricted') && args.includes('--strict-mcp-config')}`,
     )
   }
-  emit({ type: 'result', is_error: false, result: 'ok', structured_output: answer })
+  emit({
+    type: 'result',
+    is_error: false,
+    result: 'ok',
+    structured_output: answer,
+    // As the real one: what the run used, with the cache of the prompt counted apart.
+    ...(question.includes('#senza-uso')
+      ? {}
+      : {
+          usage: { input_tokens: 1200, output_tokens: 85, cache_read_input_tokens: 400 },
+          total_cost_usd: 0.0123,
+        }),
+  })
 }

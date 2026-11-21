@@ -1,9 +1,18 @@
-import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { IdentityProvider, SignedIn } from '@octo/application'
-import { DomainError, type IdentityClaims, identityOf, type SignInConfig } from '@octo/domain'
+import { DomainError, identityOf, type SignInConfig } from '@octo/domain'
 import { z } from 'zod'
+import {
+  type AuthorityAccess,
+  checkedAddress,
+  type Discovery,
+  discover,
+  signInFailed as failed,
+  getJson,
+} from './authority.ts'
+import { verifiedClaims } from './token.ts'
 
 export type OidcProviderOptions = {
   /** Where the organization signs in, or null when Octo was not told. */
@@ -19,36 +28,16 @@ export type OidcProviderOptions = {
 
 const SCOPE = 'openid profile email offline_access'
 const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000
-const REQUEST_TIMEOUT_MS = 30 * 1000
-/** How far the clock of this computer may be from the one that signed the token. */
-const CLOCK_SKEW_MS = 5 * 60 * 1000
 const LOOPBACK = '127.0.0.1'
 const LOOPBACK_V6 = '::1'
-const SIGNED_WITH = 'RS256'
-const DISCOVERY_PATH = '/.well-known/openid-configuration'
-const MAX_BODY_CHARS = 1024 * 1024
 
-const discoverySchema = z.object({
-  issuer: z.string(),
-  authorization_endpoint: z.string(),
-  token_endpoint: z.string(),
-  jwks_uri: z.string(),
-})
 const tokensSchema = z.object({
   id_token: z.string(),
+  access_token: z.string().optional(),
   refresh_token: z.string().optional(),
 })
-const keysSchema = z.object({
-  keys: z.array(z.object({ kid: z.string(), kty: z.string() }).loose()),
-})
-const tokenHeaderSchema = z.object({ alg: z.string(), kid: z.string() })
-
-type Discovery = z.infer<typeof discoverySchema>
-
-const failed = (detail: string): DomainError => new DomainError('sign_in_failed', detail)
 const base64Url = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64url')
 const random = (): string => base64Url(randomBytes(32))
-const isLoopback = (url: URL): boolean => url.hostname === LOOPBACK || url.hostname === 'localhost'
 
 /** The page the browser shows when the sign-in comes back: the rest happens in Octo. */
 const DONE_PAGE = `<!doctype html><html lang="it"><meta charset="utf-8"><title>Octo</title>
@@ -65,93 +54,12 @@ const DONE_PAGE = `<!doctype html><html lang="it"><meta charset="utf-8"><title>O
 export function createOidcIdentityProvider(options: OidcProviderOptions): IdentityProvider {
   const now = options.now ?? (() => new Date())
 
-  /** An address of the sign-in: of the same site as the authority, and over TLS. */
-  function checked(address: string, authority: URL): URL {
-    let url: URL
-    try {
-      url = new URL(address)
-    } catch {
-      throw failed('address')
-    }
-    const local = options.allowLoopbackAuthority === true && isLoopback(url)
-    if (url.origin !== authority.origin || (url.protocol !== 'https:' && !local)) {
-      throw failed('address')
-    }
-    return url
-  }
-
-  async function getJson(url: URL, init?: RequestInit): Promise<unknown> {
-    let response: Response
-    try {
-      response = await fetch(url, {
-        ...init,
-        redirect: 'error',
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      })
-    } catch {
-      throw failed('unreachable')
-    }
-    const body = (await response.text()).slice(0, MAX_BODY_CHARS)
-    if (!response.ok) throw failed(`status ${response.status}`)
-    try {
-      return JSON.parse(body)
-    } catch {
-      throw failed('answer')
-    }
-  }
-
-  async function discover(config: SignInConfig): Promise<{ authority: URL; found: Discovery }> {
-    let authority: URL
-    try {
-      authority = new URL(config.authority)
-    } catch {
-      throw new DomainError('sign_in_not_configured', 'authority')
-    }
-    const path = `${authority.pathname.replace(/\/$/, '')}${DISCOVERY_PATH}`
-    const document = checked(new URL(path, authority).toString(), authority)
-    const parsed = discoverySchema.safeParse(await getJson(document))
-    if (!parsed.success) throw failed('discovery')
-    return { authority, found: parsed.data }
-  }
-
-  /** The claims of a token, once its signature, its issuer, its audience and its time hold. */
-  async function claimsOf(
-    token: string,
-    config: SignInConfig,
-    authority: URL,
-    found: Discovery,
-    nonce: string | null,
-  ): Promise<IdentityClaims> {
-    const [rawHeader, rawClaims, rawSignature] = token.split('.')
-    if (!rawHeader || !rawClaims || !rawSignature) throw failed('token')
-    let header: z.infer<typeof tokenHeaderSchema>
-    let claims: Record<string, unknown>
-    try {
-      header = tokenHeaderSchema.parse(JSON.parse(Buffer.from(rawHeader, 'base64url').toString()))
-      claims = z
-        .record(z.string(), z.unknown())
-        .parse(JSON.parse(Buffer.from(rawClaims, 'base64url').toString()))
-    } catch {
-      throw failed('token')
-    }
-    if (header.alg !== SIGNED_WITH) throw failed('token algorithm')
-    const keys = keysSchema.safeParse(await getJson(checked(found.jwks_uri, authority)))
-    const key = keys.success ? keys.data.keys.find((entry) => entry.kid === header.kid) : undefined
-    if (!key) throw failed('token key')
-    const signed = verify(
-      'RSA-SHA256',
-      Buffer.from(`${rawHeader}.${rawClaims}`),
-      createPublicKey({ key, format: 'jwk' }),
-      Buffer.from(rawSignature, 'base64url'),
-    )
-    if (!signed) throw failed('token signature')
-    const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
-    const expires = typeof claims.exp === 'number' ? claims.exp * 1000 : 0
-    if (claims.iss !== found.issuer || !audience.includes(config.clientId)) throw failed('token')
-    if (expires + CLOCK_SKEW_MS < now().getTime()) throw failed('token expired')
-    if (nonce !== null && claims.nonce !== nonce) throw failed('token nonce')
-    return claims
-  }
+  const access: AuthorityAccess = { allowLoopback: options.allowLoopbackAuthority === true }
+  const checked = (address: string, authority: URL): URL =>
+    checkedAddress(address, authority, access)
+  /** What is asked of the sign-in: who the person is and, when Octo has an API, a token for it. */
+  const scopeOf = (config: SignInConfig): string =>
+    config.apiScope ? `${SCOPE} ${config.apiScope}` : SCOPE
 
   async function signedIn(
     body: Record<string, string>,
@@ -163,15 +71,29 @@ export function createOidcIdentityProvider(options: OidcProviderOptions): Identi
     const answer = await getJson(checked(found.token_endpoint, authority), {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: config.clientId, scope: SCOPE, ...body }).toString(),
+      body: new URLSearchParams({
+        client_id: config.clientId,
+        scope: scopeOf(config),
+        ...body,
+      }).toString(),
     })
     const tokens = tokensSchema.safeParse(answer)
     if (!tokens.success) throw failed('tokens')
-    const claims = await claimsOf(tokens.data.id_token, config, authority, found, nonce)
+    const claims = await verifiedClaims(tokens.data.id_token, {
+      issuer: found.issuer,
+      audience: config.clientId,
+      keys: () => getJson(checked(found.jwks_uri, authority)),
+      now,
+    })
+    if (nonce !== null && claims.nonce !== nonce) throw failed('token nonce')
     const identity = identityOf(claims, config.tenantId)
     // A person of another organization signed in well, and is not let in.
     if (identity === null) throw new DomainError('sign_in_refused')
-    return { identity, refreshToken: tokens.data.refresh_token ?? null }
+    return {
+      identity,
+      refreshToken: tokens.data.refresh_token ?? null,
+      accessToken: config.apiScope ? (tokens.data.access_token ?? null) : null,
+    }
   }
 
   /** Waits on this computer for the browser to come back with the code of the sign-in. */
@@ -227,7 +149,7 @@ export function createOidcIdentityProvider(options: OidcProviderOptions): Identi
     async signIn(signal) {
       const config = await options.config()
       if (config === null) throw new DomainError('sign_in_not_configured')
-      const { authority, found } = await discover(config)
+      const { authority, found } = await discover(config.authority, access)
       const state = random()
       const nonce = random()
       const verifier = random()
@@ -240,7 +162,7 @@ export function createOidcIdentityProvider(options: OidcProviderOptions): Identi
           response_type: 'code',
           response_mode: 'query',
           redirect_uri: waiting.redirectUri,
-          scope: SCOPE,
+          scope: scopeOf(config),
           state,
           nonce,
           code_challenge: challenge,
@@ -270,7 +192,7 @@ export function createOidcIdentityProvider(options: OidcProviderOptions): Identi
     async renew(refreshToken) {
       const config = await options.config()
       if (config === null) throw new DomainError('sign_in_not_configured')
-      const { authority, found } = await discover(config)
+      const { authority, found } = await discover(config.authority, access)
       const body = { grant_type: 'refresh_token', refresh_token: refreshToken }
       return signedIn(body, config, authority, found, null)
     },
@@ -292,6 +214,7 @@ export function createFixedIdentityProvider(person: {
       tenant,
     },
     refreshToken: null,
+    accessToken: null,
   }
   return {
     configured: async () => ({ authority: 'demo', clientId: 'demo', tenantId: tenant }),
