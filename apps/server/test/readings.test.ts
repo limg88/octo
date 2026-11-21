@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  type Company,
   createAccessPolicy,
   type Ingestion,
   type ServerFeedView,
@@ -165,6 +166,8 @@ describe('the readings of the server, with nobody’s computer on', () => {
       points: {} as SharedPoints,
       ingestion: {} as Ingestion,
       ask: {} as SharedAsk,
+      company: {} as Company,
+      publisher: null,
       web: null,
       webFolder: null,
     }

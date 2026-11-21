@@ -243,6 +243,39 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0006_delegations_units_economics': {
+    async up(db: Kysely<unknown>) {
+      await db.schema.alterTable('shared_project').addColumn('bu', 'text').execute()
+      await db.schema
+        .createTable('delegation')
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('delegate', 'text', (column) => column.notNull())
+        .addColumn('by_id', 'text', (column) => column.notNull())
+        .addColumn('by_name', 'text', (column) => column.notNull())
+        .addColumn('by_address', 'text', (column) => column.notNull())
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .addPrimaryKeyConstraint('delegation_pk', ['project_id', 'delegate'])
+        .execute()
+      await db.schema.createIndex('delegation_of').on('delegation').column('delegate').execute()
+      const amount = sql`numeric(16, 2)`
+      await db.schema
+        .createTable('project_economics')
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('code', 'text', (column) => column.notNull())
+        .addColumn('name', 'text', (column) => column.notNull())
+        .addColumn('ordered', amount)
+        .addColumn('invoiced', amount)
+        .addColumn('recognized', amount)
+        .addColumn('period', 'text', (column) => column.notNull())
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .addPrimaryKeyConstraint('project_economics_pk', ['project_id', 'code'])
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

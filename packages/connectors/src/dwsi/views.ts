@@ -341,6 +341,20 @@ export const ASSIGNED_CODES_QUERY =
   `SELECT p."projectid", p."name" FROM ${DWSI_SCHEMA}."v_project" AS p ` +
   `WHERE p."projectmanager" IN (SELECT "name" FROM me) ORDER BY 1`
 
+/**
+ * The address of the project manager of each of the codes `$1`: who owns a project on the
+ * server. Read by the remote reader only, which is of no person. A code whose manager's name is
+ * of employees with different addresses, or of none with an address, gives nothing: an
+ * ambiguous name binds nobody, as in `BOUND_CODES_QUERY`.
+ */
+export const MANAGERS_QUERY =
+  `SELECT p."projectid", min(lower(e."email")) AS "email" ` +
+  `FROM ${DWSI_SCHEMA}."v_project" AS p ` +
+  `JOIN ${DWSI_SCHEMA}."${EMPLOYEE_VIEW.name}" AS e ON e."name" = p."projectmanager" ` +
+  `WHERE p."projectid" = ANY ($1::text[]) ` +
+  `GROUP BY p."projectid" ` +
+  `HAVING count(*) = count(e."email") AND count(DISTINCT lower(e."email")) = 1 ORDER BY 1`
+
 /** The kind of the evidence of an extraction: system data, classified so at ingestion. */
 export const CATEGORY_KIND: Record<DwsiCategory, DocumentKind> = {
   timesheet: 'timesheet',

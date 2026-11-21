@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runEnvironmentOf, serverConfigOf, workerConfigOf } from '../src/config.ts'
+import { remoteConfigOf, runEnvironmentOf, serverConfigOf, workerConfigOf } from '../src/config.ts'
 
 const ENV = {
   OCTO_DATABASE_URL: 'postgres://octo:segreto@db:5432/octo',
@@ -25,6 +25,7 @@ describe('the configuration of the server', () => {
       sources: { mainKey: null, devEndpoints: {} },
       web: null,
       webFolder: null,
+      publisherKey: null,
       host: '0.0.0.0',
       port: 8080,
     })
@@ -161,5 +162,41 @@ describe('the configuration of the worker', () => {
     expect(() => workerConfigOf({ ...WORKER, OCTO_MASTER_KEY: 'troppo-corta' })).toThrow(
       'The worker is not configured: check OCTO_MASTER_KEY',
     )
+  })
+})
+
+describe('the configuration of the remote reader', () => {
+  const REMOTE = {
+    OCTO_SERVER_URL: 'https://octo.example.test/',
+    OCTO_PUBLISHER_KEY: 'k'.repeat(40),
+    OCTO_DWSI_HOST: 'dwsi.example.test',
+    OCTO_DWSI_DATABASE: 'dwsi',
+    OCTO_DWSI_USER: 'octo_ro',
+    OCTO_DWSI_PASSWORD: 'segreta',
+    OCTO_DWSI_SINCE: '2026-01-01',
+  }
+
+  it('is read from the environment of its host, with a verified connection by default', () => {
+    expect(remoteConfigOf(REMOTE)).toEqual({
+      serverUrl: 'https://octo.example.test',
+      publisherKey: 'k'.repeat(40),
+      warehouse: {
+        host: 'dwsi.example.test',
+        port: 5432,
+        database: 'dwsi',
+        user: 'octo_ro',
+        secret: 'segreta',
+        tls: 'verify_full',
+        since: '2026-01-01',
+        targetFolder: '_octo/fonti/NetSuite',
+      },
+      allowLoopback: false,
+    })
+  })
+
+  it('names what is missing or wrong, and never a value', () => {
+    expect(() =>
+      remoteConfigOf({ ...REMOTE, OCTO_PUBLISHER_KEY: 'corta', OCTO_DWSI_SINCE: 'ieri' }),
+    ).toThrow('The remote reader is not configured: check OCTO_PUBLISHER_KEY, OCTO_DWSI_SINCE')
   })
 })

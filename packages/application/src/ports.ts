@@ -6,10 +6,12 @@ import type {
   ArchivedMail,
   Author,
   Backup,
+  CodeEconomics,
   ConversationTurn,
   DashboardSettings,
   DeckDraft,
   DeckOutline,
+  Delegation,
   DeliverableDraft,
   DeliverableKind,
   DraftAnswer,
@@ -967,7 +969,8 @@ export type Caller = { identity: Identity; roles: readonly string[] }
 /** The roles people have on the shared projects, from whatever gives one. */
 export interface Memberships {
   /** Every role the person has, on every project: none is a person who sees nothing. */
-  of(identity: Identity): Promise<Membership[]>
+  /** `roles`: those of the app the organization gave the person, when a token said them. */
+  of(identity: Identity, roles?: readonly string[]): Promise<Membership[]>
 }
 
 /** One decision of the server on what a person asked to do. */
@@ -1213,4 +1216,29 @@ export interface TicketStates {
 export interface TicketChangeLog {
   record(projectId: string, change: TicketChange): Promise<void>
   of(projectId: string): Promise<TicketChange[]>
+}
+
+/** The delegations the owners of the shared projects gave. */
+export interface Delegations {
+  give(projectId: string, delegation: Delegation): Promise<void>
+  takeBack(projectId: string, delegate: string): Promise<void>
+  /** Those that hold: given by somebody who still owns the project. */
+  of(projectId: string): Promise<Delegation[]>
+}
+
+/** What the remote reader of the company system publishes about the shared projects. */
+export interface CompanyRecords {
+  /** Who manages each project code of the project, in place of who did: all or nothing. */
+  setOwners(projectId: string, owners: readonly string[]): Promise<void>
+  /** The economics of the codes of a project for a period, in place of what was there: all or nothing. */
+  setEconomics(
+    projectId: string,
+    period: string,
+    codes: readonly CodeEconomics[],
+    at: Date,
+  ): Promise<void>
+  economics(
+    projectId: string,
+  ): Promise<{ codes: CodeEconomics[]; published: { period: string; at: string } | null }>
+  setUnit(projectId: string, unit: string | null): Promise<void>
 }

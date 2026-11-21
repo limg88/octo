@@ -37,6 +37,7 @@ import {
   type DwsiCategory,
   type DwsiView,
   EMPLOYEE_VIEW,
+  MANAGERS_QUERY,
   STANDARD_COST_VIEW,
   STANDARD_COSTS_QUERY,
   SYNC_TABLE,
@@ -324,6 +325,12 @@ export type DwsiConnector = Connector<DwsiConfig, DwsiCursor> & {
    */
   assigned(ctx: ConnectorContext<DwsiConfig>): Promise<PerimeterOption[]>
   /**
+   * The address of the project manager of each code of the source, where the warehouse names
+   * one without doubt. For the remote reader, which reads for no person: it tells the server
+   * who owns what, and reads nothing else this way.
+   */
+  managers(ctx: ConnectorContext<DwsiConfig>): Promise<Array<{ code: string; email: string }>>
+  /**
    * The name and the ordered amount of the chosen projects bound to the PM who owns the source.
    * Read only when the PM asks for them.
    */
@@ -516,6 +523,21 @@ export function createDwsiConnector(options: DwsiConnectorOptions = {}): DwsiCon
             const name = typeof r.name === 'string' ? cutToCharacters(r.name.trim(), 200) : ''
             return { id: prjOption(code), label: name ? `${code} · ${name}` : code }
           })
+      })
+    },
+
+    async managers(ctx) {
+      const codes = codesOf(ctx)
+      return withSession(ctx, async (session) => {
+        const rows = await session.query(MANAGERS_QUERY, [codes])
+        return rows.flatMap((row) =>
+          typeof row.projectid === 'string' &&
+          codes.includes(row.projectid) &&
+          typeof row.email === 'string' &&
+          ADDRESS.test(row.email)
+            ? [{ code: row.projectid, email: row.email }]
+            : [],
+        )
       })
     },
 

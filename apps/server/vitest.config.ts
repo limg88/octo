@@ -13,7 +13,12 @@ export default defineConfig({
       '**/node_modules/**',
       ...(hasTestDatabase
         ? []
-        : ['test/ingestion.test.ts', 'test/asking.test.ts', 'test/readings.test.ts']),
+        : [
+            'test/ingestion.test.ts',
+            'test/asking.test.ts',
+            'test/readings.test.ts',
+            'test/company.test.ts',
+          ]),
     ],
     testTimeout: 30_000,
   },

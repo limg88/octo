@@ -72,8 +72,8 @@ describe('the adapters of access on Postgres', () => {
     const projects = createPgSharedProjects(database.db)
 
     expect(await projects.byIds(['boreale', 'aurora', 'sparito'])).toEqual([
-      { id: 'aurora', name: 'Aurora', codes: ['AUR-1', 'AUR-2'] },
-      { id: 'boreale', name: 'Boreale', codes: [] },
+      { id: 'aurora', name: 'Aurora', codes: ['AUR-1', 'AUR-2'], bu: null },
+      { id: 'boreale', name: 'Boreale', codes: [], bu: null },
     ])
     expect(await projects.byIds([])).toEqual([])
   })
