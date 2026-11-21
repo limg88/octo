@@ -82,6 +82,12 @@ export interface FakeJira {
   now: Date | null
   /** Paths that answer with this status once. */
   failNext: Map<string, number>
+  /** The states an issue may go to, whatever state it is in. */
+  workflow: string[]
+  /** Takes the next step asked and then answers with a failure: the outcome is not known. */
+  loseNextStep: boolean
+  /** The steps taken, in the order they came. */
+  moved: Array<{ key: string; to: string }>
   /** The JQL of every search received. */
   searches: string[]
   /** The `fields` of every search received. */
@@ -130,6 +136,9 @@ export async function startFakeJira(options: FakeJiraOptions): Promise<FakeJira>
     unindexed: new Set(),
     now: null,
     failNext: new Map(),
+    workflow: ['To Do', 'In Progress', 'Done'],
+    loseNextStep: false,
+    moved: [],
     searches: [],
     fieldLists: [],
   }
@@ -256,6 +265,35 @@ export async function startFakeJira(options: FakeJiraOptions): Promise<FakeJira>
       })
       return
     }
+    // The other thing that is written: the step that moves one issue to another state.
+    const stepPath = /^\/rest\/api\/3\/issue\/([^/]+)\/transitions$/.exec(path)
+    if (req.method === 'POST' && stepPath) {
+      if (req.headers.authorization !== expected) {
+        json(res, 401, { errorMessages: ['Client must be authenticated to access this resource.'] })
+        return
+      }
+      const issue = options.issues.find((i) => i.key === stepPath[1])
+      let sent = ''
+      req.on('data', (chunk) => {
+        sent += chunk
+      })
+      req.on('end', () => {
+        const to = fake.workflow[Number(JSON.parse(sent).transition?.id)]
+        if (!issue || to === undefined) {
+          json(res, 400, { errorMessages: ['no such step'] })
+          return
+        }
+        issue.fields.status = { name: to }
+        fake.moved.push({ key: issue.key, to })
+        if (fake.loseNextStep) {
+          fake.loseNextStep = false
+          json(res, 502, { errorMessages: ['the answer was lost'] })
+          return
+        }
+        res.writeHead(204).end()
+      })
+      return
+    }
     if (req.method !== 'GET') {
       json(res, 405, { errorMessages: ['method not allowed'] })
       return
@@ -339,6 +377,26 @@ export async function startFakeJira(options: FakeJiraOptions): Promise<FakeJira>
     }
     if (path === `${API}/search/jql`) {
       search(url, res)
+      return
+    }
+    // One issue by its key: its state, and the states it may go to.
+    const byKey = new RegExp(`^${API}/issue/([A-Z][A-Z0-9_]*-\\d+)(/transitions)?$`).exec(path)
+    if (byKey) {
+      const issue = options.issues.find((i) => i.key === byKey[1])
+      if (!issue) {
+        json(res, 404, { errorMessages: ['Issue does not exist'] })
+        return
+      }
+      if (byKey[2]) {
+        const transitions = fake.workflow.map((name, id) => ({
+          id: String(id),
+          name,
+          to: { name },
+        }))
+        json(res, 200, { transitions })
+        return
+      }
+      json(res, 200, { id: issue.id, key: issue.key, fields: { status: issue.fields.status } })
       return
     }
     const commentPath = new RegExp(`^${API}/issue/(\\d+)/comment$`).exec(path)

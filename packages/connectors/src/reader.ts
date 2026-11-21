@@ -6,6 +6,7 @@ import { ConnectorError } from './errors.ts'
 import {
   createJiraConnector,
   type JiraConnector,
+  type JiraIssueState,
   type JiraTrackerOptions,
   type NewJiraIssue,
 } from './jira/connector.ts'
@@ -75,6 +76,22 @@ export interface ConnectorReader {
     issues: readonly NewJiraIssue[],
     signal: AbortSignal,
   ): Promise<Array<{ key: string } | { error: string }>>
+  /** The state of one issue of a Jira source and the states it may go to. Writes nothing. */
+  issueState(
+    source: Omit<ReadableSource, 'kind'>,
+    key: string,
+    signal: AbortSignal,
+  ): Promise<JiraIssueState>
+  /**
+   * Moves one issue of a Jira source by one of its steps, because the PM confirmed exactly that.
+   * The client it uses may reach that issue only.
+   */
+  moveIssue(
+    source: Omit<ReadableSource, 'kind'>,
+    key: string,
+    stepId: string,
+    signal: AbortSignal,
+  ): Promise<void>
   /**
    * Every work item of an Azure DevOps source, or every issue of a Jira one, as it is now: read
    * only when the PM asks.
@@ -277,6 +294,30 @@ export function createConnectorReader(options: ConnectorReaderOptions = {}): Con
           return outcomes
         },
         () => jira.writeRules(config),
+      )
+    },
+
+    async issueState(source, key, signal) {
+      const config = connectors.jira.parseConfig(source.config)
+      const jira = connectors.jira as unknown as JiraConnector
+      return withContext(
+        'jira',
+        { ...source, config },
+        signal,
+        (_connector, ctx) => jira.issueState(ctx as never, key),
+        () => jira.stateRules(config, key),
+      )
+    },
+
+    async moveIssue(source, key, stepId, signal) {
+      const config = connectors.jira.parseConfig(source.config)
+      const jira = connectors.jira as unknown as JiraConnector
+      return withContext(
+        'jira',
+        { ...source, config },
+        signal,
+        (_connector, ctx) => jira.moveIssue(ctx as never, key, stepId),
+        () => jira.stateRules(config, key),
       )
     },
 

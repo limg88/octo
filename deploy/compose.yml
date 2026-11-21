@@ -37,6 +37,9 @@ services:
       # The same budget the worker counts with: the server refuses a question over the cap.
       OCTO_LLM_MONTHLY_CAP_USD: ${OCTO_LLM_MONTHLY_CAP_USD:-}
       OCTO_LLM_RESERVATION_USD: ${OCTO_LLM_RESERVATION_USD:-}
+      # The main key of the credentials of the sources: the server seals them, the worker opens
+      # them. Without it nobody can give a credential and no source is read.
+      OCTO_MASTER_KEY: ${OCTO_MASTER_KEY:-}
     volumes:
       - data:/data
     ports:
@@ -47,7 +50,8 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # The only container that runs the model. It reaches the provider and nothing listens on it.
+  # The only container that runs the model and reads the sources. It reaches the provider and the
+  # trackers of the projects, and nothing listens on it.
   worker:
     build:
       context: ..
@@ -60,6 +64,8 @@ services:
       OCTO_LLM_MONTHLY_CAP_USD: ${OCTO_LLM_MONTHLY_CAP_USD:-}
       OCTO_LLM_RESERVATION_USD: ${OCTO_LLM_RESERVATION_USD:-}
       OCTO_RUN_CONCURRENCY: ${OCTO_RUN_CONCURRENCY:-}
+      OCTO_MASTER_KEY: ${OCTO_MASTER_KEY:-}
+      OCTO_READINGS_CRON: ${OCTO_READINGS_CRON:-}
     volumes:
       - data:/data
     depends_on:

@@ -93,6 +93,43 @@ export type Database = {
     cache_read_tokens: Generated<string>
     cost_usd: string
   }
+  /** The credential a person gave for a source of a project, sealed: never readable here. */
+  source_credential: {
+    project_id: string
+    source: string
+    person_id: string
+    /** Who gave it, as the organization names them: the role is asked again before each use. */
+    person: unknown
+    /** The name the person enters the system with, when it is not their own address. */
+    account: string | null
+    sealed: string
+    at: Date
+  }
+  /** How the last reading of a feed of a project went on the server. */
+  source_reading: {
+    project_id: string
+    feed: string
+    at: Date
+    outcome: string
+    written: number
+    unchanged: number
+    by_id: string
+    by_name: string
+    error: string | null
+  }
+  /** A change of state of a ticket a person confirmed, with what the tracker said of it. */
+  ticket_change: {
+    entry: Generated<string>
+    project_id: string
+    key: string
+    from_state: string
+    to_state: string
+    outcome: string
+    now_state: string
+    by_id: string
+    by_name: string
+    at: Date
+  }
   audit_event: {
     id: Generated<string>
     at: Date

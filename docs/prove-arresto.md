@@ -95,4 +95,4 @@ Non eseguibile da qui: serve la registrazione nel tenant e un telefono. Voce A1.
 
 ## Da decidere
 
-1. **Recinto sul server** (da S2): provato il 21/11/2026 il profilo scritto apposta. Toglie `seccomp=unconfined`, non `systempaths=unconfined`. Deciso il 21/11/2026 di offrirli con il profilo del recinto e `systempaths=unconfined`; **sospeso lo stesso giorno** dal quarto esito di S2: il recinto non impedisce a una corsa con calcoli di leggere i progetti degli altri. Oggi sul server non sono offerti. **Da decidere**: restare così nel pilota, oppure mettere in piano un isolamento per corsa.
+1. **Recinto sul server** (da S2): provato il 21/11/2026 il profilo scritto apposta. Toglie `seccomp=unconfined`, non `systempaths=unconfined`. Deciso il 21/11/2026 di offrirli con il profilo del recinto e `systempaths=unconfined`; **sospeso lo stesso giorno** dal quarto esito di S2: il recinto non impedisce a una corsa con calcoli di leggere i progetti degli altri. **Deciso il 21/11/2026: nel pilota il server resta senza calcoli.** «Con calcoli» e gli script dei deliverable restano del desktop; un isolamento per corsa non è in piano.

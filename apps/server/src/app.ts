@@ -3,12 +3,14 @@ import {
   type AccessPolicy,
   type Caller,
   type Ingestion,
+  type ServerReadings,
   type SessionView,
   type SharedAsk,
   type SharedPoints,
   type SharedProjects,
   type SharedProjectView,
   sharedProjectsOf,
+  type TicketChanges,
 } from '@octo/application'
 import {
   type Action,
@@ -46,11 +48,15 @@ export type AppDeps = {
   /** Who calls, from the token they sent; throws a `sign_in_*` DomainError for a token refused. */
   verify: (token: string) => Promise<Caller>
   policy: AccessPolicy
-  projects: SharedProjects
+  projects: Pick<SharedProjects, 'byIds'>
   today: TodayOnServer
   ingestion: Ingestion
   points: SharedPoints
   ask: SharedAsk
+  /** The readings of the sources; null: the server has no main key to keep credentials with. */
+  readings: ServerReadings | null
+  /** The changes of state of the tickets; null as the readings, for the same reason. */
+  tickets: TicketChanges | null
   /** How often a question that waits is looked at again for who follows it; for the tests. */
   pollMs?: number
   /** What the web app is told to sign in; null: the server has no web app. */
@@ -66,6 +72,7 @@ const MAX_PART_BYTES = 64 * 1024 * 1024
 
 /** The longest question taken: far more than a person writes, far less than a document. */
 const MAX_QUESTION_CHARS = 20_000
+const MAX_PATH_CHARS = 1024
 
 const openingSchema = z.object({
   source: z.string(),
@@ -96,6 +103,16 @@ const questionSchema = z.object({
   conversationId: z.string().min(1).nullish(),
   compute: z.boolean().optional(),
 })
+/** The longest credential taken: more than any token of the systems read. */
+const MAX_SECRET_CHARS = 4096
+const credentialSchema = z.object({
+  secret: z.string().min(1).max(MAX_SECRET_CHARS),
+  account: z.string().max(MAX_PATH_CHARS).nullish(),
+})
+const MAX_STATE_CHARS = 200
+const state = z.string().min(1).max(MAX_STATE_CHARS)
+const stateAskedSchema = z.object({ to: state })
+const stateConfirmedSchema = z.object({ from: state, to: state })
 const sourceSchema = z.object({
   path: z.string().min(1),
   revision: z.coerce.number().int().min(1).optional(),
@@ -391,6 +408,66 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const { path, revision } = sent(sourceSchema, request.query, 'path_outside_project')
       return deps.ask.source(pointOf(request).projectId, path, revision ?? null)
     },
+  )
+
+  // The feeds the server reads by itself. Each person gives their own credential: it is checked
+  // against the system, kept sealed, and never sent back.
+  const FEEDS = `${API}projects/:projectId/feeds`
+  const readings = (): ServerReadings => {
+    if (deps.readings === null) throw new DomainError('secret_store_unavailable')
+    return deps.readings
+  }
+  const feedOf = (request: FastifyRequest) => (request.params as { feed: string }).feed
+
+  app.get(FEEDS, { config: { action: 'project.work' } }, async (request) =>
+    readings().view(await grantedProject(request), callerOf(request).identity.id),
+  )
+
+  app.put(`${FEEDS}/:feed/credential`, { config: { action: 'project.work' } }, async (request) => {
+    const project = await grantedProject(request)
+    const { identity } = callerOf(request)
+    const given = sent(credentialSchema, request.body, 'secret_value_invalid')
+    await readings().keepCredential(project, identity, feedOf(request), given.secret, given.account)
+    return readings().view(project, identity.id)
+  })
+
+  app.delete(
+    `${FEEDS}/:feed/credential`,
+    { config: { action: 'project.work' } },
+    async (request) => {
+      const project = await grantedProject(request)
+      const { id } = callerOf(request).identity
+      await readings().forgetCredential(project, id, feedOf(request))
+      return readings().view(project, id)
+    },
+  )
+
+  // The one thing Octo changes in a tracker beside creating tickets: the state of a ticket of the
+  // internal Jira. Proposed first, changed only when who asks confirms what they were shown.
+  const TICKET = `${API}projects/:projectId/tickets/:key/state`
+  const INVALID_CHANGE = 'ticket_change_invalid'
+  const tickets = (): TicketChanges => {
+    if (deps.tickets === null) throw new DomainError('secret_store_unavailable')
+    return deps.tickets
+  }
+  const ticketOf = (request: FastifyRequest) => request.params as { projectId: string; key: string }
+
+  app.post(`${TICKET}/proposal`, { config: { action: 'project.work' } }, (request) => {
+    const { projectId, key } = ticketOf(request)
+    const { to } = sent(stateAskedSchema, request.body, INVALID_CHANGE)
+    return tickets().propose(projectId, callerOf(request).identity, key, to)
+  })
+
+  app.post(TICKET, { config: { action: 'project.work' } }, (request) => {
+    const { projectId, key } = ticketOf(request)
+    const confirmed = sent(stateConfirmedSchema, request.body, INVALID_CHANGE)
+    return tickets().confirm(projectId, callerOf(request).identity, { key, ...confirmed })
+  })
+
+  app.get(
+    `${API}projects/:projectId/ticket-changes`,
+    { config: { action: 'project.work' } },
+    (request) => tickets().history(pointOf(request).projectId),
   )
 
   if (deps.webFolder !== null) void app.register(fastifyStatic, { root: deps.webFolder })

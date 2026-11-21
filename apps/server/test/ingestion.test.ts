@@ -129,6 +129,8 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
         clock: { now: () => new Date() },
       }),
       ask: {} as SharedAsk,
+      readings: null,
+      tickets: null,
       web: null,
       webFolder: null,
     })

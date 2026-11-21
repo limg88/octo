@@ -41,6 +41,8 @@ const NOT_USED = {
   ingestion: NO_INGESTION,
   points: NO_POINTS,
   ask: {} as SharedAsk,
+  readings: null,
+  tickets: null,
   web: null,
   webFolder: null,
 }
@@ -97,6 +99,8 @@ describe('the API of the server', () => {
         view: async () => ({ register: NO_OPEN_POINTS, versions: { 'p-1': 2 } }),
       },
       ask: {} as SharedAsk,
+      readings: null,
+      tickets: null,
       web: WEB,
       webFolder,
     })

@@ -133,6 +133,23 @@ export function jiraWriteRules(endpoint: JiraEndpoint): HttpRule[] {
   ]
 }
 
+/** The key of an issue as Jira writes it: nothing else is ever put in the path of a call. */
+export const JIRA_ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,31}-\d{1,10}$/
+
+/**
+ * The calls that change the state of one issue, and no other: its state, the states it may go
+ * to, and the step that moves it. A client apart, made for the one moment the PM confirms.
+ */
+export function jiraStateRules(endpoint: JiraEndpoint, key: string): HttpRule[] {
+  const host = endpoint.host
+  const issue = lit(...endpoint.prefix, 'rest', 'api', '3', 'issue', key)
+  return [
+    { method: 'GET', host, path: issue },
+    { method: 'GET', host, path: [...issue, ...lit('transitions')] },
+    { method: 'POST', host, path: [...issue, ...lit('transitions')] },
+  ]
+}
+
 /** A URL of the API: the endpoint, its prefix, `rest/api/3`, the segments and the query. */
 export function apiUrl(
   endpoint: JiraEndpoint,

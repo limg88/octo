@@ -1,6 +1,7 @@
 import type {
   FeedReader,
   ProjectOrdersReader,
+  TicketStates,
   TicketWriter,
   TimesheetReader,
   TrackerHoursReader,
@@ -716,6 +717,38 @@ export function createJiraTicketWriter(options: ConnectorFeedOptions = {}): Tick
         return outcomes.map((outcome) =>
           'key' in outcome ? outcome : { error: codeOf(outcome.error) },
         )
+      } catch (error) {
+        throw failure(error)
+      }
+    },
+  }
+}
+
+/**
+ * The state of one ticket of the internal Jira, through the connector and with the credential
+ * the feed reads with. The client that changes it may reach that ticket only.
+ */
+export function createJiraTicketStates(options: ConnectorFeedOptions = {}): TicketStates {
+  const trackers = createConnectorReader(
+    options.devEndpoints ? { devEndpoints: options.devEndpoints } : {},
+  )
+  const sourceOf = async (config: JiraFeedConfig, secret: string) => {
+    const { config: raw, scope } = await jiraTracker(trackers, config, secret, options)
+    return { ...(await trackers.connect('jira', raw, secret, scope)), secret }
+  }
+  return {
+    async read(config, secret, key) {
+      try {
+        const source = await sourceOf(config, secret)
+        return await trackers.issueState(source, key, new AbortController().signal)
+      } catch (error) {
+        throw failure(error)
+      }
+    },
+    async move(config, secret, key, stepId) {
+      try {
+        const source = await sourceOf(config, secret)
+        await trackers.moveIssue(source, key, stepId, new AbortController().signal)
       } catch (error) {
         throw failure(error)
       }

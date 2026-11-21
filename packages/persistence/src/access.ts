@@ -52,5 +52,12 @@ export function createPgSharedProjects(db: OctoDatabase): SharedProjects {
         .orderBy('name')
         .execute()
     },
+    all() {
+      return db
+        .selectFrom('shared_project')
+        .select(['id', 'name', 'codes'])
+        .orderBy('name')
+        .execute()
+    },
   }
 }

@@ -200,3 +200,12 @@ Esiti in `prove-arresto.md`.
 | A6.2 | La chiave a consumo non arriva a ciò che una corsa esegue | Con `OCTO_LLM_API_KEY`: `bash deploy/prove/run.sh s2` (la prova ostile cerca la credenziale nell'ambiente) | `credential_in_environment: false` anche con la chiave a consumo. Riguarda solo le corse con calcoli, che sul server oggi non sono offerte | da fare |
 | A6.3 | La vista della corsa su un progetto di misura vera | Su un progetto sintetico di qualche migliaio di file, sul volume del server | Il tempo per aprire la vista è scritto; i collegamenti fisici funzionano sul volume (altrimenti i file sono copiati, ed è scritto quanto costa) | da fare |
 | A6.4 | Tetto del mese e quota riservata del pilota | Dopo A6.1, con il costo medio vero | Sono scritti i valori di `OCTO_LLM_MONTHLY_CAP_USD` e `OCTO_LLM_RESERVATION_USD` scelti per il pilota (oggi 50 e 0,5 dollari, non misurati) | da fare |
+
+## A7 — letture a PC spento
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A7.1 | Il worker raggiunge i tracker veri | Dall'host dei container: una credenziale vera di Jira data all'API, poi una lettura | Lo stato è `read` e i ticket sono nella cartella sul server; se la rete dell'host non esce verso Atlassian o Azure DevOps, è scritto che cosa aprire | da fare |
+| A7.2 | Azure DevOps e Confluence dal server | Come A7.1, con un PAT di Azure DevOps e un token di Confluence | Le tre fonti si leggono; per ciascuna è scritto con quale account si entra | da fare |
+| A7.3 | Il cambio di stato sul Jira interno vero | Su un ticket di prova: proposta, conferma, rilettura | Il ticket cambia stato e l'esito registrato è `done`; il token usato ha solo i permessi che servono | da fare |
+| A7.4 | La chiave principale sull'host | Con l'IT: dove sta `OCTO_MASTER_KEY` (archivio dei segreti dell'host), chi la può leggere, come si ruota | È scritto dove sta e che non è nelle copie del database; provata una rotazione, o scritto che le persone ridanno le credenziali | da fare |
