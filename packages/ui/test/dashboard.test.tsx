@@ -427,6 +427,33 @@ describe('dashboard', () => {
     expect(screen.getByText(text.trendNumbers).closest('details')?.open).toBe(false)
   })
 
+  it('asks for no reading and opens no settings on a shared project: the server reads by itself', async () => {
+    const api = fakeApi()
+    render(<DashboardView api={api} project={project} now={now} local={false} />)
+
+    await screen.findByRole('button', { name: /8 settimane/ })
+    expect(screen.queryByRole('button', { name: /Leggi da/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: text.settings })).toBeNull()
+  })
+
+  it('says how the dashboard of a shared project will come, while the server has read no tracker', async () => {
+    const waiting = text.waitingForServer
+    const unset = fakeApi({ dashboardSettings: async () => ok({ ...configured, exportPath: '' }) })
+    const first = render(<DashboardView api={unset} project={project} now={now} local={false} />)
+    expect(await screen.findByText(waiting)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Leggi da/ })).toBeNull()
+    first.unmount()
+
+    const unread = fakeApi({
+      dashboardView: async () => ({
+        ok: false as const,
+        code: 'tracker_export_missing' as const,
+      }),
+    })
+    render(<DashboardView api={unread} project={project} now={now} local={false} />)
+    expect(await screen.findByText(waiting)).toBeTruthy()
+  })
+
   it('offers the reading first and the file second, folded when no export is found', async () => {
     const api = fakeApi({
       dashboardSettings: vi.fn(async () => ok(DEFAULT_DASHBOARD_SETTINGS)),

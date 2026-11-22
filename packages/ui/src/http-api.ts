@@ -54,6 +54,25 @@ export type ServerApi = Pick<
   | 'reviseDeliverable'
   | 'approveDeliverable'
   | 'deliverableInstructions'
+  | 'projectIndicators'
+  | 'decideToday'
+  | 'muteTodayKind'
+  | 'setMailTurn'
+  | 'saveOwnAddresses'
+  | 'setTodayNotify'
+  | 'markTodaySeen'
+  | 'dashboardView'
+  | 'dashboardSettings'
+  | 'openTrackerItem'
+  | 'dashboardCandidates'
+  | 'refreshTrackerSnapshot'
+  | 'serverFeeds'
+  | 'keepFeedCredential'
+  | 'forgetFeedCredential'
+  | 'delegations'
+  | 'delegate'
+  | 'takeBackDelegation'
+  | 'nameUnit'
 >
 
 /** The page of the day as the server sends it: with the version each open point is at. */
@@ -63,6 +82,7 @@ type ServedToday = TodayView & { pointVersions?: Record<string, number> }
 type SharedVersion = Versioned<SharedDeliverable>
 /** How often a writing in line is looked at again. */
 const WRITING_POLL_MS = 700
+const WEB_ADDRESS = /^https?:\/\//i
 
 export type HttpApiDeps = {
   /** Where the server is; empty: where the page itself comes from. */
@@ -71,6 +91,8 @@ export type HttpApiDeps = {
   fetch: typeof fetch
   /** How often a writing in line is looked at again; for the tests. */
   pollMs?: number
+  /** Opens an address of a tracker for the person: in a new page of the browser. */
+  open?: (address: string) => void
 }
 
 const UNAUTHORIZED = 401
@@ -84,6 +106,8 @@ const listed = (project: SharedProjectView): Project => ({
   name: project.name,
   folder: '',
   addedAt: '',
+  shared: true,
+  role: project.role,
 })
 
 /**
@@ -225,6 +249,17 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return projects.ok ? { ok: true, value: projects.value.map(listed) } : projects
     },
     todayView: (projectId) => page(projectId, get(`${of(projectId)}/today`)),
+    decideToday: (projectId, key, state, until) =>
+      page(projectId, call('POST', `${of(projectId)}/today/decisions`, { key, state, until })),
+    muteTodayKind: (projectId, kind, muted) =>
+      page(projectId, call('PUT', `${of(projectId)}/today/muted`, { kind, muted })),
+    setMailTurn: (projectId, key, turn) =>
+      page(projectId, call('PUT', `${of(projectId)}/today/mail-turns`, { key, turn })),
+    saveOwnAddresses: (projectId, addresses) =>
+      page(projectId, call('PUT', `${of(projectId)}/today/addresses`, { addresses })),
+    setTodayNotify: (projectId, notify) =>
+      page(projectId, call('PUT', `${of(projectId)}/today/notify`, { notify })),
+    markTodaySeen: (projectId) => call('POST', `${of(projectId)}/today/seen`),
     addOpenPoint: (projectId, point) =>
       page(projectId, call('POST', `${of(projectId)}/open-points`, point)),
     updateOpenPoint: (projectId, pointId, change) =>
@@ -291,6 +326,40 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       const path = `${DELIVERABLES(projectId, deliverableId)}/approval`
       return readOne(projectId, await call<SharedVersion>('POST', path, { expected }))
     },
+    dashboardView(projectId, range, sprint) {
+      const query = new URLSearchParams({ ...range, ...(sprint ? { sprint } : {}) })
+      return get(`${of(projectId)}/dashboard?${query}`)
+    },
+    // The server reads the tracker by itself, at its hours: the page asks for no reading.
+    refreshTrackerSnapshot: async () => ({ ok: true, value: null }),
+    dashboardCandidates: async () => ({ ok: true, value: { exports: [], histories: [] } }),
+    dashboardSettings: (projectId) => get(`${of(projectId)}/dashboard/settings`),
+    async openTrackerItem(projectId, id) {
+      const found = await get<{ url: string | null }>(
+        `${of(projectId)}/dashboard/items/${encodeURIComponent(id)}`,
+      )
+      if (!found.ok) return found
+      // Only an address of the web is opened: what a tracker is reached at.
+      const address =
+        found.value.url !== null && WEB_ADDRESS.test(found.value.url) ? found.value.url : null
+      if (address !== null) deps.open?.(address)
+      return { ok: true, value: address !== null }
+    },
+    projectIndicators: (projectId) => get(`${of(projectId)}/indicators`),
+    serverFeeds: (projectId) => get(`${of(projectId)}/feeds`),
+    keepFeedCredential: (projectId, feed, secret, account) =>
+      call('PUT', `${of(projectId)}/feeds/${encodeURIComponent(feed)}/credential`, {
+        secret,
+        account,
+      }),
+    forgetFeedCredential: (projectId, feed) =>
+      call('DELETE', `${of(projectId)}/feeds/${encodeURIComponent(feed)}/credential`),
+    delegations: (projectId) => get(`${of(projectId)}/delegations`),
+    delegate: (projectId, address) =>
+      call('POST', `${of(projectId)}/delegations`, { delegate: address }),
+    takeBackDelegation: (projectId, address) =>
+      call('DELETE', `${of(projectId)}/delegations/${encodeURIComponent(address)}`),
+    nameUnit: (projectId, unit) => call('PUT', `${of(projectId)}/unit`, { unit }),
     // What a person adds to how a kind is written is of a computer, for now: here, nothing.
     deliverableInstructions: async () => ({ ok: true, value: '' }),
     // The server reads the sources by itself from its own increment: until then, never.

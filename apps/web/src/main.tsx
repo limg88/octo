@@ -29,6 +29,7 @@ async function start(): Promise<void> {
     origin: '',
     signIn,
     fetch: (input, init) => window.fetch(input, init),
+    open: (address) => window.open(address, '_blank', 'noopener'),
   })
   const root = document.getElementById('root')
   if (root) {

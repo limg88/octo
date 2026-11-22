@@ -1361,6 +1361,8 @@ export const messages = {
       jira: 'Azure DevOps non è collegato a questo progetto: leggo da Jira le issue dei progetti indicati in «Impostazioni», con il tuo token personale di sola lettura, e per bug e storie anche i cambi di stato e i commenti. Le tengo in un file del progetto e il cruscotto si calcola da lì. Può volerci qualche minuto.',
     },
     readTracker: (tracker: string) => `Leggi da ${tracker}`,
+    waitingForServer:
+      'Il cruscotto di un progetto condiviso si calcola da ciò che il server legge dal tracker. Non c’è ancora una lettura: dai la tua credenziale del tracker in «Impostazioni», e arriva con la prossima.',
     readingTracker: (tracker: string) => `Sto leggendo ${tracker}…`,
     trackerRead: (items: number, withHistory: number, when: string) =>
       `Lette ${items} voci, ${withHistory} con la cronologia, alle ${when}`,
@@ -1885,6 +1887,60 @@ export const messages = {
     acceptOf: (heard: string) => `Aggiungi al glossario: ${heard}`,
     dismiss: 'Scarta',
     dismissOf: (heard: string) => `Scarta la proposta: ${heard}`,
+  },
+  serverSheet: {
+    loading: 'Leggo le cifre…',
+    nothing:
+      'Il sistema aziendale non ha ancora pubblicato le cifre di questo progetto: arrivano con la prossima lettura.',
+    asOf: (period: string) => `Cifre del sistema aziendale, periodo ${period}.`,
+    code: 'Commessa',
+    ordered: 'Ordinato',
+    invoiced: 'Fatturato',
+    toInvoice: 'Da fatturare',
+    recognized: 'Ricavo riconosciuto',
+    recognizedShare: 'Riconosciuto sull’ordinato',
+    total: 'Totale',
+    unknown: 'non noto',
+    computed: 'Somme e rapporti sono calcolati dal codice, non da Claude.',
+  },
+  serverSources: {
+    feeds: 'Fonti lette dal server',
+    feedsHint:
+      'Il server legge queste fonti da solo, anche a computer spento, con la credenziale di chi lavora sul progetto. La tua è verificata, custodita cifrata e non viene più mostrata.',
+    feedsOff:
+      'Su questo server le letture automatiche non sono attive: manca la chiave con cui custodire le credenziali.',
+    feedNames: { jira: 'Jira', ado: 'Azure DevOps', confluence: 'Confluence' } as Record<
+      string,
+      string
+    >,
+    outcome: (last: { outcome: string; by: { name: string }; at: string } | null) => {
+      if (last === null) return 'mai letta'
+      const day = new Date(last.at).toLocaleString('it-IT', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      })
+      if (last.outcome === 'read') return `letta il ${day}`
+      if (last.outcome === 'no_news') return `letta il ${day}, nessuna novità`
+      if (last.outcome === 'credential_expired') {
+        return `credenziale rifiutata il ${day}: la deve rinnovare ${last.by.name}`
+      }
+      return `lettura non riuscita il ${day}`
+    },
+    holders: (names: string[]) => `con la credenziale di ${names.join(', ')}`,
+    secret: 'Token o credenziale',
+    account: 'Account con cui entri, se non è il tuo indirizzo aziendale',
+    give: 'Dai la tua credenziale',
+    renew: 'Rinnova la tua credenziale',
+    keep: 'Verifica e custodisci',
+    forget: 'Togli la mia',
+    delegations: 'Deleghe',
+    delegationsHint:
+      'Chi è delegato lavora sul progetto come il titolare, tranne delegare. La delega cade se chi l’ha data non è più titolare.',
+    noDelegations: 'Nessuna delega.',
+    givenBy: (name: string) => `delegato da ${name}`,
+    delegate: 'Indirizzo aziendale della persona da delegare',
+    giveDelegation: 'Delega',
+    takeBack: 'Togli la delega',
   },
   /** Beside the name of a project that lives on the server, in the list of a computer. */
   sharedProject: 'condiviso',

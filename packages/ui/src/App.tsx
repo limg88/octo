@@ -22,16 +22,18 @@ import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
 import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
 import { SectionNav } from './SectionNav.tsx'
+import { ServerSheetView } from './ServerSheetView.tsx'
+import { ServerSourcesView } from './ServerSourcesView.tsx'
 import { SignIn } from './SignIn.tsx'
 import { type SourceAsked, SourceReader } from './SourceReader.tsx'
 import {
   KEPT_SECTIONS,
   listedSection,
   SECTION_LABELS,
-  SERVED_BY_SERVER,
   SERVED_ON_DESKTOP,
   type Section,
   type Served,
+  servedByServerAs,
 } from './sections.ts'
 import { readableHere } from './source-text.ts'
 import { ThemeToggle } from './ThemeToggle.tsx'
@@ -47,6 +49,8 @@ type Props = {
   /** What is offered here; everything, on this computer, unless told otherwise. */
   served?: Served
 }
+
+const SHEET_PLACES_OF_SERVER: readonly Section[] = ['sheet', 'hours', 'forecast']
 
 /** How many projects the number keys reach. */
 const SHORTCUT_PROJECTS = 9
@@ -135,14 +139,15 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
   const signedIn = session?.identity != null
 
   /** What the project in view offers: one of the server, only what the server serves. */
-  const servedNow = projects.find((project) => project.id === selectedId)?.shared
-    ? SERVED_BY_SERVER
-    : served
-  // A project that does not offer the section in view opens on the page of the day.
+  const inView = projects.find((project) => project.id === selectedId)
+  const servedNow = inView?.shared ? servedByServerAs(inView.role) : served
+  // A project that does not offer the section in view opens on the first it offers.
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked when the project changes.
   useEffect(() => {
-    if (!servedNow.sections.includes(listedSection(tab))) setTabNow('today')
-  }, [selectedId])
+    if (!servedNow.sections.includes(listedSection(tab))) {
+      setTabNow(servedNow.sections[0] ?? 'today')
+    }
+  }, [selectedId, inView?.role])
 
   /** Goes to a section, when it is offered here; a page that points elsewhere is told why not. */
   function setTab(next: Section) {
@@ -384,6 +389,10 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
 
   /** A section of the project in view; `active` is false while it waits out of sight. */
   function sectionView(project: Project, name: Section, active: boolean): ReactNode {
+    // Of a shared project the sheet is what the company system published, read from the server.
+    if (project.shared && SHEET_PLACES_OF_SERVER.includes(name)) {
+      return <ServerSheetView api={api} project={project} />
+    }
     if (name === 'today') {
       return (
         <TodayView
@@ -445,6 +454,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           project={project}
           active={active}
           canAsk={agent?.available === true}
+          local={!project.shared}
           onOpenSources={() => setTab('sources')}
           onAsk={askAbout}
           focus={dashboardFocus}
@@ -596,7 +606,10 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
                   {sectionView(selected, name, name === section && !overview)}
                 </div>
               ))}
-            {section === 'sources' && (
+            {section === 'sources' && selected.shared && (
+              <ServerSourcesView api={api} project={selected} />
+            )}
+            {section === 'sources' && !selected.shared && (
               <ProjectSettings api={api} project={selected} part={settingsPart} />
             )}
           </div>

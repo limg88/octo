@@ -606,6 +606,9 @@ describe('App', () => {
       messages.todayTab,
       messages.ask,
       messages.deliverablesTab,
+      messages.dashboardTab,
+      messages.sheetTab,
+      messages.sourcesTab,
     ])
     expect(screen.queryByText(messages.shell.folder)).toBeNull()
     expect(screen.queryByText(messages.agentMissingTitle)).toBeNull()
@@ -641,7 +644,14 @@ describe('App', () => {
     // The section in view is not one the server serves: the project opens on the page of the day.
     expect(await screen.findByRole('heading', { name: 'Boreale' })).toBeTruthy()
     await waitFor(() =>
-      expect(tabs()).toEqual([messages.todayTab, messages.ask, messages.deliverablesTab]),
+      expect(tabs()).toEqual([
+        messages.todayTab,
+        messages.ask,
+        messages.deliverablesTab,
+        messages.dashboardTab,
+        messages.sheetTab,
+        messages.sourcesTab,
+      ]),
     )
     expect(screen.queryByText(messages.shell.folder)).toBeNull()
     expect(api.todayView).toHaveBeenCalledWith('server:boreale')
@@ -649,6 +659,30 @@ describe('App', () => {
     fireEvent.keyDown(window, { key: '1', metaKey: true })
     expect(await screen.findByRole('heading', { name: 'Aurora' })).toBeTruthy()
     expect(tabs()).toHaveLength(all)
+  })
+
+  it('shows who is responsible for a unit the figures of a shared project, and nothing else', async () => {
+    const shared = { ...aurora, folder: '', shared: true, role: 'bu_manager' as const }
+    const projectIndicators = vi.fn(async () =>
+      ok({
+        period: '2026-11',
+        publishedAt: '2026-11-21T10:00:00.000Z',
+        codes: [],
+        total: {
+          ordered: null,
+          invoiced: null,
+          recognized: null,
+          toInvoice: null,
+          recognizedShare: null,
+        },
+      }),
+    )
+    const { api } = fakeApi({ listProjects: async () => ok([shared]), projectIndicators })
+    render(<App api={api} served={SERVED_BY_SERVER} />)
+
+    expect(await screen.findByText(messages.serverSheet.asOf('2026-11'))).toBeTruthy()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([messages.sheetTab])
+    expect(projectIndicators).toHaveBeenCalledWith('p-1')
   })
 
   it('switches project from the list in the sidebar, by click or by number', async () => {

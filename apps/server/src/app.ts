@@ -27,8 +27,10 @@ import {
   IMPORT_SOURCE,
   isConflictError,
   isDomainError,
+  MAIL_TURNS,
   type Membership,
   OPEN_POINT_STATES,
+  type Project,
   type Role,
   TICKET_ORIGINS,
   TODAY_KINDS,
@@ -36,7 +38,9 @@ import {
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { WebSignInConfig } from './config.ts'
-import type { TodayOnServer } from './today.ts'
+import type { SectionsOnServer, TodayOnServer } from './today.ts'
+
+type OwnToday = ReturnType<SectionsOnServer>['own']
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -61,6 +65,8 @@ export type AppDeps = {
   policy: AccessPolicy
   projects: Pick<SharedProjects, 'byIds'>
   today: TodayOnServer
+  /** The other sections the server computes from the folder of a project; null: none yet. */
+  sections?: SectionsOnServer
   ingestion: Ingestion
   points: SharedPoints
   ask: SharedAsk
@@ -182,6 +188,27 @@ const classSchema = z.object({
   path: z.string().min(1).max(MAX_PATH_CHARS),
   class: z.enum(EVIDENCE_CLASSES),
 })
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+const dashboardSchema = z.object({
+  from: day,
+  to: day,
+  granularity: z.enum(['week', 'month']),
+  sprint: z.string().max(MAX_STATE_CHARS).optional(),
+})
+const decisionSchema = z.object({
+  key: z.string().min(1).max(MAX_PATH_CHARS),
+  state: z.enum(['done', 'later', 'muted', 'open']),
+  until: day.nullish(),
+})
+const mutedSchema = z.object({ kind: z.enum(TODAY_KINDS), muted: z.boolean() })
+const mailTurnSchema = z.object({
+  key: z.string().min(1).max(MAX_PATH_CHARS),
+  turn: z.enum(MAIL_TURNS).nullable(),
+})
+const addressesSchema = z.object({
+  addresses: z.array(z.string().max(MAX_STATE_CHARS)).max(MAX_OWNERS),
+})
+const notifySchema = z.object({ notify: z.boolean() })
 const unitSchema = z.object({ unit: z.string().max(MAX_STATE_CHARS) })
 const delegationSchema = z.object({ delegate: z.string().min(1).max(MAX_PATH_CHARS) })
 const ownersSchema = z.object({ owners: z.array(z.string().max(MAX_PATH_CHARS)).max(MAX_OWNERS) })
@@ -392,6 +419,50 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get(`${API}projects/:projectId/today`, { config: { action: 'project.work' } }, todayOf)
 
+  // What a person says of their own page of the day: put away, for later, silenced. It is
+  // theirs alone, kept for them on the server and the same from the phone and the computer.
+  const TODAY = `${API}projects/:projectId/today`
+  const INVALID_DECISION = 'today_decision_invalid'
+  const said = async (
+    request: FastifyRequest,
+    say: (own: OwnToday, project: Project) => unknown,
+  ) => {
+    const { own, project } = await sectionsOf(request)
+    await say(own, project)
+    return todayOf(request)
+  }
+
+  app.post(`${TODAY}/decisions`, { config: { action: 'project.work' } }, (request) => {
+    const input = clean(sent(decisionSchema, request.body, INVALID_DECISION))
+    return said(request, (own, project) => own.decide(project, input))
+  })
+
+  app.put(`${TODAY}/muted`, { config: { action: 'project.work' } }, (request) => {
+    const { kind, muted } = sent(mutedSchema, request.body, INVALID_DECISION)
+    return said(request, (own, project) => own.muteKind(project, kind, muted))
+  })
+
+  app.put(`${TODAY}/mail-turns`, { config: { action: 'project.work' } }, (request) => {
+    const { key, turn } = sent(mailTurnSchema, request.body, INVALID_DECISION)
+    return said(request, (own, project) => own.mailTurn(project, key, turn))
+  })
+
+  app.put(`${TODAY}/addresses`, { config: { action: 'project.work' } }, (request) => {
+    const { addresses } = sent(addressesSchema, request.body, INVALID_DECISION)
+    return said(request, (own, project) => own.saveAddresses(project, addresses))
+  })
+
+  app.put(`${TODAY}/notify`, { config: { action: 'project.work' } }, (request) => {
+    const { notify } = sent(notifySchema, request.body, INVALID_DECISION)
+    return said(request, (own, project) => own.setNotify(project, notify))
+  })
+
+  app.post(`${TODAY}/seen`, { config: { action: 'project.work' } }, async (request) => {
+    const { own, project } = await sectionsOf(request)
+    await own.visited(project)
+    return null
+  })
+
   app.post(POINTS, { config: { action: 'project.work' } }, async (request) => {
     const point = clean(sent(pointSchema, request.body, INVALID_POINT))
     await deps.points.add(pointOf(request).projectId, authorOf(request), point)
@@ -599,6 +670,31 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     { config: { action: 'project.work' } },
     (request) => tickets().history(pointOf(request).projectId),
   )
+
+  // The dashboard of a project: every number computed by the code from what the tracker said,
+  // as the folder of the project holds it. Read here; set and commented on a computer, for now.
+  const sectionsOf = async (request: FastifyRequest) => {
+    if (!deps.sections) throw new DomainError('not_served')
+    return deps.sections(callerOf(request).identity, await grantedProject(request))
+  }
+  const DASHBOARD = `${API}projects/:projectId/dashboard`
+
+  app.get(DASHBOARD, { config: { action: 'project.work' } }, async (request) => {
+    const { sprint, ...range } = sent(dashboardSchema, request.query, 'tracker_export_not_set')
+    const { dashboard, project } = await sectionsOf(request)
+    return dashboard.view(project, range, sprint ?? null)
+  })
+
+  app.get(`${DASHBOARD}/settings`, { config: { action: 'project.work' } }, async (request) => {
+    const { dashboard, project } = await sectionsOf(request)
+    return dashboard.settings(project)
+  })
+
+  app.get(`${DASHBOARD}/items/:itemId`, { config: { action: 'project.work' } }, async (request) => {
+    const { dashboard, project } = await sectionsOf(request)
+    const { itemId } = request.params as { itemId: string }
+    return { url: await dashboard.itemUrl(project, itemId) }
+  })
 
   // The deliverables of a project: a writing is put in line, the draft is read with its sources
   // checked and what the red team found, and approved by who says the version they read.

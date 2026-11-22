@@ -4661,7 +4661,62 @@ button.marker[aria-pressed="true"] {
  * sections in a row, who is signed in. The page takes the whole width and what stood side by
  * side goes one under the other. The desktop window never gets this narrow (minimum 900).
  */
+/* The sheet and the sources of a shared project: what the server says and does by itself. */
+.server-sources,
+.server-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 20px 24px;
+}
+
+.server-sheet,
+.server-sources .panel {
+  padding: 16px 18px;
+}
+
+.server-sources .panel,
+.server-sources form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.server-sources form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 420px;
+}
+
+.server-feeds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.server-feeds li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.server-feeds li:first-child {
+  border-top: 0;
+}
+
 @media (max-width: 720px) {
+  .server-sources,
+  .server-sheet {
+    margin: 12px;
+  }
+
   /* «Deliverable» on a phone: the list in a strip above, the draft as wide as the screen. */
   .deliverables {
     display: flex;

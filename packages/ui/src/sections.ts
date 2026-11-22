@@ -1,3 +1,4 @@
+import type { Role } from '@octo/domain'
 import { messages } from './messages.ts'
 
 /**
@@ -65,6 +66,12 @@ export type Served = {
 }
 export const SERVED_ON_DESKTOP: Served = { sections: SECTIONS, local: true }
 export const SERVED_BY_SERVER: Served = {
-  sections: ['today', 'ask', 'deliverables'],
+  sections: ['today', 'ask', 'deliverables', 'dashboard', 'sheet', 'sources'],
   local: false,
 }
+/** Who is responsible for a business unit sees the figures of its projects, and nothing else. */
+const SERVED_TO_A_UNIT: Served = { sections: ['sheet'], local: false }
+
+/** What the server offers of a shared project to who has a role on it. */
+export const servedByServerAs = (role: Role | undefined): Served =>
+  role === 'bu_manager' ? SERVED_TO_A_UNIT : SERVED_BY_SERVER

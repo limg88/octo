@@ -174,7 +174,10 @@ describe('OctoApi over HTTP', () => {
 
     expect(await api.listProjects()).toEqual({
       ok: true,
-      value: [{ id: 'aurora', name: 'Aurora', folder: '', addedAt: '' }],
+      // A project of the server says so, with the role of who looks at it.
+      value: [
+        { id: 'aurora', name: 'Aurora', folder: '', addedAt: '', shared: true, role: 'owner' },
+      ],
     })
   })
 
@@ -201,7 +204,8 @@ describe('OctoApi over HTTP', () => {
   it('says what the server does not answer yet, and never tells what only the app is told', async () => {
     const { api } = setup({})
 
-    expect(await api.decideToday('aurora', 'k', 'done', null)).toEqual({
+    // Weighing the mail with Claude is still of the app on the computer.
+    expect(await api.evaluateToday('aurora', false)).toEqual({
       ok: false,
       code: 'not_served',
     })

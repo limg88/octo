@@ -13,10 +13,12 @@ import {
   createSources,
   createTeam,
   createToday,
+  type Dashboard,
   type ForecastDeps,
   type MailArchive,
   type SecretVault,
   settingsOwnedBy,
+  type Today,
   type TodayView,
 } from '@octo/application'
 import {
@@ -92,6 +94,31 @@ export function createTodayOnServer(
   /** The open points of a shared project: on the server they are state shared with versions. */
   points: (projectId: string) => Promise<OpenPointRegister>,
 ): TodayOnServer {
+  const sections = createSectionsOnServer(dataFolder, now, points)
+  return (person, shared) => sections(person, shared).today()
+}
+
+/** The sections of a shared project the server computes from its folder, for a person. */
+export type SectionsOnServer = (
+  person: Identity,
+  project: SharedProject,
+) => {
+  today(): Promise<TodayView>
+  project: Project
+  dashboard: Dashboard
+  /** What a person says of their own page of the day: kept for them, seen by nobody else. */
+  own: Pick<Today, 'decide' | 'muteKind' | 'mailTurn' | 'saveAddresses' | 'visited' | 'setNotify'>
+}
+
+/**
+ * The use cases of the desktop app on the folder the server holds: the same code computes the
+ * page of the day and the dashboard, from what the readings and the computers published there.
+ */
+export function createSectionsOnServer(
+  dataFolder: string,
+  now: () => Date,
+  points: (projectId: string) => Promise<OpenPointRegister>,
+): SectionsOnServer {
   const clock = { now }
   const files = createFsProjectFiles()
   const writer = createFsMemoryWriter()
@@ -100,7 +127,7 @@ export function createTodayOnServer(
   const sheets = createXlsxModel()
   const hoursSettings = createFsHoursSettings()
 
-  return async (person, shared) => {
+  return (person, shared) => {
     const project = projectOnServer(dataFolder, shared)
     const personFolder = join(dataFolder, PEOPLE_FOLDER, encodeURIComponent(person.id))
     const projectOf = async (folder: string) => (folder === project.folder ? project : null)
@@ -197,6 +224,6 @@ export function createTodayOnServer(
       clock,
       identity,
     })
-    return today.view(project)
+    return { today: () => today.view(project), project, dashboard, own: today }
   }
 }
