@@ -169,6 +169,16 @@ export type Database = {
   }
   /** The origins a project believes most, field by field. */
   ticket_precedence: { project_id: string; value: unknown | null; notifiers: Generated<unknown> }
+  /** The timesheets of a month of a project as the company system gave them, costs included. */
+  company_timesheet: {
+    project_id: string
+    month: string
+    rows: unknown
+    whole: boolean
+    at: Date
+  }
+  /** The orders of the codes of a project with their books, as last published. */
+  company_orders: { project_id: string; orders: unknown; at: Date }
   audit_event: {
     id: Generated<string>
     at: Date

@@ -306,6 +306,29 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0008_company_timesheets_orders': {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('company_timesheet')
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('month', 'text', (column) => column.notNull())
+        .addColumn('rows', 'jsonb', (column) => column.notNull())
+        .addColumn('whole', 'boolean', (column) => column.notNull())
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .addPrimaryKeyConstraint('company_timesheet_pk', ['project_id', 'month'])
+        .execute()
+      await db.schema
+        .createTable('company_orders')
+        .addColumn('project_id', 'text', (column) =>
+          column.primaryKey().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('orders', 'jsonb', (column) => column.notNull())
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

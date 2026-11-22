@@ -1,5 +1,6 @@
 import type {
   FeedReader,
+  ProjectOrder,
   ProjectOrdersReader,
   TicketStates,
   TicketWriter,
@@ -39,6 +40,7 @@ import {
   type FeedName,
   type FeedStep,
   forecastKindOfItems,
+  type HoursPeriod,
   type JiraFeedConfig,
   jiraSite,
   MAX_ITEMS_PER_DELIVERY,
@@ -58,6 +60,8 @@ export type ConnectorFeedOptions = {
     ado?: string | undefined
     confluence?: string | undefined
   }
+  /** The evidence of the warehouse leaves out what a person costs (a folder others read). */
+  withoutPersonCosts?: boolean
   /** Demos and tests only: lets the warehouse be a database on this computer. */
   allowLoopback?: boolean
   /** Tests only: how the name of the warehouse becomes addresses, instead of the system's DNS. */
@@ -298,6 +302,7 @@ function warehouseContext(
     database: config.database,
     user: config.user,
     projectCodes: [...config.projectCodes],
+    ...(options.withoutPersonCosts ? { withoutPersonCosts: true } : {}),
   })
   return {
     config: parsed,
@@ -772,6 +777,14 @@ export type CompanyReader = {
   managers(codes: readonly string[]): Promise<Array<{ code: string; email: string }>>
   /** The economics of the codes, read as their owner: the connector gives nothing of others. */
   economics(codes: readonly string[], owner: string): Promise<CodeEconomics[]>
+  /** The orders of the codes with their books, read as their owner. */
+  orders(codes: readonly string[], owner: string): Promise<ProjectOrder[]>
+  /** The rows of the timesheets of a period, costs included, read as the owner of the codes. */
+  timesheets(
+    codes: readonly string[],
+    owner: string,
+    period: HoursPeriod,
+  ): Promise<Array<Record<string, unknown>>>
   /** The files of the feed for the codes, read as their owner, as paths under its folder. */
   files(codes: readonly string[], owner: string): Promise<Array<{ path: string; content: string }>>
 }
@@ -819,11 +832,28 @@ export function createWarehouseCompanyReader(
         }))
       }),
 
+    orders: (codes, owner) =>
+      createWarehouseOrdersReader(as(owner)).read(
+        configOf(codes, owner),
+        secret,
+        new AbortController().signal,
+      ),
+
+    timesheets: (codes, owner, period) =>
+      createWarehouseTimesheetReader(as(owner)).read(
+        configOf(codes, owner),
+        secret,
+        period,
+        new AbortController().signal,
+      ),
+
     async files(codes, owner) {
       const config = configOf(codes, owner)
       const found: Array<{ path: string; content: string }> = []
       let dataAsOf: Date | null = null
-      const reader = createConnectorFeedReader(as(owner))
+      // The folder of a shared project is read by its delegates and by the model: what a
+      // person costs stays in the database, for the sheet of who may see it.
+      const reader = createConnectorFeedReader({ ...as(owner), withoutPersonCosts: true })
       const steps = reader.read('dwsi', config, secret, null, new AbortController().signal)
       for await (const step of steps) {
         dataAsOf = step.dataAsOf ?? dataAsOf

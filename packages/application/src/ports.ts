@@ -1249,6 +1249,23 @@ export interface CompanyRecords {
   ): Promise<{ codes: CodeEconomics[]; published: { period: string; at: string } | null }>
   setUnit(projectId: string, unit: string | null): Promise<void>
   /**
+   * The rows of the timesheets of a month of a project, with what each cost, in place of what
+   * was there: all or nothing. `whole`: the month is over, and nothing of it is missing. They
+   * are kept here and nowhere else: never in the folder the model reads.
+   */
+  setTimesheets(
+    projectId: string,
+    month: string,
+    rows: readonly unknown[],
+    whole: boolean,
+    at: Date,
+  ): Promise<void>
+  /** Every row kept of a project, and the months held whole; null: none was ever published. */
+  timesheets(projectId: string): Promise<{ rows: unknown[]; wholeMonths: string[] } | null>
+  /** The orders of the codes of a project with their books, in place of those there. */
+  setOrders(projectId: string, orders: readonly ProjectOrder[], at: Date): Promise<void>
+  orders(projectId: string): Promise<ProjectOrder[] | null>
+  /**
    * Makes a shared project with its first owner, all or nothing; false when one of its codes
    * is already of another project, and then nothing is made.
    */

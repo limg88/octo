@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +15,7 @@ import {
   type TicketLedger,
   type TodayView,
 } from '@octo/application'
+import { NO_OPEN_POINTS } from '@octo/domain'
 import {
   type CompanyReader,
   createAccessTokenVerifier,
@@ -47,7 +48,7 @@ import {
 import { buildApp } from '../src/app.ts'
 import { remoteConfigOf } from '../src/config.ts'
 import { createHttpPublishingServer, publishCompany } from '../src/remote-reading.ts'
-import { contentsFolderOf, projectFolderOf } from '../src/today.ts'
+import { contentsFolderOf, createSectionsOnServer, projectFolderOf } from '../src/today.ts'
 
 const TENANT = '11111111-2222-3333-4444-555555555555'
 const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
@@ -148,6 +149,12 @@ describe('the company system on the server: owners, delegates, the unit and its 
       tickets: null as TicketChanges | null,
       ledger: {} as TicketLedger,
       deliverables: {} as SharedDeliverables,
+      sections: createSectionsOnServer(
+        dataFolder,
+        () => new Date('2026-11-21T09:00:00Z'),
+        async () => NO_OPEN_POINTS,
+        createPgCompanyRecords(database.db),
+      ),
       company: createCompany({
         projects: createPgSharedProjects(database.db),
         records: createPgCompanyRecords(database.db),
@@ -276,6 +283,70 @@ describe('the company system on the server: owners, delegates, the unit and its 
         : Math.round((code.ordered - code.invoiced) * 100) / 100,
     )
     expect(body.total.ordered).toBe(code.ordered)
+  })
+
+  it('computes «Commessa» from the timesheets and the orders the remote reader published, costs included', async () => {
+    expect((await call(PAOLA, 'GET', 'projects/aurora/sheets')).body).toEqual({
+      error: 'forecast_timesheet_not_set',
+    })
+    const server = createHttpPublishingServer(origin, KEY)
+
+    await publishCompany(server, warehouse, PERIOD, ['2026-10', '2026-11'])
+
+    const { status, body } = await call(PAOLA, 'GET', 'projects/aurora/sheets')
+    expect(status).toBe(200)
+    expect(body).toHaveLength(1)
+    const [sheet] = body
+    expect(sheet.code).toBe(CODE)
+    // October is held whole; what it cost is in what the server computed.
+    expect(JSON.stringify(sheet)).toContain('Anna Riva')
+    expect(sheet.unreadMonths).not.toContain('2026-10')
+    const months = await database.db
+      .selectFrom('company_timesheet')
+      .select(['month', 'whole'])
+      .where('project_id', '=', 'aurora')
+      .orderBy('month')
+      .execute()
+    expect(months).toEqual([
+      { month: '2026-10', whole: true },
+      { month: '2026-11', whole: false },
+    ])
+    // Sent again, a month takes the place of itself: nothing is doubled.
+    await publishCompany(server, warehouse, PERIOD, ['2026-10'])
+    expect((await call(PAOLA, 'GET', 'projects/aurora/sheets')).body).toEqual(body)
+  })
+
+  it('answers no sheet, and no failure, for a project the company system said nothing of', async () => {
+    await seedProject(database.db, {
+      id: 'nuovo',
+      name: 'Nuovo',
+      codes: ['PRJ000303'],
+      owners: [PAOLA.email],
+    })
+    await mkdir(projectFolderOf(dataFolder, 'nuovo'), { recursive: true })
+
+    expect(await call(PAOLA, 'GET', 'projects/nuovo/sheets')).toEqual({ status: 200, body: [] })
+  })
+
+  it('keeps what the people cost out of the folder the model reads, and from who only sees the unit', async () => {
+    const folder = projectFolderOf(dataFolder, 'aurora')
+    const files = await readdir(folder, { recursive: true, withFileTypes: true })
+    for (const file of files.filter((entry) => entry.isFile())) {
+      const text = await readFile(join(file.parentPath, file.name), 'utf8')
+      expect(text, file.name).not.toMatch(/laborcost|costPerHour/i)
+    }
+    const invalid = { status: 400, body: { error: 'publication_invalid' } }
+    const send = (path: string, body: object) =>
+      fetch(`${origin}/publisher/projects/aurora/${path}`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then(async (response) => ({ status: response.status, body: await response.json() }))
+    expect(await send('timesheets/ottobre', { rows: [], whole: true })).toEqual(invalid)
+    expect(await send('timesheets/2026-10', { rows: [{ non: 'una riga' }], whole: true })).toEqual(
+      invalid,
+    )
+    expect(await send('orders', { orders: [{ senza: 'codice' }] })).toEqual(invalid)
   })
 
   it('lets a delegate work as the owner does, but not delegate, until the delegation is taken back', async () => {

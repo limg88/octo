@@ -12,6 +12,12 @@ function setup(managers: Array<{ code: string; email: string }>) {
     owners: async (id, owners) => {
       calls.push(`owners ${id} ${owners.join(',')}`)
     },
+    orders: async (id, orders) => {
+      calls.push(`orders ${id} ${orders.map((order) => order.code).join(',')}`)
+    },
+    timesheets: async (id, month, rows, whole) => {
+      calls.push(`timesheets ${id} ${month} ${rows.length} ${whole ? 'whole' : 'running'}`)
+    },
     economics: async (id, period, codes) => {
       calls.push(`economics ${id} ${period} ${codes.map((code) => code.code).join(',')}`)
     },
@@ -32,6 +38,17 @@ function setup(managers: Array<{ code: string; email: string }>) {
       read.push(`economics ${codes.join(',')} as ${owner}`)
       return codes.map((code) => ({ code, name: '', ordered: 1, invoiced: 0, recognized: 0 }))
     },
+    orders: async (codes) =>
+      codes.map((code) => ({
+        code,
+        description: '',
+        ordered: 1,
+        kind: null,
+        startMonth: null,
+        invoiced: 0,
+        recognized: 0,
+      })),
+    timesheets: async (_codes, _owner, period) => [{ timesheetdate: period.from }],
     files: async (codes, owner) => {
       read.push(`files ${codes.join(',')} as ${owner}`)
       return [{ path: 'fonti/ordini.md', content: 'ordini' }]
@@ -70,6 +87,18 @@ describe('the remote reader of the company system', () => {
       'upload fonti/ordini.md',
       'confirm 1',
       'economics aurora 2026-11 PRJ000101',
+      'orders aurora PRJ000101',
+    ])
+  })
+
+  it('publishes the timesheets month by month, and says whole only the months that are over', async () => {
+    const { server, warehouse, calls } = setup([{ code: 'PRJ000101', email: 'pm@example.test' }])
+
+    await publishCompany(server, warehouse, '2026-11', ['2026-10', '2026-11'])
+
+    expect(calls.filter((call) => call.startsWith('timesheets'))).toEqual([
+      'timesheets aurora 2026-10 1 whole',
+      'timesheets aurora 2026-11 1 running',
     ])
   })
 

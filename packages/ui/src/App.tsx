@@ -391,7 +391,20 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
   function sectionView(project: Project, name: Section, active: boolean): ReactNode {
     // Of a shared project the sheet is what the company system published, read from the server.
     if (project.shared && SHEET_PLACES_OF_SERVER.includes(name)) {
-      return <ServerSheetView api={api} project={project} />
+      // Who is responsible for a unit sees the indicators only; who works on the project, the
+      // figures and the invoices of each code as the server computes them.
+      return project.role === 'bu_manager' ? (
+        <ServerSheetView api={api} project={project} />
+      ) : (
+        <ProjectSheetView
+          api={shown}
+          project={project}
+          active={active}
+          place="sheet"
+          onOpenSection={setTab}
+          shared
+        />
+      )
     }
     if (name === 'today') {
       return (

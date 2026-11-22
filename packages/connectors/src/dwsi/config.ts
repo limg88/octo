@@ -18,6 +18,8 @@ export interface DwsiConfig {
   database: string
   user: string
   projectCodes: string[]
+  /** The evidence leaves out what a person costs: it is read by more than who owns the project. */
+  withoutPersonCosts?: true
 }
 
 const notConfigured = (): never => {
@@ -65,5 +67,6 @@ export function parseDwsiConfig(raw: unknown): DwsiConfig {
     database: c.database as string,
     user: c.user as string,
     projectCodes: [...(codes as string[])].sort(),
+    ...(c.withoutPersonCosts === true ? { withoutPersonCosts: true as const } : {}),
   }
 }

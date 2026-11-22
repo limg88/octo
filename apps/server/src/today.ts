@@ -3,11 +3,13 @@
 // the readings of the sources, the deliverables) is left out here and comes with its increment.
 import { join } from 'node:path'
 import {
+  type CompanyRecords,
   createDashboard,
   createFeeds,
   createForecastReadings,
   createForecasts,
   createHours,
+  createProjectSheets,
   createReadings,
   createRisks,
   createSources,
@@ -16,6 +18,7 @@ import {
   type Dashboard,
   type ForecastDeps,
   type MailArchive,
+  type ProjectSheets,
   type SecretVault,
   settingsOwnedBy,
   type Today,
@@ -23,10 +26,13 @@ import {
 } from '@octo/application'
 import {
   DomainError,
+  type HoursEntry,
   type Identity,
   type OpenPointRegister,
   type Project,
+  parseTimesheetExport,
   type SharedProject,
+  type WarehouseFeedConfig,
 } from '@octo/domain'
 import {
   createClaudeTodayJudge,
@@ -57,6 +63,19 @@ const PROJECTS_FOLDER = 'projects'
 const CONTENTS_FOLDER = 'contents'
 const PEOPLE_FOLDER = 'people'
 const SERVER_NAME = 'server'
+/** Stands for the credential and the settings of a warehouse the server never reaches. */
+const PUBLISHED = 'published'
+const PUBLISHED_WAREHOUSE: WarehouseFeedConfig = {
+  since: '2000-01-01',
+  targetFolder: '',
+  host: PUBLISHED,
+  port: 0,
+  database: PUBLISHED,
+  user: PUBLISHED,
+  ownerEmail: '',
+  projectCodes: [],
+  tls: 'verify_full',
+}
 
 /** Where the server keeps the folder of a shared project, under its own data folder. */
 export const projectFolderOf = (dataFolder: string, projectId: string): string =>
@@ -106,6 +125,8 @@ export type SectionsOnServer = (
   today(): Promise<TodayView>
   project: Project
   dashboard: Dashboard
+  /** «Commessa»: every project code over its whole life, with its hours, costs and margins. */
+  sheets: ProjectSheets
   /** What a person says of their own page of the day: kept for them, seen by nobody else. */
   own: Pick<Today, 'decide' | 'muteKind' | 'mailTurn' | 'saveAddresses' | 'visited' | 'setNotify'>
 }
@@ -118,6 +139,11 @@ export function createSectionsOnServer(
   dataFolder: string,
   now: () => Date,
   points: (projectId: string) => Promise<OpenPointRegister>,
+  /**
+   * What the remote reader published of the company system: with it «Commessa» is computed here
+   * from the timesheets and the orders the server holds, never asked of the warehouse.
+   */
+  published?: Pick<CompanyRecords, 'timesheets' | 'orders'>,
 ): SectionsOnServer {
   const clock = { now }
   const files = createFsProjectFiles()
@@ -178,6 +204,32 @@ export function createSectionsOnServer(
       clock,
       team: (of) => team.get(of),
     })
+    // The company system as the server holds it: null where nothing of it was ever published.
+    const company = published
+      ? {
+          timesheet: async (): Promise<HoursEntry[] | null> => {
+            const kept = await published.timesheets(shared.id)
+            return kept === null ? null : parseTimesheetExport({ rows: kept.rows })
+          },
+          readMonths: async () => (await published.timesheets(shared.id))?.wholeMonths ?? null,
+          // The orders are those published: no warehouse is asked, and no credential is used.
+          sources: {
+            ...settings,
+            load: async (folder: string) => {
+              const config = await settings.load(folder)
+              return { ...config, dwsi: config.dwsi ?? PUBLISHED_WAREHOUSE }
+            },
+          },
+          secrets: { ...NO_SECRETS, get: async () => PUBLISHED },
+          orders: {
+            read: async () => {
+              const orders = await published.orders(shared.id)
+              if (orders === null) throw new DomainError('source_not_configured')
+              return orders
+            },
+          },
+        }
+      : null
     const forecastDeps: ForecastDeps = {
       settings: createFsForecastSettings(),
       files,
@@ -193,7 +245,9 @@ export function createSectionsOnServer(
       clock,
       worklog: (of) => hours.trackerHours(of),
       team: (of) => team.get(of),
+      ...(company ?? {}),
     }
+    const lifetimes = createProjectSheets(forecastDeps, createForecastReadings(forecastDeps))
     const dashboard = createDashboard({
       settings: createFsDashboardSettings(),
       exports: createFsTrackerExports(),
@@ -224,6 +278,17 @@ export function createSectionsOnServer(
       clock,
       identity,
     })
-    return { today: () => today.view(project), project, dashboard, own: today }
+    return {
+      today: () => today.view(project),
+      project,
+      dashboard,
+      own: today,
+      sheets: {
+        ...lifetimes,
+        // Nothing of the company system published yet: no sheet, rather than a failure.
+        list: async (of: Project) =>
+          published && (await published.orders(shared.id)) === null ? [] : lifetimes.list(of),
+      },
+    }
   }
 }

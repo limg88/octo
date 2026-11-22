@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { ProjectOrder } from '@octo/application'
 import type { CodeEconomics } from '@octo/domain'
 import type { CompanyReader } from '@octo/infrastructure'
 
@@ -7,6 +8,13 @@ export type PublishingServer = {
   projects(): Promise<Array<{ id: string; codes: readonly string[] }>>
   owners(projectId: string, owners: readonly string[]): Promise<void>
   economics(projectId: string, period: string, codes: readonly CodeEconomics[]): Promise<void>
+  orders(projectId: string, orders: readonly ProjectOrder[]): Promise<void>
+  timesheets(
+    projectId: string,
+    month: string,
+    rows: readonly unknown[],
+    whole: boolean,
+  ): Promise<void>
   /** The three steps of the contract of ingestion, for one project. */
   open(
     projectId: string,
@@ -36,6 +44,14 @@ export type RemoteOutcome = {
 }
 
 const SOURCE = 'dwsi'
+
+/** A month as the period of its days. */
+function monthPeriod(month: string): { from: string; to: string } {
+  const [year = 0, number = 1] = month.split('-').map(Number)
+  const last = new Date(Date.UTC(year, number, 0)).getUTCDate()
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` }
+}
+
 const ID_CHARS = 16
 const sha256 = (content: Uint8Array | string): string =>
   createHash('sha256').update(content).digest('hex')
@@ -51,6 +67,8 @@ export async function publishCompany(
   server: PublishingServer,
   warehouse: CompanyReader,
   period: string,
+  /** The months whose timesheets are published, each whole; none: only files and figures. */
+  months: readonly string[] = [],
 ): Promise<RemoteOutcome[]> {
   async function publish(project: {
     id: string
@@ -75,6 +93,14 @@ export async function publishCompany(
     for (const file of files) await server.upload(project.id, id, file.part, file.content)
     await server.confirm(project.id, id, parts)
     await server.economics(project.id, period, economics)
+    // What «Commessa» is computed from: the orders with their books, and the timesheets month by
+    // month with what each row cost. They go to the database of the server, never to a folder.
+    await server.orders(project.id, await warehouse.orders(codes, owner))
+    for (const month of months) {
+      const rows = await warehouse.timesheets(codes, owner, monthPeriod(month))
+      // The month that runs is not over: it is published, and not said to be whole.
+      await server.timesheets(project.id, month, rows, month < period)
+    }
     return { projectId: project.id, outcome: 'published', files: files.length }
   }
 
@@ -123,6 +149,12 @@ export function createHttpPublishingServer(
     projects: () => call('GET', ''),
     async owners(projectId, owners) {
       await call('PUT', of(projectId, '/owners'), { owners })
+    },
+    async orders(projectId, orders) {
+      await call('PUT', of(projectId, '/orders'), { orders })
+    },
+    async timesheets(projectId, month, rows, whole) {
+      await call('PUT', of(projectId, `/timesheets/${encodeURIComponent(month)}`), { rows, whole })
     },
     async economics(projectId, period, codes) {
       await call('PUT', of(projectId, `/economics/${encodeURIComponent(period)}`), { codes })

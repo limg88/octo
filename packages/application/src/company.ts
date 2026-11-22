@@ -8,11 +8,12 @@ import {
   indicatorsOf,
   isPeriod,
   type ProjectIndicators,
+  parseTimesheetExport,
   type SharedProject,
   signInAddressOf,
   slugOf,
 } from '@octo/domain'
-import type { Clock, CompanyRecords, Delegations, SharedProjects } from './ports.ts'
+import type { Clock, CompanyRecords, Delegations, ProjectOrder, SharedProjects } from './ports.ts'
 
 export type CompanyDeps = {
   projects: Pick<SharedProjects, 'all'>
@@ -46,6 +47,15 @@ export type Company = {
   toPublish(): Promise<Array<Pick<SharedProject, 'id' | 'codes'>>>
   /** For the remote reader: who manages the codes of a project now. */
   publishOwners(projectId: string, owners: readonly string[]): Promise<void>
+  /** For the remote reader: the timesheets of a month, costs included; never kept in a folder. */
+  publishTimesheets(
+    projectId: string,
+    month: string,
+    rows: readonly unknown[],
+    whole: boolean,
+  ): Promise<void>
+  /** For the remote reader: the orders of the codes with their books. */
+  publishOrders(projectId: string, orders: readonly ProjectOrder[]): Promise<void>
   /** For the remote reader: the economics of a period; `publication_invalid` for what is not. */
   publishEconomics(
     projectId: string,
@@ -113,6 +123,18 @@ export function createCompany(deps: CompanyDeps): Company {
       const addresses = owners.map((owner) => delegateAddress(owner))
       if (addresses.includes(null)) throw new DomainError('publication_invalid')
       await deps.records.setOwners(projectId, [...new Set(addresses as string[])])
+    },
+
+    async publishTimesheets(projectId, month, rows, whole) {
+      // Rows the reading of a timesheet does not understand are refused whole: none is guessed.
+      if (!isPeriod(month) || parseTimesheetExport({ rows })?.length !== rows.length) {
+        throw new DomainError('publication_invalid')
+      }
+      await deps.records.setTimesheets(projectId, month, rows, whole, deps.clock.now())
+    },
+
+    async publishOrders(projectId, orders) {
+      await deps.records.setOrders(projectId, orders, deps.clock.now())
     },
 
     async publishEconomics(projectId, period, codes) {
