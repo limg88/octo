@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Identity, NO_OPEN_POINTS, type SharedProject } from '@octo/domain'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTodayOnServer, projectFolderOf, projectOnServer } from '../src/today.ts'
+import {
+  createSectionsOnServer,
+  createTodayOnServer,
+  projectFolderOf,
+  projectOnServer,
+} from '../src/today.ts'
 
 const AURORA: SharedProject = { id: 'aurora', name: 'Aurora', codes: ['AUR-1'] }
 const PAOLA: Identity = {
@@ -42,6 +47,29 @@ describe('the page of the day composed on the server', () => {
     const view = await today(PAOLA, AURORA)
 
     expect([view.day, view.count]).toEqual(['2026-11-21', 0])
+    expect(await readdir(projectFolderOf(dataFolder, AURORA.id))).toEqual([])
+  })
+
+  it('keeps what a person says of their page for them alone', async () => {
+    const sections = createSectionsOnServer(
+      dataFolder,
+      () => new Date('2026-11-21T09:00:00Z'),
+      async () => NO_OPEN_POINTS,
+    )
+    const hers = sections(PAOLA, AURORA)
+    const before = await hers.today()
+
+    await hers.own.setNotify(hers.project, !before.notify)
+    await hers.own.muteKind(hers.project, 'mail_reply', true)
+    await hers.own.visited(hers.project)
+
+    const after = await sections(PAOLA, AURORA).today()
+    expect(after.notify).toBe(!before.notify)
+    expect(after.mutedKinds).toEqual(['mail_reply'])
+    // Another person of the same project has a page of their own.
+    const other = { ...PAOLA, id: 'u-lucia', name: 'Lucia Bruno' }
+    expect((await sections(other, AURORA).today()).notify).toBe(before.notify)
+    // Nothing of it is written in the folder of the project.
     expect(await readdir(projectFolderOf(dataFolder, AURORA.id))).toEqual([])
   })
 })

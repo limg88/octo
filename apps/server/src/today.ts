@@ -18,6 +18,7 @@ import {
   type MailArchive,
   type SecretVault,
   settingsOwnedBy,
+  type Today,
   type TodayView,
 } from '@octo/application'
 import {
@@ -101,7 +102,13 @@ export function createTodayOnServer(
 export type SectionsOnServer = (
   person: Identity,
   project: SharedProject,
-) => { today(): Promise<TodayView>; project: Project; dashboard: Dashboard }
+) => {
+  today(): Promise<TodayView>
+  project: Project
+  dashboard: Dashboard
+  /** What a person says of their own page of the day: kept for them, seen by nobody else. */
+  own: Pick<Today, 'decide' | 'muteKind' | 'mailTurn' | 'saveAddresses' | 'visited' | 'setNotify'>
+}
 
 /**
  * The use cases of the desktop app on the folder the server holds: the same code computes the
@@ -217,6 +224,6 @@ export function createSectionsOnServer(
       clock,
       identity,
     })
-    return { today: () => today.view(project), project, dashboard }
+    return { today: () => today.view(project), project, dashboard, own: today }
   }
 }

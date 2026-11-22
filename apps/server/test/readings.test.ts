@@ -16,7 +16,13 @@ import {
   type TicketLedger,
   type TodayView,
 } from '@octo/application'
-import { type JiraFeedConfig, NO_OPEN_POINTS, NO_SOURCES } from '@octo/domain'
+import {
+  type Identity,
+  type JiraFeedConfig,
+  NO_OPEN_POINTS,
+  NO_SOURCES,
+  type SharedProject,
+} from '@octo/domain'
 import {
   createAccessTokenVerifier,
   createEnvelopeCipher,
@@ -149,6 +155,11 @@ describe('the readings of the server, with nobody’s computer on', () => {
         jira: jira.server.origin,
       },
     )
+    const sections = createSectionsOnServer(
+      dataFolder,
+      () => new Date(),
+      async () => NO_OPEN_POINTS,
+    )
     const base = {
       verify: createAccessTokenVerifier({
         config: {
@@ -165,15 +176,13 @@ describe('the readings of the server, with nobody’s computer on', () => {
         now: () => new Date(),
       }),
       projects: createPgSharedProjects(database.db),
-      today: async () => ({ day: '2026-11-21' }) as TodayView,
-      points: {} as SharedPoints,
+      today: (person: Identity, project: SharedProject) => sections(person, project).today(),
+      points: {
+        view: async () => ({ register: NO_OPEN_POINTS, versions: {} }),
+      } as unknown as SharedPoints,
       ingestion: {} as Ingestion,
       ask: {} as SharedAsk,
-      sections: createSectionsOnServer(
-        dataFolder,
-        () => new Date(),
-        async () => NO_OPEN_POINTS,
-      ),
+      sections,
       company: {} as Company,
       ledger: {} as TicketLedger,
       deliverables: {} as SharedDeliverables,
@@ -358,6 +367,30 @@ describe('the readings of the server, with nobody’s computer on', () => {
       400,
     )
     expect((await call(LUCIA, 'GET', `dashboard?${query}`)).status).toBe(200)
+  })
+
+  it('takes what a person says of their own page of the day, and refuses what is not that', async () => {
+    const silent = await call(PAOLA, 'PUT', 'today/notify', { notify: false })
+    expect(silent.status).toBe(200)
+    expect(silent.body.notify).toBe(false)
+    expect((await call(LUCIA, 'GET', 'today')).body.notify).not.toBe(false)
+    const muted = await call(PAOLA, 'PUT', 'today/muted', { kind: 'mail_reply', muted: true })
+    expect(muted.body.mutedKinds).toEqual(['mail_reply'])
+    expect((await call(PAOLA, 'POST', 'today/seen')).status).toBe(200)
+    const own = { addresses: ['altro@example.test'] }
+    expect((await call(PAOLA, 'PUT', 'today/addresses', own)).status).toBe(200)
+
+    const invalid = { status: 400, body: { error: 'today_decision_invalid' } }
+    expect(await call(PAOLA, 'POST', 'today/decisions', { key: 'x', state: 'forse' })).toEqual(
+      invalid,
+    )
+    expect(await call(PAOLA, 'PUT', 'today/muted', { kind: 'altro', muted: true })).toEqual(invalid)
+    expect(await call(PAOLA, 'PUT', 'today/notify', {})).toEqual(invalid)
+    // A signal and a conversation that are not on the page cannot be decided.
+    const later = { key: 'source:non-esiste', state: 'later', until: '2026-12-01' }
+    expect(await call(PAOLA, 'POST', 'today/decisions', later)).toEqual(invalid)
+    const turn = { key: 'conversazione-che-non-c-e', turn: 'not_mine' }
+    expect(await call(PAOLA, 'PUT', 'today/mail-turns', turn)).toEqual(invalid)
   })
 
   it('tells a reading that found nothing new from one that read something', async () => {

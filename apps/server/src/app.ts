@@ -27,8 +27,10 @@ import {
   IMPORT_SOURCE,
   isConflictError,
   isDomainError,
+  MAIL_TURNS,
   type Membership,
   OPEN_POINT_STATES,
+  type Project,
   type Role,
   TICKET_ORIGINS,
   TODAY_KINDS,
@@ -37,6 +39,8 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { WebSignInConfig } from './config.ts'
 import type { SectionsOnServer, TodayOnServer } from './today.ts'
+
+type OwnToday = ReturnType<SectionsOnServer>['own']
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -191,6 +195,20 @@ const dashboardSchema = z.object({
   granularity: z.enum(['week', 'month']),
   sprint: z.string().max(MAX_STATE_CHARS).optional(),
 })
+const decisionSchema = z.object({
+  key: z.string().min(1).max(MAX_PATH_CHARS),
+  state: z.enum(['done', 'later', 'muted', 'open']),
+  until: day.nullish(),
+})
+const mutedSchema = z.object({ kind: z.enum(TODAY_KINDS), muted: z.boolean() })
+const mailTurnSchema = z.object({
+  key: z.string().min(1).max(MAX_PATH_CHARS),
+  turn: z.enum(MAIL_TURNS).nullable(),
+})
+const addressesSchema = z.object({
+  addresses: z.array(z.string().max(MAX_STATE_CHARS)).max(MAX_OWNERS),
+})
+const notifySchema = z.object({ notify: z.boolean() })
 const unitSchema = z.object({ unit: z.string().max(MAX_STATE_CHARS) })
 const delegationSchema = z.object({ delegate: z.string().min(1).max(MAX_PATH_CHARS) })
 const ownersSchema = z.object({ owners: z.array(z.string().max(MAX_PATH_CHARS)).max(MAX_OWNERS) })
@@ -400,6 +418,50 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const INVALID_POINT = 'open_point_invalid'
 
   app.get(`${API}projects/:projectId/today`, { config: { action: 'project.work' } }, todayOf)
+
+  // What a person says of their own page of the day: put away, for later, silenced. It is
+  // theirs alone, kept for them on the server and the same from the phone and the computer.
+  const TODAY = `${API}projects/:projectId/today`
+  const INVALID_DECISION = 'today_decision_invalid'
+  const said = async (
+    request: FastifyRequest,
+    say: (own: OwnToday, project: Project) => unknown,
+  ) => {
+    const { own, project } = await sectionsOf(request)
+    await say(own, project)
+    return todayOf(request)
+  }
+
+  app.post(`${TODAY}/decisions`, { config: { action: 'project.work' } }, (request) => {
+    const input = clean(sent(decisionSchema, request.body, INVALID_DECISION))
+    return said(request, (own, project) => own.decide(project, input))
+  })
+
+  app.put(`${TODAY}/muted`, { config: { action: 'project.work' } }, (request) => {
+    const { kind, muted } = sent(mutedSchema, request.body, INVALID_DECISION)
+    return said(request, (own, project) => own.muteKind(project, kind, muted))
+  })
+
+  app.put(`${TODAY}/mail-turns`, { config: { action: 'project.work' } }, (request) => {
+    const { key, turn } = sent(mailTurnSchema, request.body, INVALID_DECISION)
+    return said(request, (own, project) => own.mailTurn(project, key, turn))
+  })
+
+  app.put(`${TODAY}/addresses`, { config: { action: 'project.work' } }, (request) => {
+    const { addresses } = sent(addressesSchema, request.body, INVALID_DECISION)
+    return said(request, (own, project) => own.saveAddresses(project, addresses))
+  })
+
+  app.put(`${TODAY}/notify`, { config: { action: 'project.work' } }, (request) => {
+    const { notify } = sent(notifySchema, request.body, INVALID_DECISION)
+    return said(request, (own, project) => own.setNotify(project, notify))
+  })
+
+  app.post(`${TODAY}/seen`, { config: { action: 'project.work' } }, async (request) => {
+    const { own, project } = await sectionsOf(request)
+    await own.visited(project)
+    return null
+  })
 
   app.post(POINTS, { config: { action: 'project.work' } }, async (request) => {
     const point = clean(sent(pointSchema, request.body, INVALID_POINT))

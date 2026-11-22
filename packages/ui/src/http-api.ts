@@ -55,6 +55,12 @@ export type ServerApi = Pick<
   | 'approveDeliverable'
   | 'deliverableInstructions'
   | 'projectIndicators'
+  | 'decideToday'
+  | 'muteTodayKind'
+  | 'setMailTurn'
+  | 'saveOwnAddresses'
+  | 'setTodayNotify'
+  | 'markTodaySeen'
   | 'dashboardView'
   | 'dashboardSettings'
   | 'openTrackerItem'
@@ -243,6 +249,17 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return projects.ok ? { ok: true, value: projects.value.map(listed) } : projects
     },
     todayView: (projectId) => page(projectId, get(`${of(projectId)}/today`)),
+    decideToday: (projectId, key, state, until) =>
+      page(projectId, call('POST', `${of(projectId)}/today/decisions`, { key, state, until })),
+    muteTodayKind: (projectId, kind, muted) =>
+      page(projectId, call('PUT', `${of(projectId)}/today/muted`, { kind, muted })),
+    setMailTurn: (projectId, key, turn) =>
+      page(projectId, call('PUT', `${of(projectId)}/today/mail-turns`, { key, turn })),
+    saveOwnAddresses: (projectId, addresses) =>
+      page(projectId, call('PUT', `${of(projectId)}/today/addresses`, { addresses })),
+    setTodayNotify: (projectId, notify) =>
+      page(projectId, call('PUT', `${of(projectId)}/today/notify`, { notify })),
+    markTodaySeen: (projectId) => call('POST', `${of(projectId)}/today/seen`),
     addOpenPoint: (projectId, point) =>
       page(projectId, call('POST', `${of(projectId)}/open-points`, point)),
     updateOpenPoint: (projectId, pointId, change) =>
