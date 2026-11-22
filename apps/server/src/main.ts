@@ -32,7 +32,7 @@ import { buildApp } from './app.ts'
 import { sharedAskOf, sharedDeliverablesOf } from './asking.ts'
 import { serverConfigOf } from './config.ts'
 import { serverReadingsOf } from './readings.ts'
-import { contentsFolderOf, createTodayOnServer, projectFolderOf } from './today.ts'
+import { contentsFolderOf, createSectionsOnServer, projectFolderOf } from './today.ts'
 
 const ID_SUFFIX_CHARS = 8
 const config = serverConfigOf(process.env)
@@ -59,6 +59,11 @@ const sources =
         config.sources.devEndpoints,
       )
 
+const sections = createSectionsOnServer(
+  config.dataFolder,
+  clock.now,
+  async (projectId) => (await points.view(projectId)).register,
+)
 const audit = createPgAuditLog(db)
 const company = createCompany({
   projects: createPgSharedProjects(db),
@@ -79,11 +84,8 @@ const app = buildApp({
     now: () => new Date(),
   }),
   projects: createPgSharedProjects(db),
-  today: createTodayOnServer(
-    config.dataFolder,
-    clock.now,
-    async (projectId) => (await points.view(projectId)).register,
-  ),
+  today: (person, shared) => sections(person, shared).today(),
+  sections,
   points,
   ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
   deliverables: sharedDeliverablesOf(db, config.dataFolder, config.budget, queue),

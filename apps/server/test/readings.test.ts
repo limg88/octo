@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -15,7 +16,7 @@ import {
   type TicketLedger,
   type TodayView,
 } from '@octo/application'
-import { type JiraFeedConfig, NO_SOURCES } from '@octo/domain'
+import { type JiraFeedConfig, NO_OPEN_POINTS, NO_SOURCES } from '@octo/domain'
 import {
   createAccessTokenVerifier,
   createEnvelopeCipher,
@@ -46,7 +47,7 @@ import {
 } from '../../../packages/persistence/test/support/test-database.ts'
 import { buildApp } from '../src/app.ts'
 import { serverReadingsOf } from '../src/readings.ts'
-import { projectFolderOf } from '../src/today.ts'
+import { createSectionsOnServer, projectFolderOf } from '../src/today.ts'
 
 const TENANT = '11111111-2222-3333-4444-555555555555'
 const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
@@ -168,6 +169,11 @@ describe('the readings of the server, with nobody’s computer on', () => {
       points: {} as SharedPoints,
       ingestion: {} as Ingestion,
       ask: {} as SharedAsk,
+      sections: createSectionsOnServer(
+        dataFolder,
+        () => new Date(),
+        async () => NO_OPEN_POINTS,
+      ),
       company: {} as Company,
       ledger: {} as TicketLedger,
       deliverables: {} as SharedDeliverables,
@@ -331,6 +337,27 @@ describe('the readings of the server, with nobody’s computer on', () => {
     const files = await written()
     expect(files.filter((path) => path.startsWith('aur-'))).toHaveLength(2)
     expect(await revisionsOf(`${FOLDER}/${await issueFile('aur-1-')}`)).toBe(1)
+  })
+
+  it('takes the picture of the tracker with the reading, and computes the dashboard from it', async () => {
+    const snapshot = join(projectFolderOf(dataFolder, 'aurora'), '_octo/cruscotto/jira.json')
+    expect(existsSync(snapshot)).toBe(true)
+
+    const query = 'from=2026-10-01&to=2026-11-30&granularity=week'
+    const view = await call(PAOLA, 'GET', `dashboard?${query}`)
+
+    expect(view.status).toBe(200)
+    expect(view.body.exportedAt).not.toBeNull()
+    expect((await call(PAOLA, 'GET', 'dashboard/settings')).body.exportPath).toBe(
+      '_octo/cruscotto/jira.json',
+    )
+    const item = await call(PAOLA, 'GET', 'dashboard/items/AUR-1')
+    expect(item.body.url).toContain('/browse/AUR-1')
+    // What is not a period is refused, and who has no credential of their own still reads it.
+    expect((await call(PAOLA, 'GET', 'dashboard?from=ieri&to=oggi&granularity=week')).status).toBe(
+      400,
+    )
+    expect((await call(LUCIA, 'GET', `dashboard?${query}`)).status).toBe(200)
   })
 
   it('tells a reading that found nothing new from one that read something', async () => {

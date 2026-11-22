@@ -174,7 +174,10 @@ describe('OctoApi over HTTP', () => {
 
     expect(await api.listProjects()).toEqual({
       ok: true,
-      value: [{ id: 'aurora', name: 'Aurora', folder: '', addedAt: '' }],
+      // A project of the server says so, with the role of who looks at it.
+      value: [
+        { id: 'aurora', name: 'Aurora', folder: '', addedAt: '', shared: true, role: 'owner' },
+      ],
     })
   })
 

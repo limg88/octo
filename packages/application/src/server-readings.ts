@@ -40,6 +40,11 @@ export type ServerReadingsDeps = {
   contents: Pick<EvidenceContents, 'keep'>
   ingestion: Pick<Ingestion, 'open' | 'upload' | 'confirm'>
   clock: Clock
+  /**
+   * What else a reading that went well brings, read as the same person: the tracker as it is
+   * now, for the dashboard. A failure here is told and does not undo the reading.
+   */
+  afterReading?: (project: Project, person: Identity, feed: ServerFeed) => Promise<void>
   /** Told what stopped the readings of a project: ours to look at. */
   report?: (error: unknown) => void
 }
@@ -133,6 +138,9 @@ export function createServerReadings(deps: ServerReadingsDeps): ServerReadings {
       if (run.error === null) {
         const folder = (await feeds.view(project, feed)).config?.targetFolder
         if (folder) await publish(project, feed, folder)
+        await deps
+          .afterReading?.(project, person, feed)
+          ?.catch((error: unknown) => deps.report?.(error))
       }
       if (!nextHolderMayRead(outcome)) break
     }

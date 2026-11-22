@@ -7,14 +7,17 @@ import {
   createReadings,
   createServerReadings,
   createTicketChanges,
+  createTrackerSnapshots,
   type SecretVault,
   type ServerReadings,
   type SourceSettings,
   type TicketChanges,
+  trackerSource,
 } from '@octo/application'
 import { type Identity, isServerFeed } from '@octo/domain'
 import {
   createConnectorFeedReader,
+  createFsDashboardSettings,
   createFsEvidenceContents,
   createFsFeedIndexes,
   createFsMemoryWriter,
@@ -23,6 +26,7 @@ import {
   createFsSourceSettings,
   createJiraTicketStates,
   createJsonSourceStates,
+  createTrackerReader,
 } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
@@ -46,6 +50,8 @@ const STATES_FOLDER = 'letture'
 /** The feeds whose account is an address of the person. */
 const WITH_ACCOUNT = ['jira', 'confluence'] as const
 const SEPARATOR = '/'
+/** The feeds that are trackers: the dashboard is computed from what they hold. */
+const TRACKERS: readonly string[] = ['ado', 'jira']
 
 /**
  * The readings of the server, wired for who keeps the credentials (the server) and for who reads
@@ -145,6 +151,22 @@ export function serverReadingsOf(
     }),
     clock,
     report: (error) => console.error(error),
+    // The dashboard of a shared project is computed from the tracker as the server last read it:
+    // after the feed of a tracker, the tracker itself, as the same person.
+    async afterReading(project, person, feed) {
+      if (!TRACKERS.includes(feed)) return
+      const snapshots = createTrackerSnapshots({
+        settings: createFsDashboardSettings(),
+        sources: settingsOf(person),
+        secrets: vaultOf(person),
+        tracker: createTrackerReader({ devEndpoints }),
+        writer,
+        clock,
+      })
+      const source = trackerSource(await settingsOf(person).load(project.folder))
+      // Azure DevOps comes before Jira where a project has both: only its reading takes the picture.
+      if (source?.kind === feed) await snapshots.read(project)
+    },
   })
   const tickets = createTicketChanges({
     tickets: createJiraTicketStates({ devEndpoints }),

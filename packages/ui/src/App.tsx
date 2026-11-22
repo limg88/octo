@@ -454,6 +454,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           project={project}
           active={active}
           canAsk={agent?.available === true}
+          local={!project.shared}
           onOpenSources={() => setTab('sources')}
           onAsk={askAbout}
           focus={dashboardFocus}

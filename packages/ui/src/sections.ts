@@ -66,7 +66,7 @@ export type Served = {
 }
 export const SERVED_ON_DESKTOP: Served = { sections: SECTIONS, local: true }
 export const SERVED_BY_SERVER: Served = {
-  sections: ['today', 'ask', 'deliverables', 'sheet', 'sources'],
+  sections: ['today', 'ask', 'deliverables', 'dashboard', 'sheet', 'sources'],
   local: false,
 }
 /** Who is responsible for a business unit sees the figures of its projects, and nothing else. */

@@ -606,6 +606,7 @@ describe('App', () => {
       messages.todayTab,
       messages.ask,
       messages.deliverablesTab,
+      messages.dashboardTab,
       messages.sheetTab,
       messages.sourcesTab,
     ])
@@ -647,6 +648,7 @@ describe('App', () => {
         messages.todayTab,
         messages.ask,
         messages.deliverablesTab,
+        messages.dashboardTab,
         messages.sheetTab,
         messages.sourcesTab,
       ]),

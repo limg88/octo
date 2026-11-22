@@ -36,7 +36,7 @@ import {
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { WebSignInConfig } from './config.ts'
-import type { TodayOnServer } from './today.ts'
+import type { SectionsOnServer, TodayOnServer } from './today.ts'
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -61,6 +61,8 @@ export type AppDeps = {
   policy: AccessPolicy
   projects: Pick<SharedProjects, 'byIds'>
   today: TodayOnServer
+  /** The other sections the server computes from the folder of a project; null: none yet. */
+  sections?: SectionsOnServer
   ingestion: Ingestion
   points: SharedPoints
   ask: SharedAsk
@@ -181,6 +183,13 @@ const approvalSchema = z.object({ expected: version })
 const classSchema = z.object({
   path: z.string().min(1).max(MAX_PATH_CHARS),
   class: z.enum(EVIDENCE_CLASSES),
+})
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+const dashboardSchema = z.object({
+  from: day,
+  to: day,
+  granularity: z.enum(['week', 'month']),
+  sprint: z.string().max(MAX_STATE_CHARS).optional(),
 })
 const unitSchema = z.object({ unit: z.string().max(MAX_STATE_CHARS) })
 const delegationSchema = z.object({ delegate: z.string().min(1).max(MAX_PATH_CHARS) })
@@ -599,6 +608,31 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     { config: { action: 'project.work' } },
     (request) => tickets().history(pointOf(request).projectId),
   )
+
+  // The dashboard of a project: every number computed by the code from what the tracker said,
+  // as the folder of the project holds it. Read here; set and commented on a computer, for now.
+  const sectionsOf = async (request: FastifyRequest) => {
+    if (!deps.sections) throw new DomainError('not_served')
+    return deps.sections(callerOf(request).identity, await grantedProject(request))
+  }
+  const DASHBOARD = `${API}projects/:projectId/dashboard`
+
+  app.get(DASHBOARD, { config: { action: 'project.work' } }, async (request) => {
+    const { sprint, ...range } = sent(dashboardSchema, request.query, 'tracker_export_not_set')
+    const { dashboard, project } = await sectionsOf(request)
+    return dashboard.view(project, range, sprint ?? null)
+  })
+
+  app.get(`${DASHBOARD}/settings`, { config: { action: 'project.work' } }, async (request) => {
+    const { dashboard, project } = await sectionsOf(request)
+    return dashboard.settings(project)
+  })
+
+  app.get(`${DASHBOARD}/items/:itemId`, { config: { action: 'project.work' } }, async (request) => {
+    const { dashboard, project } = await sectionsOf(request)
+    const { itemId } = request.params as { itemId: string }
+    return { url: await dashboard.itemUrl(project, itemId) }
+  })
 
   // The deliverables of a project: a writing is put in line, the draft is read with its sources
   // checked and what the red team found, and approved by who says the version they read.

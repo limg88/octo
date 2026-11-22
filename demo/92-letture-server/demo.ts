@@ -221,6 +221,15 @@ try {
   const one = await fileOf('aur-1-')
   check('e sono nel registro delle evidenze, alla revisione 1', (await revisionOf(one)) === 1, one)
 
+  const board = (
+    await call(PAOLA, 'GET', 'dashboard?from=2026-10-01&to=2026-11-30&granularity=week')
+  ).body
+  check(
+    'con la lettura il worker ha preso la fotografia del tracker: il cruscotto si calcola dal server',
+    typeof board.exportedAt === 'string',
+    `tracker letto il ${String(board.exportedAt).slice(0, 10)}`,
+  )
+
   console.log('\n== 3. Nulla è cambiato in Jira: «nessuna novità»')
   const quiet = await reading()
   check('la lettura è riuscita e non ha trovato novità', quiet.outcome === 'no_news', quiet.outcome)

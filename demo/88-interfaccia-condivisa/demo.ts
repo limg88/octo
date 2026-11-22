@@ -128,10 +128,13 @@ try {
       'solo le sezioni servite dal server',
       // «Oggi» carries the count of its signals beside its name.
       /^Oggi/.test(sections[0] ?? '') &&
-        sections.slice(1).join(', ') === 'Chiedi, Deliverable, Commessa, Impostazioni',
+        sections.slice(1).join(', ') === 'Chiedi, Deliverable, Cruscotto, Commessa, Impostazioni',
       sections.join(', '),
     )
     // The sheet and the sources of a shared project are the server's own, also on a phone.
+    // No tracker was read for this project yet: the dashboard says how it will come.
+    await page.getByRole('tab', { name: 'Cruscotto' }).click()
+    await page.getByText(/si calcola da ciò che il server legge dal tracker/).waitFor()
     await page.getByRole('tab', { name: 'Commessa' }).click()
     await page
       .getByText(/sistema aziendale/)

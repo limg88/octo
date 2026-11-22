@@ -29,6 +29,7 @@ describe('what the server offers of a shared project', () => {
       'today',
       'ask',
       'deliverables',
+      'dashboard',
       'sheet',
       'sources',
     ])

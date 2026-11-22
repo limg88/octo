@@ -1361,6 +1361,8 @@ export const messages = {
       jira: 'Azure DevOps non è collegato a questo progetto: leggo da Jira le issue dei progetti indicati in «Impostazioni», con il tuo token personale di sola lettura, e per bug e storie anche i cambi di stato e i commenti. Le tengo in un file del progetto e il cruscotto si calcola da lì. Può volerci qualche minuto.',
     },
     readTracker: (tracker: string) => `Leggi da ${tracker}`,
+    waitingForServer:
+      'Il cruscotto di un progetto condiviso si calcola da ciò che il server legge dal tracker. Non c’è ancora una lettura: dai la tua credenziale del tracker in «Impostazioni», e arriva con la prossima.',
     readingTracker: (tracker: string) => `Sto leggendo ${tracker}…`,
     trackerRead: (items: number, withHistory: number, when: string) =>
       `Lette ${items} voci, ${withHistory} con la cronologia, alle ${when}`,

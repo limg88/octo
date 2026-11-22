@@ -66,6 +66,11 @@ type Props = {
   onFocus?: (focus: DashboardFocus) => void
   /** False while the page stays mounted out of sight: back in sight, it reads again. */
   active?: boolean
+  /**
+   * False for a shared project: the server reads the tracker by itself, and the dashboard is
+   * set on a computer. Nothing here then asks for a reading or opens its settings.
+   */
+  local?: boolean
 }
 
 const text = messages.dashboard
@@ -83,6 +88,7 @@ export function DashboardView({
   project,
   now = () => new Date(),
   canAsk = false,
+  local = true,
   onOpenSources,
   onAsk,
   focus: givenFocus,
@@ -334,6 +340,16 @@ export function DashboardView({
       if (!result.ok) setError(result.code)
     })
 
+  // Of a shared project the export is the server's own reading: one that is not there yet, or
+  // cannot be read, is a reading still to come, not something to set here.
+  const unread = view === null && error !== null && error.startsWith('tracker_export')
+  if (!local && (settings.exportPath === '' || unread)) {
+    return (
+      <div className="dashboard">
+        <p className="hint">{text.waitingForServer}</p>
+      </div>
+    )
+  }
   if (settings.exportPath === '') {
     return (
       <div className="dashboard">
@@ -418,15 +434,17 @@ export function DashboardView({
               {text.age[view.age]}
             </span>
           )}
-          {readButton(false)}
-          <button
-            type="button"
-            className="quiet"
-            aria-expanded={showSettings}
-            onClick={() => setShowSettings(!showSettings)}
-          >
-            {text.settings}
-          </button>
+          {local && readButton(false)}
+          {local && (
+            <button
+              type="button"
+              className="quiet"
+              aria-expanded={showSettings}
+              onClick={() => setShowSettings(!showSettings)}
+            >
+              {text.settings}
+            </button>
+          )}
         </section>
         {preset === 'custom' && (
           <div className="range-fields">

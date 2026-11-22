@@ -28,6 +28,7 @@ async function apiOfWindow(): Promise<OctoApi> {
   const server = createHttpApi({
     origin: '',
     fetch: createBridgedFetch(window.octoServer),
+    open: (address) => window.open(address, '_blank', 'noopener'),
     // The main process signs the calls: here the token is only a mark that somebody is in.
     signIn: {
       token: () => 'held-by-the-main-process',

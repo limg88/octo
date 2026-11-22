@@ -55,6 +55,11 @@ export type ServerApi = Pick<
   | 'approveDeliverable'
   | 'deliverableInstructions'
   | 'projectIndicators'
+  | 'dashboardView'
+  | 'dashboardSettings'
+  | 'openTrackerItem'
+  | 'dashboardCandidates'
+  | 'refreshTrackerSnapshot'
   | 'serverFeeds'
   | 'keepFeedCredential'
   | 'forgetFeedCredential'
@@ -71,6 +76,7 @@ type ServedToday = TodayView & { pointVersions?: Record<string, number> }
 type SharedVersion = Versioned<SharedDeliverable>
 /** How often a writing in line is looked at again. */
 const WRITING_POLL_MS = 700
+const WEB_ADDRESS = /^https?:\/\//i
 
 export type HttpApiDeps = {
   /** Where the server is; empty: where the page itself comes from. */
@@ -79,6 +85,8 @@ export type HttpApiDeps = {
   fetch: typeof fetch
   /** How often a writing in line is looked at again; for the tests. */
   pollMs?: number
+  /** Opens an address of a tracker for the person: in a new page of the browser. */
+  open?: (address: string) => void
 }
 
 const UNAUTHORIZED = 401
@@ -300,6 +308,25 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       const expected = versionOf(projectId, deliverableId)
       const path = `${DELIVERABLES(projectId, deliverableId)}/approval`
       return readOne(projectId, await call<SharedVersion>('POST', path, { expected }))
+    },
+    dashboardView(projectId, range, sprint) {
+      const query = new URLSearchParams({ ...range, ...(sprint ? { sprint } : {}) })
+      return get(`${of(projectId)}/dashboard?${query}`)
+    },
+    // The server reads the tracker by itself, at its hours: the page asks for no reading.
+    refreshTrackerSnapshot: async () => ({ ok: true, value: null }),
+    dashboardCandidates: async () => ({ ok: true, value: { exports: [], histories: [] } }),
+    dashboardSettings: (projectId) => get(`${of(projectId)}/dashboard/settings`),
+    async openTrackerItem(projectId, id) {
+      const found = await get<{ url: string | null }>(
+        `${of(projectId)}/dashboard/items/${encodeURIComponent(id)}`,
+      )
+      if (!found.ok) return found
+      // Only an address of the web is opened: what a tracker is reached at.
+      const address =
+        found.value.url !== null && WEB_ADDRESS.test(found.value.url) ? found.value.url : null
+      if (address !== null) deps.open?.(address)
+      return { ok: true, value: address !== null }
     },
     projectIndicators: (projectId) => get(`${of(projectId)}/indicators`),
     serverFeeds: (projectId) => get(`${of(projectId)}/feeds`),
