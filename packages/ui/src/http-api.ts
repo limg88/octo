@@ -54,6 +54,14 @@ export type ServerApi = Pick<
   | 'reviseDeliverable'
   | 'approveDeliverable'
   | 'deliverableInstructions'
+  | 'projectIndicators'
+  | 'serverFeeds'
+  | 'keepFeedCredential'
+  | 'forgetFeedCredential'
+  | 'delegations'
+  | 'delegate'
+  | 'takeBackDelegation'
+  | 'nameUnit'
 >
 
 /** The page of the day as the server sends it: with the version each open point is at. */
@@ -84,6 +92,8 @@ const listed = (project: SharedProjectView): Project => ({
   name: project.name,
   folder: '',
   addedAt: '',
+  shared: true,
+  role: project.role,
 })
 
 /**
@@ -291,6 +301,21 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       const path = `${DELIVERABLES(projectId, deliverableId)}/approval`
       return readOne(projectId, await call<SharedVersion>('POST', path, { expected }))
     },
+    projectIndicators: (projectId) => get(`${of(projectId)}/indicators`),
+    serverFeeds: (projectId) => get(`${of(projectId)}/feeds`),
+    keepFeedCredential: (projectId, feed, secret, account) =>
+      call('PUT', `${of(projectId)}/feeds/${encodeURIComponent(feed)}/credential`, {
+        secret,
+        account,
+      }),
+    forgetFeedCredential: (projectId, feed) =>
+      call('DELETE', `${of(projectId)}/feeds/${encodeURIComponent(feed)}/credential`),
+    delegations: (projectId) => get(`${of(projectId)}/delegations`),
+    delegate: (projectId, address) =>
+      call('POST', `${of(projectId)}/delegations`, { delegate: address }),
+    takeBackDelegation: (projectId, address) =>
+      call('DELETE', `${of(projectId)}/delegations/${encodeURIComponent(address)}`),
+    nameUnit: (projectId, unit) => call('PUT', `${of(projectId)}/unit`, { unit }),
     // What a person adds to how a kind is written is of a computer, for now: here, nothing.
     deliverableInstructions: async () => ({ ok: true, value: '' }),
     // The server reads the sources by itself from its own increment: until then, never.

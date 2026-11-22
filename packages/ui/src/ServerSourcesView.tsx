@@ -1,0 +1,177 @@
+import type { ServerFeedView } from '@octo/application'
+import type { Delegation, Project } from '@octo/domain'
+import { type FormEvent, useEffect, useState } from 'react'
+import type { ErrorCode, OctoApi, Result } from './api.ts'
+import { Failure } from './Failure.tsx'
+import { messages } from './messages.ts'
+
+const text = messages.serverSources
+
+type Props = { api: OctoApi; project: Project }
+
+/**
+ * What the server does by itself for a shared project, and who may work on it: the feeds it
+ * reads with the credential each person gives, how their last reading went, and the delegations
+ * of its owners. A credential is typed here once and never shown again.
+ */
+export function ServerSourcesView({ api, project }: Props) {
+  const [feeds, setFeeds] = useState<ServerFeedView[]>([])
+  const [delegates, setDelegates] = useState<Delegation[]>([])
+  const [error, setError] = useState<ErrorCode | null>(null)
+  const [typing, setTyping] = useState<string | null>(null)
+  const [secret, setSecret] = useState('')
+  const [account, setAccount] = useState('')
+  const [address, setAddress] = useState('')
+  /** False when this server reads no feed by itself. */
+  const [reading, setReading] = useState(true)
+  const owner = project.role === 'owner'
+
+  useEffect(() => {
+    let current = true
+    setError(null)
+    setTyping(null)
+    void api.serverFeeds?.(project.id).then((result) => {
+      if (!current) return
+      setFeeds(result.ok ? result.value : [])
+      // A server with no key to seal credentials with reads no feed: said, not left empty.
+      setReading(result.ok)
+    })
+    void api.delegations?.(project.id).then((result) => {
+      if (current && result.ok) setDelegates(result.value)
+    })
+    return () => {
+      current = false
+    }
+  }, [api, project.id])
+
+  /** Shows what an operation answered, or why it did not. */
+  function taken<T>(result: Result<T> | undefined, keep: (value: T) => void): boolean {
+    if (!result) return false
+    if (result.ok) keep(result.value)
+    setError(result.ok ? null : result.code)
+    return result.ok
+  }
+
+  async function keepCredential(event: FormEvent, feed: string) {
+    event.preventDefault()
+    const result = await api.keepFeedCredential?.(project.id, feed, secret, account.trim() || null)
+    if (taken(result, setFeeds)) {
+      setTyping(null)
+      setSecret('')
+      setAccount('')
+    }
+  }
+
+  async function give(event: FormEvent) {
+    event.preventDefault()
+    if (taken(await api.delegate?.(project.id, address), setDelegates)) setAddress('')
+  }
+
+  return (
+    <section className="server-sources" aria-label={messages.sourcesTab}>
+      {error && <Failure code={error} />}
+      <div className="panel">
+        <h3>{text.feeds}</h3>
+        <p className="hint">{reading ? text.feedsHint : text.feedsOff}</p>
+        <ul className="server-feeds">
+          {feeds.map((feed) => (
+            <li key={feed.feed}>
+              <div>
+                <strong>{text.feedNames[feed.feed]}</strong>
+                <span className="hint"> {text.outcome(feed.last)}</span>
+                {feed.holders.length > 0 && (
+                  <span className="hint"> · {text.holders(feed.holders)}</span>
+                )}
+              </div>
+              {typing === feed.feed ? (
+                <form onSubmit={(event) => void keepCredential(event, feed.feed)}>
+                  <label>
+                    {text.secret}
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={secret}
+                      onChange={(event) => setSecret(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {text.account}
+                    <input value={account} onChange={(event) => setAccount(event.target.value)} />
+                  </label>
+                  <div className="actions">
+                    <button type="submit" disabled={secret.trim() === ''}>
+                      {text.keep}
+                    </button>
+                    <button type="button" className="quiet" onClick={() => setTyping(null)}>
+                      {messages.cancel}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="actions">
+                  <button type="button" onClick={() => setTyping(feed.feed)}>
+                    {feed.mine ? text.renew : text.give}
+                  </button>
+                  {feed.mine && (
+                    <button
+                      type="button"
+                      className="quiet"
+                      onClick={async () =>
+                        taken(await api.forgetFeedCredential?.(project.id, feed.feed), setFeeds)
+                      }
+                    >
+                      {text.forget}
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="panel">
+        <h3>{text.delegations}</h3>
+        <p className="hint">{text.delegationsHint}</p>
+        <ul className="server-feeds">
+          {delegates.map((one) => (
+            <li key={one.delegate}>
+              <span>
+                {one.delegate}
+                <span className="hint"> · {text.givenBy(one.by.name)}</span>
+              </span>
+              {owner && (
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={async () =>
+                    taken(await api.takeBackDelegation?.(project.id, one.delegate), setDelegates)
+                  }
+                >
+                  {text.takeBack}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {delegates.length === 0 && <p className="hint">{text.noDelegations}</p>}
+        {owner && (
+          <form onSubmit={(event) => void give(event)}>
+            <label>
+              {text.delegate}
+              <input
+                type="email"
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+              />
+            </label>
+            <div className="actions">
+              <button type="submit" disabled={address.trim() === ''}>
+                {text.giveDelegation}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </section>
+  )
+}

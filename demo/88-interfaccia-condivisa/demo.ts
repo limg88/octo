@@ -127,9 +127,29 @@ try {
     check(
       'solo le sezioni servite dal server',
       // «Oggi» carries the count of its signals beside its name.
-      /^Oggi/.test(sections[0] ?? '') && sections.slice(1).join(', ') === 'Chiedi, Deliverable',
+      /^Oggi/.test(sections[0] ?? '') &&
+        sections.slice(1).join(', ') === 'Chiedi, Deliverable, Commessa, Impostazioni',
       sections.join(', '),
     )
+    // The sheet and the sources of a shared project are the server's own, also on a phone.
+    await page.getByRole('tab', { name: 'Commessa' }).click()
+    await page
+      .getByText(/sistema aziendale/)
+      .first()
+      .waitFor()
+    await page.getByRole('tab', { name: 'Impostazioni' }).click()
+    await page.getByRole('heading', { name: 'Deleghe' }).waitFor()
+    // This server was given no key for the credentials: it says so, and lists no feed.
+    await page.getByText(/letture automatiche non sono attive/).waitFor()
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    check(
+      'scheda e impostazioni del progetto condiviso si aprono',
+      wide <= 0,
+      `${wide} punti fuori`,
+    )
+    await page.screenshot({ path: join(work, `impostazioni-${size.name}.png`), fullPage: true })
     const installable = await page.evaluate(async () => {
       const manifest = document.querySelector('link[rel=manifest]')?.getAttribute('href')
       const registration = await navigator.serviceWorker.getRegistration()

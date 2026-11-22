@@ -24,6 +24,7 @@ import type {
   ScriptedKept,
   ScriptedRun,
   ScriptedSummary,
+  ServerFeedView,
   SessionView,
   SharingView,
   SheetStep,
@@ -39,6 +40,7 @@ import type {
   ChatAttachment,
   Conflict,
   DashboardSettings,
+  Delegation,
   Deliverable,
   DeliverableKind,
   DomainErrorCode,
@@ -61,6 +63,7 @@ import type {
   OwnKindInput,
   Preferences,
   Project,
+  ProjectIndicators,
   ProjectTeam,
   QuestionRecord,
   RestoreOutcome,
@@ -631,6 +634,24 @@ export type OctoApi = {
   /** Shared projects only: every version a point had, and who chose between two. */
   /** Only where the sources have revisions: a source as it was at one, and where it is now. */
   sourceAt?(projectId: string, path: string, revision: number): Promise<Result<SourcePassage>>
+  /** Only on a shared project: its figures as the company system last said them. */
+  projectIndicators?(projectId: string): Promise<Result<ProjectIndicators>>
+  /** Only on a shared project: the feeds the server reads, and how their last reading went. */
+  serverFeeds?(projectId: string): Promise<Result<ServerFeedView[]>>
+  /** Gives the server one's own credential for a feed: checked, kept sealed, never shown again. */
+  keepFeedCredential?(
+    projectId: string,
+    feed: string,
+    secret: string,
+    account: string | null,
+  ): Promise<Result<ServerFeedView[]>>
+  forgetFeedCredential?(projectId: string, feed: string): Promise<Result<ServerFeedView[]>>
+  /** Only on a shared project: who its owners let work on it. */
+  delegations?(projectId: string): Promise<Result<Delegation[]>>
+  delegate?(projectId: string, address: string): Promise<Result<Delegation[]>>
+  takeBackDelegation?(projectId: string, address: string): Promise<Result<Delegation[]>>
+  /** Says which business unit a shared project is of. */
+  nameUnit?(projectId: string, unit: string): Promise<Result<{ unit: string }>>
   /** Only on a computer: how a project of this computer stands toward the server. */
   sharing?(projectId: string): Promise<Result<SharingView>>
   /** Only on a computer: shares the project under these codes and publishes what may go. */
