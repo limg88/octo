@@ -1,4 +1,4 @@
-import type { CompanyRecords, Delegations, Memberships } from '@octo/application'
+import type { CompanyRecords, Delegations, Memberships, ProjectOrder } from '@octo/application'
 import { buKey, type Membership, managedUnits, signInAddressOf } from '@octo/domain'
 import { sql } from 'kysely'
 import type { OctoDatabase } from './database.ts'
@@ -161,6 +161,47 @@ export function createPgCompanyRecords(db: OctoDatabase): CompanyRecords {
         })),
         published: first ? { period: first.period, at: first.at.toISOString() } : null,
       }
+    },
+
+    async setTimesheets(projectId, month, rows, whole, at) {
+      const kept = { rows: JSON.stringify(rows), whole, at }
+      await db
+        .insertInto('company_timesheet')
+        .values({ project_id: projectId, month, ...kept })
+        .onConflict((conflict) => conflict.columns(['project_id', 'month']).doUpdateSet(kept))
+        .execute()
+    },
+
+    async timesheets(projectId) {
+      const months = await db
+        .selectFrom('company_timesheet')
+        .select(['month', 'rows', 'whole'])
+        .where('project_id', '=', projectId)
+        .orderBy('month')
+        .execute()
+      if (months.length === 0) return null
+      return {
+        rows: months.flatMap((month) => month.rows as unknown[]),
+        wholeMonths: months.filter((month) => month.whole).map((month) => month.month),
+      }
+    },
+
+    async setOrders(projectId, orders, at) {
+      const kept = { orders: JSON.stringify(orders), at }
+      await db
+        .insertInto('company_orders')
+        .values({ project_id: projectId, ...kept })
+        .onConflict((conflict) => conflict.column('project_id').doUpdateSet(kept))
+        .execute()
+    },
+
+    async orders(projectId) {
+      const row = await db
+        .selectFrom('company_orders')
+        .select('orders')
+        .where('project_id', '=', projectId)
+        .executeTakeFirst()
+      return row ? (row.orders as ProjectOrder[]) : null
     },
 
     create(project, owner) {

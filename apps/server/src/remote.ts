@@ -2,7 +2,7 @@
 // warehouse is reached from. It reads the warehouse with the read-only account of that host and
 // publishes to the server, outbound only. It keeps nothing: run at its hours by the host.
 // Usage: node apps/server/src/remote.ts [YYYY-MM]   (default: the month that runs)
-import { romeDateString } from '@octo/domain'
+import { forecastMonthsBetween, romeDateString } from '@octo/domain'
 import { createWarehouseCompanyReader } from '@octo/infrastructure'
 import { remoteConfigOf } from './config.ts'
 import { createHttpPublishingServer, publishCompany } from './remote-reading.ts'
@@ -20,6 +20,8 @@ const outcomes = await publishCompany(
     config.allowLoopback ? { allowLoopback: true, resolveHost: async () => [LOOPBACK] } : {},
   ),
   period,
+  // Every month from the first day read to the one that runs.
+  forecastMonthsBetween(config.warehouse.since.slice(0, MONTH_CHARS), period),
 )
 for (const { projectId, outcome, files, error } of outcomes) {
   console.log(

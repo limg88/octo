@@ -369,6 +369,14 @@ export const CATEGORY_LABEL: Record<DwsiCategory, string> = {
 
 export const CATEGORIES: readonly DwsiCategory[] = ['timesheet', 'economics']
 
+/** What a row of hours cost and what an hour of who wrote it costs: said of a person. */
+const PERSON_COST_COLUMNS: readonly string[] = ['laborcosthh_new', 'laborcost_new']
+
+/** The view without what its rows say a person costs, for evidence that others will read. */
+export function withoutPersonCosts(view: DwsiView): DwsiView {
+  return { ...view, columns: view.columns.filter((c) => !PERSON_COST_COLUMNS.includes(c.name)) }
+}
+
 /** The fixed query of a view for one project: declared columns, total order, one row too many. */
 export function viewQuery(view: DwsiView, limit: number): string {
   // Texts are cut by the server too (a courtesy bound: the session bounds what it receives).

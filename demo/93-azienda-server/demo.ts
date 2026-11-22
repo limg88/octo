@@ -7,7 +7,7 @@
 // Usage: node demo/93-azienda-server/demo.ts <work folder>
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -239,6 +239,28 @@ try {
       code.toInvoice === Math.round((code.ordered - code.invoiced) * 100) / 100,
   )
 
+  console.log('\n== 5b. «Commessa» calcolata dal server, e i costi delle persone')
+  const { status: sheetStatus, body: sheets } = await call(PAOLA, 'GET', 'projects/aurora/sheets')
+  const [sheet] = sheets
+  console.log(
+    `   ${sheet?.code}: ordinato ${euro(sheet?.ordered ?? null)}, costi ${euro(sheet?.costs ?? null)}, fino a ${sheet?.through}`,
+  )
+  check(
+    'la scheda della commessa è calcolata dalle ore e dagli ordini pubblicati',
+    sheetStatus === 200 && sheets.length === 1 && sheet.code === CODE,
+  )
+  const folder = join(projectFolderOf(dataFolder, 'aurora'), FOLDER)
+  const readable = await Promise.all(
+    (await filesOnServer())
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => readFile(join(folder, name), 'utf8')),
+  )
+  check(
+    'nella cartella che il modello legge non c’è il costo di alcuna persona',
+    readable.length > 0 && readable.every((content) => !/laborcost/i.test(content)),
+    `${readable.length} file`,
+  )
+
   console.log('\n== 6. La delega')
   await call(PAOLA, 'POST', 'projects/aurora/delegations', { delegate: LUCIA.email })
   check(
@@ -267,12 +289,12 @@ try {
     (await call(BRUNO, 'GET', 'projects/aurora/indicators')).status === 200,
   )
   const closed = await Promise.all(
-    ['evidence', 'questions', 'today', 'delegations'].map((path) =>
+    ['evidence', 'questions', 'today', 'delegations', 'sheets'].map((path) =>
       call(BRUNO, 'GET', `projects/aurora/${path}`),
     ),
   )
   check(
-    'e non i documenti, «Chiedi», «Oggi» né le deleghe',
+    'e non i documenti, «Chiedi», «Oggi», le deleghe né la scheda con i costi',
     closed.every((answer) => answer.status === 403),
     closed.map((answer) => answer.status).join(', '),
   )

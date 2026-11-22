@@ -55,6 +55,7 @@ export type ServerApi = Pick<
   | 'approveDeliverable'
   | 'deliverableInstructions'
   | 'projectIndicators'
+  | 'projectSheets'
   | 'decideToday'
   | 'muteTodayKind'
   | 'setMailTurn'
@@ -345,6 +346,7 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       if (address !== null) deps.open?.(address)
       return { ok: true, value: address !== null }
     },
+    projectSheets: (projectId) => get(`${of(projectId)}/sheets`),
     projectIndicators: (projectId) => get(`${of(projectId)}/indicators`),
     serverFeeds: (projectId) => get(`${of(projectId)}/feeds`),
     keepFeedCredential: (projectId, feed, secret, account) =>

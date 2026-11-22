@@ -6,6 +6,7 @@ import {
   type Caller,
   type Company,
   type Ingestion,
+  type ProjectOrder,
   type ServerReadings,
   type SessionView,
   type SharedAsk,
@@ -225,6 +226,16 @@ const economicsSchema = z.object({
       }),
     )
     .max(MAX_OWNERS),
+})
+const MAX_ROWS = 200_000
+const ordersSchema = z.object({
+  orders: z
+    .array(z.object({ code: z.string().min(1).max(MAX_STATE_CHARS) }).loose())
+    .max(MAX_OWNERS),
+})
+const timesheetsSchema = z.object({
+  rows: z.array(z.record(z.string(), z.unknown())).max(MAX_ROWS),
+  whole: z.boolean(),
 })
 const sourceSchema = z.object({
   path: z.string().min(1),
@@ -685,6 +696,18 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return dashboard.view(project, range, sprint ?? null)
   })
 
+  // «Commessa»: every project code over its life, with hours, costs and margins, computed here
+  // from what the company system published. For who works on the project: never for who is
+  // only responsible for its unit, who sees the figures without the costs of the people.
+  app.get(
+    `${API}projects/:projectId/sheets`,
+    { config: { action: 'project.work' } },
+    async (request) => {
+      const { sheets, project } = await sectionsOf(request)
+      return sheets.list(project)
+    },
+  )
+
   app.get(`${DASHBOARD}/settings`, { config: { action: 'project.work' } }, async (request) => {
     const { dashboard, project } = await sectionsOf(request)
     return dashboard.settings(project)
@@ -903,6 +926,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const { codes } = sent(economicsSchema, request.body, INVALID_PUBLICATION)
     await deps.company.publishEconomics(projectId, period, codes)
     return { codes: codes.length }
+  })
+
+  const large = { ...published, bodyLimit: MAX_PART_BYTES }
+  app.put(`${PUBLISHED}/:projectId/orders`, large, async (request) => {
+    const { orders } = sent(ordersSchema, request.body, INVALID_PUBLICATION)
+    await deps.company.publishOrders(pointOf(request).projectId, orders as ProjectOrder[])
+    return { orders: orders.length }
+  })
+
+  app.put(`${PUBLISHED}/:projectId/timesheets/:month`, large, async (request) => {
+    const { projectId, month } = request.params as { projectId: string; month: string }
+    const { rows, whole } = sent(timesheetsSchema, request.body, INVALID_PUBLICATION)
+    await deps.company.publishTimesheets(projectId, month, rows, whole)
+    return { rows: rows.length }
   })
 
   const PUBLISHED_ACQUISITION = `${PUBLISHED}/:projectId/acquisitions/:acquisitionId`

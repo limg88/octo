@@ -621,4 +621,43 @@ describe('the sheet of a project code', () => {
     await screen.findByRole('table', { name: words.people })
     expect(api.projectSheets).toHaveBeenCalledTimes(2)
   })
+
+  it('shows of a shared project its figures and its invoices only, and changes nothing', async () => {
+    const api = fakeApi({ projectSheets: vi.fn(async () => ok([life])) })
+    render(
+      <ProjectSheetView
+        api={api as OctoApi}
+        project={{ ...project, shared: true, role: 'delegate' }}
+        place="sheet"
+        onOpenSection={() => {}}
+        shared
+      />,
+    )
+    await screen.findByRole('table', { name: words.people })
+    const parts = messages.sheet.parts
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      parts.summary,
+      parts.billing,
+    ])
+    // Budget and forecast are kept by the app on the computer: nothing here offers to save.
+    expect(api.forecastSettings).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('tab', { name: parts.billing }))
+    expect(screen.queryByRole('table', { name: words.people })).toBeNull()
+  })
+
+  it('tells what the company system last said when no month of a shared project was published', async () => {
+    const projectIndicators = vi.fn(async () =>
+      ok({ period: null, publishedAt: null, codes: [], total: null }),
+    )
+    render(
+      <ProjectSheetView
+        api={{ ...fakeApi(), projectIndicators } as unknown as OctoApi}
+        project={{ ...project, shared: true, role: 'owner' }}
+        place="sheet"
+        onOpenSection={() => {}}
+        shared
+      />,
+    )
+    expect(await screen.findByText(messages.serverSheet.nothing)).toBeTruthy()
+  })
 })

@@ -18,8 +18,9 @@ Durata: 4 minuti. Dati sintetici: il progetto «Aurora» (commessa PRJ000101), u
 4. **Il nuovo tentativo** — parte il programma vero del lettore (`apps/server/src/remote.ts`): `aurora: published, 13 file(s)`. Rilanciato, il registro è identico, e in tutto c'è una sola acquisizione: quella caduta e quelle riuscite hanno lo stesso identificativo, che viene da ciò che contengono.
 5. **La titolarità** — Paola ora vede «Aurora» da titolare: lo dice il warehouse, che la indica come project manager della commessa. Lucia no.
 6. **Gli indicatori** — una riga per commessa con ordinato, fatturato, da fatturare e ricavo riconosciuto: somme e differenze fatte dal codice, mai dal modello.
+   Poi **«Commessa» dal server**: la scheda della commessa (ordinato, costi, margini) è calcolata dal server sulle ore e sugli ordini che il lettore ha pubblicato nel database. Atteso: `OK  nella cartella che il modello legge non c’è il costo di alcuna persona`: i costi per persona stanno solo nel database, per titolare e delegati.
 7. **La delega** — Paola delega Lucia: Lucia lavora sul progetto e non può delegare a sua volta.
-8. **Il responsabile di BU** — finché «Aurora» non ha una BU, Bruno non la vede. Quando Paola la assegna a «Delivery Nord», Bruno vede gli indicatori e riceve 403 su documenti, «Chiedi», «Oggi» e deleghe.
+8. **Il responsabile di BU** — finché «Aurora» non ha una BU, Bruno non la vede. Quando Paola la assegna a «Delivery Nord», Bruno vede gli indicatori e riceve 403 su documenti, «Chiedi», «Oggi», deleghe e scheda con i costi.
 9. **La titolarità cambia** — nel warehouse la commessa passa a un altro project manager; alla lettura successiva Paola non è più titolare e la delega a Lucia cade con lei.
 
 ## Che cosa non prova

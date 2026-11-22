@@ -9,6 +9,7 @@ import { errorText, messages } from './messages.ts'
 import { ProjectSheetBilling } from './ProjectSheetBilling.tsx'
 import { ProjectSheetSummary } from './ProjectSheetSummary.tsx'
 import { useSavedNote } from './SavedNote.tsx'
+import { ServerSheetView } from './ServerSheetView.tsx'
 import { Waiting } from './Spinner.tsx'
 import type { Section } from './sections.ts'
 import { monthText } from './today-text.ts'
@@ -23,6 +24,11 @@ type Props = {
   onOpenSection: (section: Section) => void
   /** False while the page stays mounted out of sight: back in sight, it reads again. */
   active?: boolean
+  /**
+   * A project the server holds: its figures and its invoices, as the company system published
+   * them. Hours against the tracker, the forecast and the budget stay of the app on the computer.
+   */
+  shared?: boolean
 }
 
 const text = messages.sheet.summary
@@ -30,6 +36,8 @@ const text = messages.sheet.summary
 /** The ways of reading the money of a project: its figures, its invoices, its hours, its month. */
 const SHEET_PARTS = ['summary', 'billing', 'hours', 'forecast'] as const
 type SheetPart = (typeof SHEET_PARTS)[number]
+/** The parts the server answers of a shared project. */
+const SHARED_PARTS: readonly SheetPart[] = ['summary', 'billing']
 
 /**
  * The project code each project was last read by: going to another section and back shows the
@@ -60,6 +68,7 @@ function CodeSheets({
   billing,
   onOpenSection,
   active = true,
+  shared = false,
 }: Omit<Props, 'place'> & { billing: boolean }) {
   const [sheets, setSheets] = useState<Lifetime[] | null>(null)
   const [code, setCode] = useState('')
@@ -143,6 +152,9 @@ function CodeSheets({
       </button>
     </p>
   )
+  // Nothing published yet for a shared project: what the company system last said, or that it
+  // said nothing, is told by the page of the indicators.
+  if (shared && sheets.length === 0) return <ServerSheetView api={api} project={project} />
   const sheet = sheets.find((entry) => entry.code === code)
   if (sheet === undefined) {
     return (
@@ -186,12 +198,12 @@ function CodeSheets({
         )}
       </header>
       {billing ? (
-        <ProjectSheetBilling sheet={sheet} onOpenSection={onOpenSection} />
+        <ProjectSheetBilling sheet={sheet} onOpenSection={shared ? undefined : onOpenSection} />
       ) : (
         <ProjectSheetSummary
           sheet={sheet}
-          onUseBudget={keepBudget}
-          onOpenForecast={() => onOpenSection('forecast')}
+          onUseBudget={shared ? undefined : keepBudget}
+          onOpenForecast={shared ? undefined : () => onOpenSection('forecast')}
         />
       )}
     </>
@@ -204,7 +216,14 @@ function CodeSheets({
  * tracker, the forecast of the month for the administration. Octo shows and exports: budget,
  * months and plans are kept in the sheets of the administration.
  */
-export function ProjectSheetView({ api, project, place, onOpenSection, active = true }: Props) {
+export function ProjectSheetView({
+  api,
+  project,
+  place,
+  onOpenSection,
+  active = true,
+  shared = false,
+}: Props) {
   const [billing, setBilling] = useState(false)
   /** How many times the page came back in sight: hours and forecast start again each time. */
   const [entries, setEntries] = useState(0)
@@ -219,7 +238,7 @@ export function ProjectSheetView({ api, project, place, onOpenSection, active = 
   return (
     <div className="dashboard">
       <div className="dashboard-tabs" role="tablist" aria-label={messages.sheet.partsLabel}>
-        {SHEET_PARTS.map((name) => (
+        {(shared ? SHARED_PARTS : SHEET_PARTS).map((name) => (
           <button
             key={name}
             type="button"
@@ -249,6 +268,7 @@ export function ProjectSheetView({ api, project, place, onOpenSection, active = 
           billing={part === 'billing'}
           onOpenSection={onOpenSection}
           active={active}
+          shared={shared}
         />
       )}
     </div>

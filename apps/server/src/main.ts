@@ -63,6 +63,7 @@ const sections = createSectionsOnServer(
   config.dataFolder,
   clock.now,
   async (projectId) => (await points.view(projectId)).register,
+  createPgCompanyRecords(db),
 )
 const audit = createPgAuditLog(db)
 const company = createCompany({

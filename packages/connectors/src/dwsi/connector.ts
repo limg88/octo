@@ -42,6 +42,7 @@ import {
   STANDARD_COSTS_QUERY,
   SYNC_TABLE,
   viewQuery,
+  withoutPersonCosts,
 } from './views.ts'
 
 /** The units of the current round already extracted (`<code>:<category>`). */
@@ -724,7 +725,8 @@ export function createDwsiConnector(options: DwsiConnectorOptions = {}): DwsiCon
           if (items.length >= limits.maxItems || (items.length > 0 && rows >= BATCH_ROWS)) break
           limits.signal.throwIfAborted()
           const read: ViewRows[] = []
-          for (const view of DWSI_VIEWS.filter((v) => v.category === unit.category)) {
+          for (const declared of DWSI_VIEWS.filter((v) => v.category === unit.category)) {
+            const view = ctx.config.withoutPersonCosts ? withoutPersonCosts(declared) : declared
             read.push({
               view,
               rows: await readView(session, view, unit.code),
