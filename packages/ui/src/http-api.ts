@@ -66,6 +66,11 @@ export type ServerApi = Pick<
   | 'markTodaySeen'
   | 'dashboardView'
   | 'commentDashboard'
+  | 'tickets'
+  | 'previewTicketExport'
+  | 'takeTicketExport'
+  | 'evidenceClasses'
+  | 'classifyEvidence'
   | 'placeMeeting'
   | 'forecastView'
   | 'forecastSettings'
@@ -85,6 +90,7 @@ export type ServerApi = Pick<
   | 'evaluateToday'
   | 'draftReminder'
   | 'dashboardSettings'
+  | 'saveDashboardSettings'
   | 'openTrackerItem'
   | 'dashboardCandidates'
   | 'refreshTrackerSnapshot'
@@ -381,6 +387,8 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     refreshTrackerSnapshot: async () => ({ ok: true, value: null }),
     dashboardCandidates: async () => ({ ok: true, value: { exports: [], histories: [] } }),
     dashboardSettings: (projectId) => get(`${of(projectId)}/dashboard/settings`),
+    saveDashboardSettings: (projectId, settings) =>
+      call('PUT', `${of(projectId)}/dashboard/settings`, settings),
     async openTrackerItem(projectId, id) {
       const found = await get<{ url: string | null }>(
         `${of(projectId)}/dashboard/items/${encodeURIComponent(id)}`,
@@ -428,6 +436,14 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     readForecastOrders: (projectId) => call('POST', `${of(projectId)}/forecast/orders`),
     // The spreadsheet of the administration is filled from the app on the computer.
     forecastCandidates: async () => ({ ok: true, value: [] }),
+    tickets: (projectId) => get(`${of(projectId)}/tickets`),
+    previewTicketExport: (projectId, text, mapping) =>
+      call('POST', `${of(projectId)}/ticket-exports/preview`, { text, mapping }),
+    takeTicketExport: (projectId, text, mapping) =>
+      call('POST', `${of(projectId)}/ticket-exports`, { text, mapping }),
+    evidenceClasses: (projectId) => get(`${of(projectId)}/evidence`),
+    classifyEvidence: (projectId, path, as) =>
+      call('PUT', `${of(projectId)}/evidence/class`, { path, class: as }),
     risks: (projectId) => get(`${of(projectId)}/risks`),
     addRisk: (projectId, title) => call('POST', `${of(projectId)}/risks`, { title }),
     updateRisk: (projectId, riskId, change) =>

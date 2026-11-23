@@ -5,8 +5,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OctoApi } from '../src/api.ts'
 import { messages } from '../src/messages.ts'
+import { ServerEvidenceClassView } from '../src/ServerEvidenceClassView.tsx'
 import { ServerSheetView } from '../src/ServerSheetView.tsx'
 import { ServerSourcesView } from '../src/ServerSourcesView.tsx'
+import { ServerTicketsView } from '../src/ServerTicketsView.tsx'
 import { servedByServerAs } from '../src/sections.ts'
 
 afterEach(cleanup)
@@ -228,5 +230,112 @@ describe('the sources and the delegations of a shared project', () => {
     expect(await screen.findByText('lucia@example.test')).toBeTruthy()
     expect(screen.queryByRole('button', { name: sources.takeBack })).toBeNull()
     expect(screen.queryByLabelText(sources.delegate)).toBeNull()
+  })
+})
+
+describe('the tickets and the classes of the evidence of a shared project', () => {
+  const ticket = {
+    key: 'AUR-1',
+    fields: {},
+    discrepancies: [
+      {
+        key: 'AUR-1',
+        field: 'state' as const,
+        kind: 'same_moment' as const,
+        said: [
+          { origin: 'api' as const, value: 'Done', at: '2026-11-20T10:00:00.000Z' },
+          { origin: 'export' as const, value: null, at: null },
+        ],
+      },
+    ],
+  }
+  const words = messages.serverTickets
+
+  it('shows where the sources disagree, and keeps an export only after showing what it reads', async () => {
+    const previewTicketExport = vi.fn(async (_id: string, _text: string, mapping: unknown) =>
+      ok({
+        columns: ['Chiave', 'Stato'],
+        events: mapping === null ? null : 2,
+        tickets: ['AUR-1', 'AUR-2'],
+        rejects: [{ row: 3, reason: 'no_key' as const }],
+      }),
+    )
+    const takeTicketExport = vi.fn(async () => ok({ added: 2, rejects: [] }))
+    const tickets = vi.fn(async () => ok([ticket]))
+    const api = { tickets, previewTicketExport, takeTicketExport } as unknown as OctoApi
+    render(<ServerTicketsView api={api} project={aurora} />)
+
+    const row = await screen.findByRole('row', { name: /AUR-1/ })
+    expect(row.textContent).toContain(`${words.origins.api}: Done`)
+    expect(row.textContent).toContain(
+      `${words.origins.export}: ${words.emptied} (${words.undated})`,
+    )
+
+    const file = new File(['Chiave;Stato\nAUR-1;Done\n'], 'export.csv', { type: 'text/csv' })
+    fireEvent.change(screen.getByLabelText(words.file), { target: { files: [file] } })
+    const key = await screen.findByLabelText(words.key)
+    // Nothing is read until the column of the key is said.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: words.preview }).disabled).toBe(
+      true,
+    )
+    fireEvent.change(key, { target: { value: 'Chiave' } })
+    fireEvent.change(screen.getByLabelText(words.columnOf(words.fields.state ?? '')), {
+      target: { value: 'Stato' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: words.preview }))
+    expect(await screen.findByText(words.previewed(2, 2, 1))).toBeTruthy()
+    expect(takeTicketExport).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: words.take }))
+    expect(await screen.findByText(words.taken(2, 0))).toBeTruthy()
+    expect(takeTicketExport).toHaveBeenCalledWith('aurora', expect.stringContaining('AUR-1;Done'), {
+      key: 'Chiave',
+      at: null,
+      fields: { state: 'Stato' },
+    })
+    expect(tickets).toHaveBeenCalledTimes(2)
+  })
+
+  it('says when no source disagrees, and why the tickets cannot be read', async () => {
+    const none = {
+      tickets: async () => ok([{ ...ticket, discrepancies: [] }]),
+    } as unknown as OctoApi
+    const { unmount } = render(<ServerTicketsView api={none} project={aurora} />)
+    expect(await screen.findByText(words.none)).toBeTruthy()
+    unmount()
+
+    const denied = {
+      tickets: async () => ({ ok: false, code: 'access_denied' }),
+    } as unknown as OctoApi
+    render(<ServerTicketsView api={denied} project={aurora} />)
+    expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+
+  it('lets the owner say which files may be shown to the client, found by their name', async () => {
+    const files = [
+      { id: 'e-1', path: 'wiki/stato.md', sha256: 'a', revision: 1 },
+      { id: 'e-2', path: 'contratti/offerta.md', sha256: 'b', revision: 2, class: 'cliente' },
+    ]
+    const classifyEvidence = vi.fn(async (_id: string, path: string, as: string) =>
+      ok({ path, class: as }),
+    )
+    const api = { evidenceClasses: async () => ok(files), classifyEvidence } as unknown as OctoApi
+    const labels = messages.serverEvidence
+    render(<ServerEvidenceClassView api={api} project={aurora} />)
+
+    const state = await screen.findByLabelText<HTMLSelectElement>(labels.classOf('wiki/stato.md'))
+    expect(state.value).toBe('interna')
+    expect(
+      screen.getByLabelText<HTMLSelectElement>(labels.classOf('contratti/offerta.md')).value,
+    ).toBe('cliente')
+
+    fireEvent.change(state, { target: { value: 'cliente' } })
+    await waitFor(() => expect(state.value).toBe('cliente'))
+    expect(classifyEvidence).toHaveBeenCalledWith('aurora', 'wiki/stato.md', 'cliente')
+
+    fireEvent.change(screen.getByLabelText(labels.search), { target: { value: 'offerta' } })
+    expect(screen.queryByLabelText(labels.classOf('wiki/stato.md'))).toBeNull()
+    fireEvent.change(screen.getByLabelText(labels.search), { target: { value: 'nessuno' } })
+    expect(screen.getByText(labels.none)).toBeTruthy()
   })
 })

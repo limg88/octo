@@ -18,6 +18,7 @@ import {
   cleanHoursSettings,
   cleanModelSettings,
   cleanTeam,
+  type DashboardSettings,
   DEFAULT_DASHBOARD_SETTINGS,
   DEFAULT_FORECAST_SETTINGS,
   DEFAULT_HOURS_SETTINGS,
@@ -76,6 +77,12 @@ const settingsSchema = z.object({
     })
     .default(NO_DECISIONS),
 })
+
+/** The settings of the dashboard somebody sent, read as the kept ones are; null when not that. */
+export function parseDashboardSettings(value: unknown): DashboardSettings | null {
+  const parsed = settingsSchema.safeParse(value)
+  return parsed.success ? cleanDashboardSettings(parsed.data) : null
+}
 
 export function createFsDashboardSettings(): DashboardSettingsStore {
   const fileOf = (projectFolder: string) =>

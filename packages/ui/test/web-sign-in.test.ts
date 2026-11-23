@@ -391,6 +391,17 @@ describe('OctoApi over HTTP', () => {
     })
 
     expect(await api.risks('aurora')).toEqual({ ok: true, value: register })
+    // The other things of a shared project asked the same way: each at its own address.
+    await api.tickets?.('aurora')
+    await api.previewTicketExport?.('aurora', 'a;b', null)
+    await api.classifyEvidence?.('aurora', 'wiki/stato.md', 'cliente')
+    await api.saveDashboardSettings('aurora', { stuckDays: 9 } as never)
+    expect(sent.splice(1)).toEqual([
+      'GET tickets',
+      'POST ticket-exports/preview {"text":"a;b","mapping":null}',
+      'PUT evidence/class {"path":"wiki/stato.md","class":"cliente"}',
+      'PUT dashboard/settings {"stuckDays":9}',
+    ])
     await api.addRisk('aurora', 'Ritardo')
     await api.updateRisk('aurora', 'r/1', { state: 'closed' })
     await api.acceptRisk('aurora', 'c-1', 'Collaudo')

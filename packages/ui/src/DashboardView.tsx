@@ -435,16 +435,14 @@ export function DashboardView({
             </span>
           )}
           {local && readButton(false)}
-          {local && (
-            <button
-              type="button"
-              className="quiet"
-              aria-expanded={showSettings}
-              onClick={() => setShowSettings(!showSettings)}
-            >
-              {text.settings}
-            </button>
-          )}
+          <button
+            type="button"
+            className="quiet"
+            aria-expanded={showSettings}
+            onClick={() => setShowSettings(!showSettings)}
+          >
+            {text.settings}
+          </button>
         </section>
         {preset === 'custom' && (
           <div className="range-fields">
@@ -488,6 +486,7 @@ export function DashboardView({
               view={view}
               onSave={async (next) => void (await save(next))}
               onChooseFile={chooseFile}
+              local={local}
             />
           </section>
         )}

@@ -1890,6 +1890,51 @@ export const messages = {
     dismiss: 'Scarta',
     dismissOf: (heard: string) => `Scarta la proposta: ${heard}`,
   },
+  serverTickets: {
+    title: 'Ticket: export e discrepanze',
+    intro:
+      'Ciò che dicono di un ticket il tracker, gli export caricati qui e le mail di notifica viene riconciliato dal server. Dove due fonti dicono cose diverse dello stesso momento, lo trovi qui sotto.',
+    none: 'Nessuna discrepanza tra le fonti.',
+    count: (tickets: number) => `${tickets} ticket seguiti.`,
+    discrepancies: 'Discrepanze',
+    ticket: 'Ticket',
+    field: 'Campo',
+    said: 'Che cosa dicono le fonti',
+    fields: {
+      title: 'titolo',
+      state: 'stato',
+      assignee: 'assegnatario',
+      priority: 'priorità',
+      due: 'scadenza',
+    } as Record<string, string>,
+    origins: { api: 'tracker', export: 'export', mail: 'mail' } as Record<string, string>,
+    emptied: 'vuoto',
+    undated: 'senza data',
+    upload: 'Carica un export del tracker',
+    uploadHint:
+      'Un file CSV esportato dal tracker. Prima vedi che cosa verrebbe letto, poi lo tieni.',
+    file: 'File dell’export',
+    key: 'Colonna con la chiave del ticket',
+    at: 'Colonna con la data dell’ultima modifica',
+    noColumn: '(nessuna)',
+    columnOf: (field: string) => `Colonna: ${field}`,
+    preview: 'Vedi che cosa verrebbe letto',
+    previewed: (events: number, tickets: number, rejects: number) =>
+      `${events} righe lette per ${tickets} ticket; ${rejects} righe scartate.`,
+    take: 'Tieni l’export',
+    taken: (added: number, rejects: number) =>
+      `Export tenuto: ${added} righe nuove, ${rejects} scartate.`,
+  },
+  serverEvidence: {
+    title: 'Evidenze per il cliente',
+    intro:
+      'Ogni file è interno finché non dici altro. Un deliverable per il cliente si scrive solo dalle evidenze che qui segni «per il cliente».',
+    search: 'Cerca un file',
+    more: (hidden: number) => `Altri ${hidden} file: restringi la ricerca.`,
+    none: 'Nessun file corrisponde.',
+    classOf: (path: string) => `A chi si può mostrare ${path}`,
+    classes: { interna: 'interna', cliente: 'per il cliente' } as Record<string, string>,
+  },
   serverSheet: {
     loading: 'Leggo le cifre…',
     nothing:

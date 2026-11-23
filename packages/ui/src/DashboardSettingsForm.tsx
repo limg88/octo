@@ -13,11 +13,20 @@ type Props = {
   onSave: (settings: DashboardSettings) => Promise<void>
   /** Opens the dialog of the system on the JSON files of the project. */
   onChooseFile: () => Promise<string | null>
+  /** False where the tracker is read by the server: where its export is, is not asked. */
+  local?: boolean
 }
 
 const text = messages.dashboard
 /** Where the tracker export is and how to read it. Nothing here leaves the project folder. */
-export function DashboardSettingsForm({ settings, candidates, view, onSave, onChooseFile }: Props) {
+export function DashboardSettingsForm({
+  settings,
+  candidates,
+  view,
+  onSave,
+  onChooseFile,
+  local = true,
+}: Props) {
   const [draft, setDraft] = useState(settings)
   const [saving, setSaving] = useState(false)
 
@@ -63,24 +72,28 @@ export function DashboardSettingsForm({ settings, candidates, view, onSave, onCh
         void submit()
       }}
     >
-      <PathField
-        label={text.exportPath}
-        value={draft.exportPath}
-        candidates={candidates.exports}
-        onChange={(exportPath) => change({ exportPath })}
-        onChoose={onChooseFile}
-      />
-      {candidates.exports.length === 0 && draft.exportPath === '' && (
-        <p className="hint">{text.noCandidates}</p>
+      {local && (
+        <>
+          <PathField
+            label={text.exportPath}
+            value={draft.exportPath}
+            candidates={candidates.exports}
+            onChange={(exportPath) => change({ exportPath })}
+            onChoose={onChooseFile}
+          />
+          {candidates.exports.length === 0 && draft.exportPath === '' && (
+            <p className="hint">{text.noCandidates}</p>
+          )}
+          <PathField
+            label={text.historyPath}
+            value={draft.historyPath}
+            candidates={candidates.histories}
+            onChange={(historyPath) => change({ historyPath })}
+            onChoose={onChooseFile}
+          />
+          <p className="hint">{text.historyHint}</p>
+        </>
       )}
-      <PathField
-        label={text.historyPath}
-        value={draft.historyPath}
-        candidates={candidates.histories}
-        onChange={(historyPath) => change({ historyPath })}
-        onChoose={onChooseFile}
-      />
-      <p className="hint">{text.historyHint}</p>
       <KnownList
         label={text.tags}
         known={view?.tags ?? []}

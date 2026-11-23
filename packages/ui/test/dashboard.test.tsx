@@ -427,13 +427,17 @@ describe('dashboard', () => {
     expect(screen.getByText(text.trendNumbers).closest('details')?.open).toBe(false)
   })
 
-  it('asks for no reading and opens no settings on a shared project: the server reads by itself', async () => {
+  it('asks for no reading on a shared project, and sets everything but where the export is', async () => {
     const api = fakeApi()
     render(<DashboardView api={api} project={project} now={now} local={false} />)
 
     await screen.findByRole('button', { name: /8 settimane/ })
     expect(screen.queryByRole('button', { name: /Leggi da/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: text.settings })).toBeNull()
+    // The perimeter and the phases are of who works on the project; the paths, of the server.
+    fireEvent.click(screen.getByRole('button', { name: text.settings }))
+    expect(screen.getByRole('region', { name: text.settings })).toBeTruthy()
+    expect(screen.queryByLabelText(text.exportPath)).toBeNull()
+    expect(screen.queryByLabelText(text.historyPath)).toBeNull()
   })
 
   it('says how the dashboard of a shared project will come, while the server has read no tracker', async () => {
