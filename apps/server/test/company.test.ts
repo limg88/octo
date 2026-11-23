@@ -362,6 +362,36 @@ describe('the company system on the server: owners, delegates, the unit and its 
     expect((await call(BRUNO, 'GET', `projects/aurora/hours?${period}`)).status).toBe(403)
   })
 
+  it('computes the forecast of a month and keeps the budget, for who works on the project', async () => {
+    const view = await call(PAOLA, 'GET', 'projects/aurora/forecast?month=2026-10')
+    expect(view.status).toBe(200)
+    expect(view.body.forecast.rows.map((row: { code: string }) => row.code)).toEqual([CODE])
+    expect(view.body.modelPath).toBe('')
+
+    // The orders are those published: reading them asks no warehouse and keeps what they say.
+    const read = await call(PAOLA, 'POST', 'projects/aurora/forecast/orders')
+    expect(read.body.codes).toEqual([CODE])
+    const settings = (await call(PAOLA, 'GET', 'projects/aurora/forecast/settings')).body
+    expect(settings.projects[CODE].ordered).toBe(98000)
+
+    // The budget is kept with the month; no spreadsheet is ever pointed at from here.
+    const saved = await call(PAOLA, 'PUT', 'projects/aurora/forecast/settings', {
+      ...settings,
+      modelPath: '../../altrove.xlsx',
+      months: { '2026-10': { [CODE]: { budgetCosts: 60000 } } },
+    })
+    expect(saved.status).toBe(200)
+    expect(saved.body.modelPath).toBe('')
+    expect(saved.body.months['2026-10'][CODE].budgetCosts).toBe(60000)
+    const [sheet] = (await call(PAOLA, 'GET', 'projects/aurora/sheets')).body
+    expect(sheet.budgetCosts).toBe(60000)
+
+    const invalid = await call(PAOLA, 'PUT', 'projects/aurora/forecast/settings', { rates: 'no' })
+    expect(invalid).toEqual({ status: 400, body: { error: 'forecast_settings_invalid' } })
+    expect((await call(PAOLA, 'GET', 'projects/aurora/forecast?month=ottobre')).status).toBe(400)
+    expect((await call(BRUNO, 'GET', 'projects/aurora/forecast/settings')).status).toBe(403)
+  })
+
   it('answers no sheet, and no failure, for a project the company system said nothing of', async () => {
     await seedProject(database.db, {
       id: 'nuovo',

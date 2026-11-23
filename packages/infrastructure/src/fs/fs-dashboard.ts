@@ -185,6 +185,12 @@ const forecastSchema = z.object({
  * once for the project code; a code with costs at budget and no way of selling written was a
  * fixed price, and is kept as one.
  */
+/** The forecast settings somebody sent, read as the kept ones are; null when they are not that. */
+export function parseForecastSettings(value: unknown): ForecastSettings | null {
+  const parsed = forecastSchema.safeParse(value)
+  return parsed.success ? forecastSettingsOf(parsed.data) : null
+}
+
 function forecastSettingsOf(kept: z.infer<typeof forecastSchema>): ForecastSettings {
   const externals: ForecastExternalRate[] = [...kept.externals]
   const months: ForecastSettings['months'] = {}

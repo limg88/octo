@@ -622,7 +622,7 @@ describe('the sheet of a project code', () => {
     expect(api.projectSheets).toHaveBeenCalledTimes(2)
   })
 
-  it('shows of a shared project its figures, its invoices and its hours, and changes nothing', async () => {
+  it('shows every part of the sheet of a shared project on the page itself', async () => {
     const opened = vi.fn()
     const api = fakeApi({ projectSheets: vi.fn(async () => ok([life])) })
     render(
@@ -640,15 +640,20 @@ describe('the sheet of a project code', () => {
       parts.summary,
       parts.billing,
       parts.hours,
+      parts.forecast,
     ])
-    // Budget and forecast are kept by the app on the computer: nothing here offers to save.
-    expect(api.forecastSettings).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('tab', { name: parts.billing }))
     expect(screen.queryByRole('table', { name: words.people })).toBeNull()
     // The hours are a part of this page: no other section is opened for them.
     fireEvent.click(screen.getByRole('tab', { name: parts.hours }))
     expect(screen.getByText(`hours of ${project.id}`)).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: parts.forecast }))
+    expect(screen.getByText(`forecast of ${project.id}`)).toBeTruthy()
     expect(opened).not.toHaveBeenCalled()
+    // What is put right elsewhere still opens its section.
+    fireEvent.click(screen.getByRole('tab', { name: parts.hours }))
+    fireEvent.click(screen.getByRole('button', { name: /^sources/ }))
+    expect(opened).toHaveBeenLastCalledWith('sources')
   })
 
   it('tells what the company system last said when no month of a shared project was published', async () => {

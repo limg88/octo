@@ -25,8 +25,8 @@ type Props = {
   /** False while the page stays mounted out of sight: back in sight, it reads again. */
   active?: boolean
   /**
-   * A project the server holds: its figures, its invoices and its hours against the tracker, as
-   * the server reads them. The forecast and the budget stay of the app on the computer.
+   * A project the server holds: its parts are all of this page, and where the hours and the
+   * orders are is the server's to know.
    */
   shared?: boolean
 }
@@ -36,8 +36,6 @@ const text = messages.sheet.summary
 /** The ways of reading the money of a project: its figures, its invoices, its hours, its month. */
 const SHEET_PARTS = ['summary', 'billing', 'hours', 'forecast'] as const
 type SheetPart = (typeof SHEET_PARTS)[number]
-/** The parts the server answers of a shared project. */
-const SHARED_PARTS: readonly SheetPart[] = ['summary', 'billing', 'hours']
 
 /**
  * The project code each project was last read by: going to another section and back shows the
@@ -198,12 +196,12 @@ function CodeSheets({
         )}
       </header>
       {billing ? (
-        <ProjectSheetBilling sheet={sheet} onOpenSection={shared ? undefined : onOpenSection} />
+        <ProjectSheetBilling sheet={sheet} onOpenSection={onOpenSection} />
       ) : (
         <ProjectSheetSummary
           sheet={sheet}
-          onUseBudget={shared ? undefined : keepBudget}
-          onOpenForecast={shared ? undefined : () => onOpenSection('forecast')}
+          onUseBudget={keepBudget}
+          onOpenForecast={() => onOpenSection('forecast')}
         />
       )}
     </>
@@ -228,21 +226,24 @@ export function ProjectSheetView({
   /** How many times the page came back in sight: hours and forecast start again each time. */
   const [entries, setEntries] = useState(0)
   useReentry(active, () => setEntries((count) => count + 1))
-  /** Of a shared project the hours are a part of this page, with no place of their own. */
-  const [sharedHours, setSharedHours] = useState(false)
-  const here: Props['place'] = shared && sharedHours ? 'hours' : place
+  /** Of a shared project hours and forecast are parts of this page, with no place of their own. */
+  const [sharedPlace, setSharedPlace] = useState<Props['place']>('sheet')
+  const here = shared ? sharedPlace : place
   const part: SheetPart = here === 'sheet' ? (billing ? 'billing' : 'summary') : here
+  const go = (section: Section) =>
+    shared && (section === 'sheet' || section === 'hours' || section === 'forecast')
+      ? setSharedPlace(section)
+      : onOpenSection(section)
 
   function open(next: SheetPart) {
     setBilling(next === 'billing')
-    if (shared) return setSharedHours(next === 'hours')
-    onOpenSection(next === 'hours' || next === 'forecast' ? next : 'sheet')
+    go(next === 'hours' || next === 'forecast' ? next : 'sheet')
   }
 
   return (
     <div className="dashboard">
       <div className="dashboard-tabs" role="tablist" aria-label={messages.sheet.partsLabel}>
-        {(shared ? SHARED_PARTS : SHEET_PARTS).map((name) => (
+        {SHEET_PARTS.map((name) => (
           <button
             key={name}
             type="button"
@@ -261,17 +262,23 @@ export function ProjectSheetView({
           key={entries}
           api={api}
           project={project}
-          onOpenSources={() => onOpenSection('sources')}
+          onOpenSources={() => go('sources')}
           shared={shared}
         />
       ) : part === 'forecast' ? (
-        <ForecastView key={entries} api={api} project={project} onOpenSection={onOpenSection} />
+        <ForecastView
+          key={entries}
+          api={api}
+          project={project}
+          onOpenSection={go}
+          shared={shared}
+        />
       ) : (
         <CodeSheets
           api={api}
           project={project}
           billing={part === 'billing'}
-          onOpenSection={onOpenSection}
+          onOpenSection={go}
           active={active}
           shared={shared}
         />

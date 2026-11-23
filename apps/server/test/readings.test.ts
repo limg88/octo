@@ -549,6 +549,12 @@ describe('the readings of the server, with nobody’s computer on', () => {
   })
 
   it('takes what a person says of their own page of the day, and refuses what is not that', async () => {
+    // A meeting that is not left in doubt cannot be placed, nor one placed nowhere.
+    const unknown = await call(PAOLA, 'PUT', 'today/meetings/nessuna', { place: 'project' })
+    expect(unknown.body).toEqual({ error: 'meeting_not_found' })
+    expect((await call(PAOLA, 'PUT', 'today/meetings/nessuna', { place: 'forse' })).status).toBe(
+      400,
+    )
     const silent = await call(PAOLA, 'PUT', 'today/notify', { notify: false })
     expect(silent.status).toBe(200)
     expect(silent.body.notify).toBe(false)

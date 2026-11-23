@@ -64,6 +64,12 @@ export type ServerApi = Pick<
   | 'markTodaySeen'
   | 'dashboardView'
   | 'commentDashboard'
+  | 'placeMeeting'
+  | 'forecastView'
+  | 'forecastSettings'
+  | 'saveForecastSettings'
+  | 'readForecastOrders'
+  | 'forecastCandidates'
   | 'hoursView'
   | 'hoursSettings'
   | 'saveHoursSettings'
@@ -377,6 +383,11 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return { ok: true, value: address !== null }
     },
     projectSheets: (projectId) => get(`${of(projectId)}/sheets`),
+    placeMeeting: (projectId, meetingId, place) =>
+      page(
+        projectId,
+        call('PUT', `${of(projectId)}/today/meetings/${encodeURIComponent(meetingId)}`, { place }),
+      ),
     // The mail is weighed by a run in line; the page is read again when it ends.
     async evaluateToday(projectId, all) {
       const done = await advised<null>(
@@ -392,6 +403,13 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       call('PUT', `${of(projectId)}/hours/settings`, settings),
     // Where the hours are is the server's to know: nothing is proposed.
     hoursCandidates: async () => ({ ok: true, value: { timesheets: [], worklogs: [] } }),
+    forecastView: (projectId, month) => get(`${of(projectId)}/forecast?month=${month}`),
+    forecastSettings: (projectId) => get(`${of(projectId)}/forecast/settings`),
+    saveForecastSettings: (projectId, settings) =>
+      call('PUT', `${of(projectId)}/forecast/settings`, settings),
+    readForecastOrders: (projectId) => call('POST', `${of(projectId)}/forecast/orders`),
+    // The spreadsheet of the administration is filled from the app on the computer.
+    forecastCandidates: async () => ({ ok: true, value: [] }),
     risks: (projectId) => get(`${of(projectId)}/risks`),
     addRisk: (projectId, title) => call('POST', `${of(projectId)}/risks`, { title }),
     updateRisk: (projectId, riskId, change) =>

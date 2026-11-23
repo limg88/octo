@@ -42,6 +42,8 @@ type Props = {
   now?: () => Date
   /** Takes the PM to the section where an error is put right. */
   onOpenSection?: (section: Section) => void
+  /** A project the server holds: no spreadsheet of the administration is filled from here. */
+  shared?: boolean
 }
 
 const text = messages.forecast
@@ -56,7 +58,13 @@ export function previousMonthOf(today: Date): string {
  * The monthly forecast of the project codes of the project, computed from its timesheets; the
  * spreadsheet of the administration is filled only when the PM points at one.
  */
-export function ForecastView({ api, project, now = () => new Date(), onOpenSection }: Props) {
+export function ForecastView({
+  api,
+  project,
+  now = () => new Date(),
+  onOpenSection,
+  shared = false,
+}: Props) {
   const [settings, setSettings] = useState<ForecastSettings | null>(null)
   const [candidates, setCandidates] = useState<string[]>([])
   const [view, setView] = useState<View | null>(null)
@@ -219,6 +227,7 @@ export function ForecastView({ api, project, now = () => new Date(), onOpenSecti
             codes={view?.forecast.rows.map((row) => row.code) ?? []}
             onSave={save}
             onChooseModel={chooseModel}
+            shared={shared}
           />
           <ForecastRates
             settings={settings}
@@ -305,6 +314,7 @@ function SettingsForm({
   codes,
   onSave,
   onChooseModel,
+  shared = false,
 }: {
   settings: ForecastSettings
   candidates: string[]
@@ -312,6 +322,7 @@ function SettingsForm({
   codes: string[]
   onSave: (settings: ForecastSettings) => Promise<void>
   onChooseModel: () => Promise<string | null>
+  shared?: boolean
 }) {
   const [draft, setDraft] = useState<SettingsDraft>(() => settingsDraft(settings))
   const [problems, setProblems] = useState<{ projects: string[] } | null>(null)
@@ -447,13 +458,15 @@ function SettingsForm({
         </>
       )}
       <FieldProblems lines={problems?.projects ?? []} />
-      <PathField
-        label={text.modelPath}
-        value={draft.modelPath}
-        candidates={candidates}
-        onChange={(modelPath) => setDraft((current) => ({ ...current, modelPath }))}
-        onChoose={onChooseModel}
-      />
+      {!shared && (
+        <PathField
+          label={text.modelPath}
+          value={draft.modelPath}
+          candidates={candidates}
+          onChange={(modelPath) => setDraft((current) => ({ ...current, modelPath }))}
+          onChoose={onChooseModel}
+        />
+      )}
       <label>
         {text.hoursPerDay}
         <input

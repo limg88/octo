@@ -17,6 +17,7 @@ import {
   createToday,
   type Dashboard,
   type ForecastDeps,
+  type Forecasts,
   type Hours,
   type MailArchive,
   type ProjectSheets,
@@ -129,6 +130,8 @@ export type SectionsOnServer = (
   dashboard: Dashboard
   /** «Commessa»: every project code over its whole life, with its hours, costs and margins. */
   sheets: ProjectSheets
+  /** «Previsionale» and the budget: the month computed, and what who works on the project sets. */
+  forecasts: Pick<Forecasts, 'view' | 'settings' | 'saveSettings' | 'readOrders'>
   /** «Ore»: the timesheets published against the hours the server read from the tracker. */
   hours: Pick<Hours, 'view' | 'settings' | 'saveSettings'>
   /** The register of the risks: of the project, the same for everyone who works on it. */
@@ -136,7 +139,14 @@ export type SectionsOnServer = (
   /** What a person says of their own page of the day: kept for them, seen by nobody else. */
   own: Pick<
     Today,
-    'decide' | 'muteKind' | 'mailTurn' | 'saveAddresses' | 'visited' | 'setNotify' | 'evaluate'
+    | 'decide'
+    | 'muteKind'
+    | 'mailTurn'
+    | 'saveAddresses'
+    | 'visited'
+    | 'setNotify'
+    | 'evaluate'
+    | 'placeMeeting'
   >
 }
 
@@ -296,9 +306,10 @@ export function createSectionsOnServer(
       evidence,
       clock,
     })
+    const forecasts = createForecasts(forecastDeps, createForecastReadings(forecastDeps))
     const today = createToday({
       hours,
-      forecasts: createForecasts(forecastDeps, createForecastReadings(forecastDeps)),
+      forecasts,
       dashboard,
       sprint: async () => '',
       deliverables: { list: async () => [] },
@@ -323,6 +334,7 @@ export function createSectionsOnServer(
       own: today,
       risks,
       hours,
+      forecasts,
       sheets: {
         ...lifetimes,
         // Nothing of the company system published yet: no sheet, rather than a failure.
