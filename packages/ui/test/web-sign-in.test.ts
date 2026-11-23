@@ -226,6 +226,10 @@ describe('OctoApi over HTTP', () => {
         status: 200,
         body: { day: 'd', pointVersions: { 'p-1': 3 } },
       },
+      'PUT /api/projects/aurora/today/meetings/serie%2F1': {
+        status: 200,
+        body: { day: 'd', pointVersions: { 'p-1': 3 } },
+      },
       'PATCH /api/projects/aurora/open-points/p-1': {
         status: 409,
         body: { error: 'conflict', conflict },
@@ -264,6 +268,12 @@ describe('OctoApi over HTTP', () => {
     const bodyOf = (method: string) => sent.findLast((call) => call.method === method)?.body
 
     expect(await api.todayView('aurora')).toEqual({ ok: true, value: { day: 'd' } })
+    // Whose a meeting left in doubt is: the word goes to the server, the page comes back.
+    expect(await api.placeMeeting('aurora', 'serie/1', 'other')).toEqual({
+      ok: true,
+      value: { day: 'd' },
+    })
+    expect(sent.at(-1)?.body).toEqual({ place: 'other' })
     const refused = await api.updateOpenPoint('aurora', 'p-1', { state: 'resolved' })
     expect(refused).toEqual({ ok: false, code: 'conflict', conflict })
     expect(bodyOf('PATCH')).toEqual({ change: { state: 'resolved' }, expected: 3 })
@@ -338,6 +348,8 @@ describe('OctoApi over HTTP', () => {
       path: '/api/projects/aurora/today/evaluations',
       body: { all: true },
     })
+    // Where the model of the administration is, is never proposed from the server.
+    expect(await api.forecastCandidates('aurora')).toEqual({ ok: true, value: [] })
   })
 
   it('reads and changes the register of the risks of a shared project', async () => {

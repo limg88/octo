@@ -261,6 +261,26 @@ try {
     `${readable.length} file`,
   )
 
+  console.log('\n== 5c. «Previsionale» e budget dal server')
+  const month = '2026-10'
+  const forecast = await call(PAOLA, 'GET', `projects/aurora/forecast?month=${month}`)
+  check(
+    'il previsionale del mese è calcolato dal server sulle ore e sugli ordini pubblicati',
+    forecast.status === 200 && forecast.body.forecast.rows.length === 1,
+    `${forecast.body.forecast?.rows.length} commessa`,
+  )
+  const kept = (await call(PAOLA, 'GET', 'projects/aurora/forecast/settings')).body
+  const saved = await call(PAOLA, 'PUT', 'projects/aurora/forecast/settings', {
+    ...kept,
+    months: { [month]: { [CODE]: { budgetCosts: 60000 } } },
+  })
+  const budget = (await call(PAOLA, 'GET', 'projects/aurora/sheets')).body[0]?.budgetCosts
+  check(
+    'il budget dei costi che Paola tiene entra nella scheda della commessa',
+    saved.status === 200 && budget === 60000,
+    euro(budget ?? null),
+  )
+
   console.log('\n== 6. La delega')
   await call(PAOLA, 'POST', 'projects/aurora/delegations', { delegate: LUCIA.email })
   check(
@@ -289,7 +309,7 @@ try {
     (await call(BRUNO, 'GET', 'projects/aurora/indicators')).status === 200,
   )
   const closed = await Promise.all(
-    ['evidence', 'questions', 'today', 'delegations', 'sheets'].map((path) =>
+    ['evidence', 'questions', 'today', 'delegations', 'sheets', 'forecast/settings'].map((path) =>
       call(BRUNO, 'GET', `projects/aurora/${path}`),
     ),
   )

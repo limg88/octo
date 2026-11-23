@@ -39,6 +39,7 @@ import {
   TICKET_ORIGINS,
   TODAY_KINDS,
 } from '@octo/domain'
+import { parseForecastSettings } from '@octo/infrastructure'
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { AdviceAsk, SharedAdvice } from './advice.ts'
@@ -203,6 +204,7 @@ const dashboardSchema = z.object({
   sprint: z.string().max(MAX_STATE_CHARS).optional(),
 })
 const reminderSchema = z.object({ itemId: z.string().min(1).max(MAX_STATE_CHARS) })
+const forecastMonthSchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
 const hoursPeriodSchema = z.object({ from: day, to: day })
 const names = z.array(z.string().max(MAX_STATE_CHARS)).max(MAX_OWNERS)
 const hoursSettingsSchema = z.object({
@@ -227,6 +229,7 @@ const riskChangeSchema = z.object({
   due: day.nullable().optional(),
   severity: z.enum(IMPORTANCES).nullable().optional(),
 })
+const meetingPlaceSchema = z.object({ place: z.enum(['project', 'other']) })
 const evaluationSchema = z.object({ all: z.boolean().optional() })
 const INVALID_ADVICE = 'dashboard_range_invalid'
 const decisionSchema = z.object({
@@ -750,6 +753,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return adviseOn(request, reply, { kind: 'dashboard.reminder', input })
   })
 
+  // Whose a meeting of the calendar left in doubt is: the word of the person, kept for them.
+  app.put(`${TODAY}/meetings/:meetingId`, { config: { action: 'project.work' } }, (request) => {
+    const { place } = sent(meetingPlaceSchema, request.body, 'today_decision_invalid')
+    const { meetingId } = request.params as { meetingId: string }
+    return said(request, (own, project) => own.placeMeeting(project, meetingId, place))
+  })
+
   app.post(`${TODAY}/evaluations`, { config: { action: 'project.work' } }, (request, reply) => {
     const input = sent(evaluationSchema, request.body, 'today_decision_invalid')
     return adviseOn(request, reply, { kind: 'today.evaluate', input: { all: input.all ?? false } })
@@ -772,6 +782,30 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const { hours, project } = await sectionsOf(request)
     const { timesheetPath, worklogPath } = await hours.settings(project)
     return hours.saveSettings(project, { ...asked, timesheetPath, worklogPath })
+  })
+
+  // «Previsionale» and the budget: the month computed from what the company system published,
+  // and what who works on the project keeps for it. The spreadsheet of the administration is
+  // filled from a computer: here no model is ever pointed at.
+  const FORECAST = `${API}projects/:projectId/forecast`
+  app.get(FORECAST, { config: { action: 'project.work' } }, async (request) => {
+    const { month } = sent(forecastMonthSchema, request.query, 'forecast_month_invalid')
+    const { forecasts, project } = await sectionsOf(request)
+    return forecasts.view(project, month)
+  })
+  app.get(`${FORECAST}/settings`, { config: { action: 'project.work' } }, async (request) => {
+    const { forecasts, project } = await sectionsOf(request)
+    return forecasts.settings(project)
+  })
+  app.put(`${FORECAST}/settings`, { config: { action: 'project.work' } }, async (request) => {
+    const asked = parseForecastSettings(request.body)
+    if (asked === null) throw new DomainError('forecast_settings_invalid')
+    const { forecasts, project } = await sectionsOf(request)
+    return forecasts.saveSettings(project, { ...asked, modelPath: '' })
+  })
+  app.post(`${FORECAST}/orders`, { config: { action: 'project.work' } }, async (request) => {
+    const { forecasts, project } = await sectionsOf(request)
+    return forecasts.readOrders(project)
   })
 
   // The register of the risks is of the project: who works on it reads and changes the same one,

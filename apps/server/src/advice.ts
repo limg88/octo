@@ -137,6 +137,10 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
           mails: (told) => run.judge.mails(onView(told)),
           risks: (told) => run.judge.risks(onView(told)),
           summary: (told) => run.judge.summary(onView(told)),
+          // Whose the meetings in doubt are is asked first, where who runs Claude can tell.
+          ...(run.judge.meetings
+            ? { meetings: (told) => run.judge.meetings?.(onView(told)) ?? Promise.resolve([]) }
+            : {}),
         }
         const asking = deps.sectionsWith(judge)(person, shared)
         if (asked.kind === 'risks.propose') await asking.risks.propose(project)
