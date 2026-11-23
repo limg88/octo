@@ -5,6 +5,7 @@ import type {
   DashboardRange,
   DashboardView,
   ExportCandidates,
+  ExportPreviewView,
   FeedingStatus,
   FeedingStep,
   FeedView,
@@ -44,6 +45,9 @@ import type {
   Deliverable,
   DeliverableKind,
   DomainErrorCode,
+  EvidenceClass,
+  ExportMapping,
+  ExportReject,
   FeedChoices,
   FeedConfig,
   FeedName,
@@ -66,6 +70,8 @@ import type {
   ProjectIndicators,
   ProjectTeam,
   QuestionRecord,
+  ReconciledTicket,
+  RegisteredEvidence,
   RestoreOutcome,
   RiskChange,
   RiskRegister,
@@ -646,6 +652,26 @@ export type OctoApi = {
     account: string | null,
   ): Promise<Result<ServerFeedView[]>>
   forgetFeedCredential?(projectId: string, feed: string): Promise<Result<ServerFeedView[]>>
+  /** Only on a shared project: its tickets as everything said of them is reconciled. */
+  tickets?(projectId: string): Promise<Result<ReconciledTicket[]>>
+  /** Reads an export of the tracker without keeping it; with no mapping, only its columns. */
+  previewTicketExport?(
+    projectId: string,
+    text: string,
+    mapping: ExportMapping | null,
+  ): Promise<Result<ExportPreviewView>>
+  takeTicketExport?(
+    projectId: string,
+    text: string,
+    mapping: ExportMapping,
+  ): Promise<Result<{ added: number; rejects: ExportReject[] }>>
+  /** Only on a shared project: its files with who each may be shown to. */
+  evidenceClasses?(projectId: string): Promise<Result<RegisteredEvidence[]>>
+  classifyEvidence?(
+    projectId: string,
+    path: string,
+    as: EvidenceClass,
+  ): Promise<Result<{ path: string; class: EvidenceClass }>>
   /** Only on a shared project: who its owners let work on it. */
   delegations?(projectId: string): Promise<Result<Delegation[]>>
   delegate?(projectId: string, address: string): Promise<Result<Delegation[]>>

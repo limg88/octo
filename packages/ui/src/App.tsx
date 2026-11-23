@@ -22,8 +22,10 @@ import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
 import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
 import { SectionNav } from './SectionNav.tsx'
+import { ServerEvidenceClassView } from './ServerEvidenceClassView.tsx'
 import { ServerSheetView } from './ServerSheetView.tsx'
 import { ServerSourcesView } from './ServerSourcesView.tsx'
+import { ServerTicketsView } from './ServerTicketsView.tsx'
 import { SignIn } from './SignIn.tsx'
 import { type SourceAsked, SourceReader } from './SourceReader.tsx'
 import {
@@ -622,7 +624,16 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
                 </div>
               ))}
             {section === 'sources' && selected.shared && (
-              <ServerSourcesView api={api} project={selected} />
+              <>
+                <ServerSourcesView api={api} project={selected} />
+                {selected.role !== 'bu_manager' && (
+                  <ServerTicketsView api={api} project={selected} />
+                )}
+                {/* Who a file may be shown to is said by who owns the project. */}
+                {selected.role === 'owner' && (
+                  <ServerEvidenceClassView api={api} project={selected} />
+                )}
+              </>
             )}
             {section === 'sources' && !selected.shared && (
               <ProjectSettings api={api} project={selected} part={settingsPart} />

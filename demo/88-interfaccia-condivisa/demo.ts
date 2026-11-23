@@ -142,6 +142,9 @@ try {
       .waitFor()
     await page.getByRole('tab', { name: 'Impostazioni' }).click()
     await page.getByRole('heading', { name: 'Deleghe' }).waitFor()
+    // Beside the feeds: the tickets as the server reconciles them, and who a file is for.
+    await page.getByRole('heading', { name: 'Ticket: export e discrepanze' }).waitFor()
+    await page.getByRole('heading', { name: 'Evidenze per il cliente' }).waitFor()
     // This server was given no key for the credentials: it says so, and lists no feed.
     await page.getByText(/letture automatiche non sono attive/).waitFor()
     const wide = await page.evaluate(

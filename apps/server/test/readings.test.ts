@@ -397,6 +397,17 @@ describe('the readings of the server, with nobody’s computer on', () => {
     )
     const item = await call(PAOLA, 'GET', 'dashboard/items/AUR-1')
     expect(item.body.url).toContain('/browse/AUR-1')
+    // Who works on the project sets its perimeter; where the picture is stays the server's to say.
+    const settings = (await call(PAOLA, 'GET', 'dashboard/settings')).body
+    const saved = await call(LUCIA, 'PUT', 'dashboard/settings', {
+      ...settings,
+      exportPath: '../altrove.json',
+      stuckDays: 9,
+    })
+    expect(saved.body).toMatchObject({ exportPath: '_octo/cruscotto/jira.json', stuckDays: 9 })
+    expect((await call(PAOLA, 'PUT', 'dashboard/settings', { stuckDays: 'molti' })).body).toEqual({
+      error: 'dashboard_settings_invalid',
+    })
     // What is not a period is refused, and who has no credential of their own still reads it.
     expect((await call(PAOLA, 'GET', 'dashboard?from=ieri&to=oggi&granularity=week')).status).toBe(
       400,

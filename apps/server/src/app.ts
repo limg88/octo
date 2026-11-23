@@ -39,7 +39,7 @@ import {
   TICKET_ORIGINS,
   TODAY_KINDS,
 } from '@octo/domain'
-import { parseForecastSettings } from '@octo/infrastructure'
+import { parseDashboardSettings, parseForecastSettings } from '@octo/infrastructure'
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { AdviceAsk, SharedAdvice } from './advice.ts'
@@ -902,6 +902,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get(`${DASHBOARD}/settings`, { config: { action: 'project.work' } }, async (request) => {
     const { dashboard, project } = await sectionsOf(request)
     return dashboard.settings(project)
+  })
+
+  // What who works on the project sets of its dashboard: perimeter, phases, what to leave out.
+  // Where the picture of the tracker is stays the server's to say.
+  app.put(`${DASHBOARD}/settings`, { config: { action: 'project.work' } }, async (request) => {
+    const asked = parseDashboardSettings(request.body)
+    if (asked === null) throw new DomainError('dashboard_settings_invalid')
+    const { dashboard, project } = await sectionsOf(request)
+    const { exportPath, historyPath } = await dashboard.settings(project)
+    return dashboard.saveSettings(project, { ...asked, exportPath, historyPath })
   })
 
   app.get(`${DASHBOARD}/items/:itemId`, { config: { action: 'project.work' } }, async (request) => {
