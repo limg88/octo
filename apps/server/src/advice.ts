@@ -33,6 +33,8 @@ export type AdviceAsk =
   | { kind: 'dashboard.reminder'; input: { itemId: string } }
   /** The mail that waits weighed, and why what comes first matters: the page is read after. */
   | { kind: 'today.evaluate'; input: { all: boolean } }
+  /** The risks the memory shows, left as candidates in the register of the project. */
+  | { kind: 'risks.propose'; input: null }
 
 export type SharedAdviceDeps = {
   requests: ModelRequests
@@ -130,13 +132,15 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
         author: () => person.name || null,
       })
       const asked = request as ModelRequest & AdviceAsk
-      if (asked.kind === 'today.evaluate') {
+      if (asked.kind === 'today.evaluate' || asked.kind === 'risks.propose') {
         const judge: TodayJudge = {
           mails: (told) => run.judge.mails(onView(told)),
           risks: (told) => run.judge.risks(onView(told)),
           summary: (told) => run.judge.summary(onView(told)),
         }
-        await deps.sectionsWith(judge)(person, shared).own.evaluate(project, asked.input)
+        const asking = deps.sectionsWith(judge)(person, shared)
+        if (asked.kind === 'risks.propose') await asking.risks.propose(project)
+        else await asking.own.evaluate(project, asked.input)
         return null
       }
       return asked.kind === 'dashboard.comment'

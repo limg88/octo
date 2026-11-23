@@ -340,6 +340,54 @@ describe('OctoApi over HTTP', () => {
     })
   })
 
+  it('reads and changes the register of the risks of a shared project', async () => {
+    const register = {
+      risks: [],
+      candidates: [],
+      dismissed: [],
+      proposedAt: null,
+      proposedBy: null,
+    }
+    const sent: string[] = []
+    const api = createHttpApi({
+      origin: '',
+      pollMs: 1,
+      signIn: {
+        token: () => 'un-token',
+        start: async () => undefined,
+        complete: async () => null,
+        signOut: () => undefined,
+      },
+      fetch: async (input, init) => {
+        const path = String(input).replace('/api/projects/aurora/', '')
+        sent.push(`${init?.method ?? 'GET'} ${path} ${init?.body ? String(init.body) : ''}`.trim())
+        if (path === 'risks/proposals') return new Response('{"id":"r-9"}', { status: 202 })
+        const body = path.startsWith('advice/')
+          ? { status: 'done', result: null, error: null }
+          : register
+        return new Response(JSON.stringify(body), { status: 200 })
+      },
+    })
+
+    expect(await api.risks('aurora')).toEqual({ ok: true, value: register })
+    await api.addRisk('aurora', 'Ritardo')
+    await api.updateRisk('aurora', 'r/1', { state: 'closed' })
+    await api.acceptRisk('aurora', 'c-1', 'Collaudo')
+    await api.dismissRisk('aurora', 'c-2')
+    // What Claude proposes is asked in line, followed, and the register is read again.
+    expect(await api.proposeRisks('aurora')).toEqual({ ok: true, value: register })
+    expect(sent).toEqual([
+      'GET risks',
+      'POST risks {"title":"Ritardo"}',
+      'PATCH risks/r%2F1 {"state":"closed"}',
+      'POST risks/candidates/c-1 {"title":"Collaudo"}',
+      'DELETE risks/candidates/c-2',
+      'POST risks/proposals',
+      'GET advice/r-9',
+      'GET risks',
+    ])
+  })
+
   it('leaves for the sign-in, and forgets the token at the sign-out', async () => {
     const { api, started, token } = setup({})
 

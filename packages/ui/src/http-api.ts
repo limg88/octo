@@ -64,6 +64,12 @@ export type ServerApi = Pick<
   | 'markTodaySeen'
   | 'dashboardView'
   | 'commentDashboard'
+  | 'risks'
+  | 'addRisk'
+  | 'updateRisk'
+  | 'acceptRisk'
+  | 'dismissRisk'
+  | 'proposeRisks'
   | 'evaluateToday'
   | 'draftReminder'
   | 'dashboardSettings'
@@ -374,6 +380,21 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
         call('POST', `${of(projectId)}/today/evaluations`, { all }),
       )
       return done.ok ? served.todayView(projectId) : done
+    },
+    risks: (projectId) => get(`${of(projectId)}/risks`),
+    addRisk: (projectId, title) => call('POST', `${of(projectId)}/risks`, { title }),
+    updateRisk: (projectId, riskId, change) =>
+      call('PATCH', `${of(projectId)}/risks/${encodeURIComponent(riskId)}`, change),
+    acceptRisk: (projectId, candidateId, title) =>
+      call('POST', `${of(projectId)}/risks/candidates/${encodeURIComponent(candidateId)}`, {
+        title,
+      }),
+    dismissRisk: (projectId, candidateId) =>
+      call('DELETE', `${of(projectId)}/risks/candidates/${encodeURIComponent(candidateId)}`),
+    // What Claude finds is left in the register by a run in line: the register is read again.
+    async proposeRisks(projectId) {
+      const done = await advised<null>(projectId, call('POST', `${of(projectId)}/risks/proposals`))
+      return done.ok ? served.risks(projectId) : done
     },
     commentDashboard: (projectId, range) =>
       advised(projectId, call('POST', `${of(projectId)}/dashboard/comments`, range)),

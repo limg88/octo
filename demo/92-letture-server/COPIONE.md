@@ -17,6 +17,7 @@ Durata: 3 minuti. Dati sintetici: il progetto «Aurora», due persone finte (Pao
 3. **La lettura** (e, con essa, la fotografia del tracker da cui il server calcola il «Cruscotto» del progetto condiviso) — il worker legge (qui su richiesta; in esercizio ogni quarto d'ora). Atteso: `read jira: read as Paola Verdi`, i ticket scritti nella cartella del progetto sul server e nel registro delle evidenze alla revisione 1.
    Poi **il commento del cruscotto**: Paola chiede a Claude di commentare il periodo. La richiesta va in coda come una domanda di «Chiedi», il worker la esegue su una vista della cartella e il codice controlla i numeri. Atteso: le frasi tenute e `OK  ... la frase con un numero non del cruscotto è stata scartata dal codice`.
    Infine **«Oggi» valutata da Claude**: aprire la pagina non chiede nulla (sul server Claude si paga a consumo); Paola lo chiede, la richiesta va in coda e la valutazione resta sulla sua pagina, non su quella di Lucia.
+   E **il registro dei rischi**: è uno per il progetto, quindi il rischio che scrive Paola lo legge Lucia. Lucia chiede a Claude di cercarne altri: la richiesta va in coda e ciò che Claude trova resta candidato finché una persona non lo accetta.
 4. **«Nessuna novità»** — seconda lettura, nulla è cambiato: `read jira: no_news`.
 5. **Il ticket cambia in Jira** — terza lettura: il file sul server dice il nuovo titolo ed è alla revisione 2.
 6. **Credenziale rifiutata** — Jira risponde 401: lo stato è `credential_expired` con il nome di chi deve rinnovarla, non «nessuna novità».
