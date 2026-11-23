@@ -93,6 +93,8 @@ type Props = {
   project: Project
   /** False when Claude Code is not on this computer: nothing is judged, the page still works. */
   canJudge: boolean
+  /** False where asking Claude is paid by use: the page asks only when the person says so. */
+  autoJudge?: boolean
   onOpenSection: (section: Section) => void
   /** Opens the dashboard on a part of the bugs; without it the dashboard opens as it was. */
   onOpenBugs?: (filter: BugFilter) => void
@@ -160,6 +162,7 @@ export function TodayView({
   api,
   project,
   canJudge,
+  autoJudge = true,
   onOpenSection,
   onOpenBugs,
   onAsk,
@@ -285,7 +288,7 @@ export function TodayView({
     if (!result.ok) return setError(result.code)
     show(result.value)
     void askNextReading()
-    if (!canJudge || busy.current) return
+    if (!canJudge || !autoJudge || busy.current) return
     const mark = `${projectId}:${result.value.day}`
     if (result.value.evaluationDue && asked.current !== mark) {
       asked.current = mark
@@ -297,7 +300,7 @@ export function TodayView({
     if (result.value.closing.unread === 0 || askedClosing.current === closingMark) return
     askedClosing.current = closingMark
     void closeDay()
-  }, [api, project.id, show, canJudge, evaluate, closeDay, askNextReading])
+  }, [api, project.id, show, canJudge, autoJudge, evaluate, closeDay, askNextReading])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new project starts from its own page.
   useEffect(() => {

@@ -200,6 +200,7 @@ const dashboardSchema = z.object({
   sprint: z.string().max(MAX_STATE_CHARS).optional(),
 })
 const reminderSchema = z.object({ itemId: z.string().min(1).max(MAX_STATE_CHARS) })
+const evaluationSchema = z.object({ all: z.boolean().optional() })
 const INVALID_ADVICE = 'dashboard_range_invalid'
 const decisionSchema = z.object({
   key: z.string().min(1).max(MAX_PATH_CHARS),
@@ -720,6 +721,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.post(`${DASHBOARD}/reminders`, { config: { action: 'project.work' } }, (request, reply) => {
     const input = sent(reminderSchema, request.body, INVALID_ADVICE)
     return adviseOn(request, reply, { kind: 'dashboard.reminder', input })
+  })
+
+  app.post(`${TODAY}/evaluations`, { config: { action: 'project.work' } }, (request, reply) => {
+    const input = sent(evaluationSchema, request.body, 'today_decision_invalid')
+    return adviseOn(request, reply, { kind: 'today.evaluate', input: { all: input.all ?? false } })
   })
 
   app.get(

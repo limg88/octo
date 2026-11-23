@@ -10,6 +10,7 @@ import {
   type RunQueue,
   type RunViews,
   type SharedProjects,
+  type TodayJudge,
   type TrackerAdvisor,
   type UsageRegister,
 } from '@octo/application'
@@ -30,6 +31,8 @@ import type { SectionsOnServer } from './today.ts'
 export type AdviceAsk =
   | { kind: 'dashboard.comment'; input: DashboardRange }
   | { kind: 'dashboard.reminder'; input: { itemId: string } }
+  /** The mail that waits weighed, and why what comes first matters: the page is read after. */
+  | { kind: 'today.evaluate'; input: { all: boolean } }
 
 export type SharedAdviceDeps = {
   requests: ModelRequests
@@ -39,6 +42,8 @@ export type SharedAdviceDeps = {
   projects: Pick<SharedProjects, 'byIds'>
   register: (projectId: string) => Promise<RegisteredEvidence[]>
   sections: SectionsOnServer
+  /** The same sections with Claude as a run has it: only the worker asks through them. */
+  sectionsWith: (judge: TodayJudge) => SectionsOnServer
   projectFolder: (projectId: string) => string
   clock: Clock
   ids: IdGenerator
@@ -47,10 +52,11 @@ export type SharedAdviceDeps = {
 }
 
 /** What only who runs the model has: the worker, never the server that takes the requests. */
-export type AdviceRunDeps = { advisor: TrackerAdvisor; views: RunViews }
+export type AdviceRunDeps = { advisor: TrackerAdvisor; judge: TodayJudge; views: RunViews }
 
 /**
- * The comment of a period and the reminder for an item, asked of Claude on a shared project.
+ * What Claude is asked beside the pages of a shared project: the comment of a period and the
+ * reminder for an item of the dashboard, the weighing of the mail of the page of the day.
  * As a question of «Chiedi»: the server sets aside the share of the person's budget and puts the
  * request in line; a worker runs it on a view of the folder and counts what it used. The numbers
  * stay the code's: the same checks of the desktop app throw away what Claude counted by itself.
@@ -73,6 +79,17 @@ export type SharedAdvice = {
 const PURPOSE = 'advice'
 const FAILED: DomainErrorCode = 'agent_failed'
 
+const summed = (one: AgentUsage, other: AgentUsage): AgentUsage => ({
+  inputTokens: one.inputTokens + other.inputTokens,
+  outputTokens: one.outputTokens + other.outputTokens,
+  cacheWriteTokens: one.cacheWriteTokens + other.cacheWriteTokens,
+  cacheReadTokens: one.cacheReadTokens + other.cacheReadTokens,
+  costUsd:
+    one.costUsd === null && other.costUsd === null
+      ? null
+      : (one.costUsd ?? 0) + (other.costUsd ?? 0),
+})
+
 export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
   /** What a run did with the model, noted while it goes: what it is then counted for. */
   type Trace = { reached: boolean; used: AgentUsage | null; model: string | null }
@@ -93,8 +110,9 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
       return {
         ...asked,
         projectFolder: view.folder,
+        // A request may ask Claude more than once: what it used is the sum.
         onUsage: (usage: AgentUsage) => {
-          trace.used = usage
+          trace.used = trace.used === null ? usage : summed(trace.used, usage)
         },
         onModel: (model: string) => {
           trace.model = model
@@ -112,6 +130,15 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
         author: () => person.name || null,
       })
       const asked = request as ModelRequest & AdviceAsk
+      if (asked.kind === 'today.evaluate') {
+        const judge: TodayJudge = {
+          mails: (told) => run.judge.mails(onView(told)),
+          risks: (told) => run.judge.risks(onView(told)),
+          summary: (told) => run.judge.summary(onView(told)),
+        }
+        await deps.sectionsWith(judge)(person, shared).own.evaluate(project, asked.input)
+        return null
+      }
       return asked.kind === 'dashboard.comment'
         ? await advice.comment(project, asked.input)
         : await advice.reminder(project, asked.input.itemId)

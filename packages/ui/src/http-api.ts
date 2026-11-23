@@ -64,6 +64,7 @@ export type ServerApi = Pick<
   | 'markTodaySeen'
   | 'dashboardView'
   | 'commentDashboard'
+  | 'evaluateToday'
   | 'draftReminder'
   | 'dashboardSettings'
   | 'openTrackerItem'
@@ -366,6 +367,14 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return { ok: true, value: address !== null }
     },
     projectSheets: (projectId) => get(`${of(projectId)}/sheets`),
+    // The mail is weighed by a run in line; the page is read again when it ends.
+    async evaluateToday(projectId, all) {
+      const done = await advised<null>(
+        projectId,
+        call('POST', `${of(projectId)}/today/evaluations`, { all }),
+      )
+      return done.ok ? served.todayView(projectId) : done
+    },
     commentDashboard: (projectId, range) =>
       advised(projectId, call('POST', `${of(projectId)}/dashboard/comments`, range)),
     draftReminder: (projectId, itemId) =>

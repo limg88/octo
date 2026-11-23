@@ -38,7 +38,7 @@ await migrate(db)
 const queue = await openRunQueue(config.databaseUrl)
 
 const clock = { now: () => new Date() }
-const { points, sections } = sectionsOf(db, config.dataFolder)
+const { points, sections, sectionsWith } = sectionsOf(db, config.dataFolder)
 
 const sources =
   config.sources.mainKey === null
@@ -75,7 +75,7 @@ const app = buildApp({
   points,
   ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
   deliverables: sharedDeliverablesOf(db, config.dataFolder, config.budget, queue),
-  advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections),
+  advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections, sectionsWith),
   readings: sources?.readings ?? null,
   tickets: sources?.tickets ?? null,
   company,

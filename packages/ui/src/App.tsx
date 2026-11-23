@@ -412,7 +412,9 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           api={apis.today}
           project={project}
           active={active}
-          canJudge={agent?.available === true}
+          // Of a shared project Claude is asked by the server: never by itself, it is paid by use.
+          canJudge={project.shared === true || agent?.available === true}
+          autoJudge={!project.shared}
           onOpenSection={setTab}
           onOpenBugs={(filter) => {
             setDashboardFocus({ ...NO_DASHBOARD_FOCUS, filter })
@@ -466,7 +468,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           api={apis.dashboard}
           project={project}
           active={active}
-          canAsk={agent?.available === true}
+          canAsk={project.shared === true || agent?.available === true}
           local={!project.shared}
           onOpenSources={() => setTab('sources')}
           onAsk={askAbout}

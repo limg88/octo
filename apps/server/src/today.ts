@@ -22,6 +22,7 @@ import {
   type SecretVault,
   settingsOwnedBy,
   type Today,
+  type TodayJudge,
   type TodayView,
 } from '@octo/application'
 import {
@@ -35,7 +36,6 @@ import {
   type WarehouseFeedConfig,
 } from '@octo/domain'
 import {
-  createClaudeTodayJudge,
   createConnectorFeedReader,
   createFsDashboardSettings,
   createFsEvidenceReader,
@@ -128,13 +128,22 @@ export type SectionsOnServer = (
   /** «Commessa»: every project code over its whole life, with its hours, costs and margins. */
   sheets: ProjectSheets
   /** What a person says of their own page of the day: kept for them, seen by nobody else. */
-  own: Pick<Today, 'decide' | 'muteKind' | 'mailTurn' | 'saveAddresses' | 'visited' | 'setNotify'>
+  own: Pick<
+    Today,
+    'decide' | 'muteKind' | 'mailTurn' | 'saveAddresses' | 'visited' | 'setNotify' | 'evaluate'
+  >
 }
 
 /**
  * The use cases of the desktop app on the folder the server holds: the same code computes the
  * page of the day and the dashboard, from what the readings and the computers published there.
  */
+/** Outside a run in line nobody asks Claude: who tries is told it is not served. */
+const notAsked = async (): Promise<never> => {
+  throw new DomainError('not_served')
+}
+const NO_JUDGE: TodayJudge = { mails: notAsked, risks: notAsked, summary: notAsked }
+
 export function createSectionsOnServer(
   dataFolder: string,
   now: () => Date,
@@ -144,6 +153,11 @@ export function createSectionsOnServer(
    * from the timesheets and the orders the server holds, never asked of the warehouse.
    */
   published?: Pick<CompanyRecords, 'timesheets' | 'orders'>,
+  /**
+   * Claude as the worker runs it, for the page of the day: only a run in line has one. Without,
+   * the pages are computed and nothing is asked.
+   */
+  asked?: TodayJudge,
 ): SectionsOnServer {
   const clock = { now }
   const files = createFsProjectFiles()
@@ -257,8 +271,14 @@ export function createSectionsOnServer(
       sources: settings,
       worklog: (of) => hours.trackerHours(of),
     })
-    // Claude runs on the server from its own increment: until then nothing here asks it.
-    const judge = createClaudeTodayJudge({ command: 'claude', env: {} })
+    const judge = asked ?? NO_JUDGE
+    const risks = createRisks({
+      store: createFsRiskRegisterStore(),
+      writer,
+      judge,
+      evidence,
+      clock,
+    })
     const today = createToday({
       hours,
       forecasts: createForecasts(forecastDeps, createForecastReadings(forecastDeps)),
@@ -270,7 +290,8 @@ export function createSectionsOnServer(
       team,
       // What a signal that went away closes by itself comes with the readings on the server.
       points: { settle: () => points(shared.id) },
-      risks: createRisks({ store: createFsRiskRegisterStore(), writer, judge, evidence, clock }),
+      // The risks are not a section of the server yet: their register is read, never proposed to.
+      risks: { register: risks.register, propose: risks.register },
       files,
       store: createJsonTodayStore(personFolder, projectOf),
       judge,

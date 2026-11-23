@@ -8,6 +8,7 @@ import {
   type RunQueue,
   type SharedAsk,
   type SharedDeliverables,
+  type TodayJudge,
 } from '@octo/application'
 import type { UsageBudget } from '@octo/domain'
 import {
@@ -103,6 +104,7 @@ export function sharedAdviceOf(
   budget: UsageBudget,
   queue: RunQueue,
   sections: SectionsOnServer,
+  sectionsWith: (judge: TodayJudge) => SectionsOnServer,
 ): SharedAdvice {
   return createSharedAdvice({
     requests: createPgModelRequests(db),
@@ -112,6 +114,7 @@ export function sharedAdviceOf(
     projects: createPgSharedProjects(db),
     register: (projectId) => createPgAcquisitions(db).register(projectId),
     sections,
+    sectionsWith,
     projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
     clock: { now: () => new Date() },
     ids: { next: () => randomUUID() },
@@ -130,11 +133,14 @@ export function sectionsOf(db: OctoDatabase, dataFolder: string) {
     projection: createFsProjectProjection((projectId) => projectFolderOf(dataFolder, projectId)),
     clock,
   })
-  const sections = createSectionsOnServer(
-    dataFolder,
-    clock.now,
-    async (projectId) => (await points.view(projectId)).register,
-    createPgCompanyRecords(db),
-  )
-  return { points, sections }
+  /** The sections as they are shown; with a judge, as a run in line asks Claude through them. */
+  const sectionsWith = (judge?: TodayJudge) =>
+    createSectionsOnServer(
+      dataFolder,
+      clock.now,
+      async (projectId) => (await points.view(projectId)).register,
+      createPgCompanyRecords(db),
+      judge,
+    )
+  return { points, sections: sectionsWith(), sectionsWith }
 }
