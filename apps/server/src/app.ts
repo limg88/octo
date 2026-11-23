@@ -203,6 +203,23 @@ const dashboardSchema = z.object({
   sprint: z.string().max(MAX_STATE_CHARS).optional(),
 })
 const reminderSchema = z.object({ itemId: z.string().min(1).max(MAX_STATE_CHARS) })
+const hoursPeriodSchema = z.object({ from: day, to: day })
+const names = z.array(z.string().max(MAX_STATE_CHARS)).max(MAX_OWNERS)
+const hoursSettingsSchema = z.object({
+  projects: names,
+  thresholdPct: z.number().min(0).max(100),
+  cutoff: z.union([day, z.literal('')]),
+  noWorklogExpected: names,
+  noTimesheetExpected: names,
+  aliases: z
+    .array(
+      z.object({
+        worklog: z.string().max(MAX_STATE_CHARS),
+        timesheet: z.string().max(MAX_STATE_CHARS),
+      }),
+    )
+    .max(MAX_OWNERS),
+})
 const riskTitleSchema = z.object({ title: z.string().trim().min(1).max(MAX_STATE_CHARS) })
 const riskChangeSchema = z.object({
   state: z.enum(RISK_STATES).optional(),
@@ -736,6 +753,25 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.post(`${TODAY}/evaluations`, { config: { action: 'project.work' } }, (request, reply) => {
     const input = sent(evaluationSchema, request.body, 'today_decision_invalid')
     return adviseOn(request, reply, { kind: 'today.evaluate', input: { all: input.all ?? false } })
+  })
+
+  // «Ore»: the timesheets the company system published against the hours the server read from
+  // the tracker. Where the hours are is the server's to know: what a person sets is the rest.
+  const HOURS = `${API}projects/:projectId/hours`
+  app.get(HOURS, { config: { action: 'project.work' } }, async (request) => {
+    const period = sent(hoursPeriodSchema, request.query, 'hours_period_invalid')
+    const { hours, project } = await sectionsOf(request)
+    return hours.view(project, period)
+  })
+  app.get(`${HOURS}/settings`, { config: { action: 'project.work' } }, async (request) => {
+    const { hours, project } = await sectionsOf(request)
+    return hours.settings(project)
+  })
+  app.put(`${HOURS}/settings`, { config: { action: 'project.work' } }, async (request) => {
+    const asked = sent(hoursSettingsSchema, request.body, 'hours_settings_invalid')
+    const { hours, project } = await sectionsOf(request)
+    const { timesheetPath, worklogPath } = await hours.settings(project)
+    return hours.saveSettings(project, { ...asked, timesheetPath, worklogPath })
   })
 
   // The register of the risks is of the project: who works on it reads and changes the same one,

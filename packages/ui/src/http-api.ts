@@ -64,6 +64,10 @@ export type ServerApi = Pick<
   | 'markTodaySeen'
   | 'dashboardView'
   | 'commentDashboard'
+  | 'hoursView'
+  | 'hoursSettings'
+  | 'saveHoursSettings'
+  | 'hoursCandidates'
   | 'risks'
   | 'addRisk'
   | 'updateRisk'
@@ -381,6 +385,13 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       )
       return done.ok ? served.todayView(projectId) : done
     },
+    hoursView: (projectId, period) =>
+      get(`${of(projectId)}/hours?from=${period.from}&to=${period.to}`),
+    hoursSettings: (projectId) => get(`${of(projectId)}/hours/settings`),
+    saveHoursSettings: (projectId, settings) =>
+      call('PUT', `${of(projectId)}/hours/settings`, settings),
+    // Where the hours are is the server's to know: nothing is proposed.
+    hoursCandidates: async () => ({ ok: true, value: { timesheets: [], worklogs: [] } }),
     risks: (projectId) => get(`${of(projectId)}/risks`),
     addRisk: (projectId, title) => call('POST', `${of(projectId)}/risks`, { title }),
     updateRisk: (projectId, riskId, change) =>

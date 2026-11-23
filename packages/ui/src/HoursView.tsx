@@ -34,6 +34,11 @@ type Props = {
   now?: () => Date
   /** Takes the PM to where the systems are linked. */
   onOpenSources?: () => void
+  /**
+   * A project the server holds: timesheets and hours of the tracker are read by the server, so
+   * nothing here reads them or says where they are.
+   */
+  shared?: boolean
 }
 
 const text = messages.hours
@@ -92,7 +97,13 @@ function ReadingRow(props: {
 }
 
 /** Timesheet hours against the hours logged on the tracker, computed by the app. */
-export function HoursView({ api, project, now = () => new Date(), onOpenSources }: Props) {
+export function HoursView({
+  api,
+  project,
+  now = () => new Date(),
+  onOpenSources,
+  shared = false,
+}: Props) {
   const [settings, setSettings] = useState<HoursSettings | null>(null)
   const [candidates, setCandidates] = useState<HoursCandidates>(NO_CANDIDATES)
   const [view, setView] = useState<View | null>(null)
@@ -107,7 +118,7 @@ export function HoursView({ api, project, now = () => new Date(), onOpenSources 
   const [unlinked, setUnlinked] = useState<'netsuite' | 'jira' | null>(null)
 
   const ready = (candidate: HoursSettings) =>
-    candidate.timesheetPath !== '' && candidate.worklogPath !== ''
+    shared || (candidate.timesheetPath !== '' && candidate.worklogPath !== '')
 
   async function loadView(wanted: HoursPeriod) {
     setError(null)
@@ -349,6 +360,7 @@ export function HoursView({ api, project, now = () => new Date(), onOpenSources 
           people={view?.people ?? []}
           onSave={save}
           onChooseFolder={chooseFolder}
+          shared={shared}
         />
       </details>
       <div className="range-fields">
@@ -371,15 +383,19 @@ export function HoursView({ api, project, now = () => new Date(), onOpenSources 
         </label>
       </div>
       {/* Reading the hours again is what is done every month: beside the period, not below. */}
-      <section aria-label={text.refreshTitle}>
-        <div className="actions">
-          {timesheetsButton(false)}
-          {trackerButton(false)}
-          <span className="hint">{text.refreshHint}</span>
-        </div>
-        {timesheetsStatus}
-        {trackerStatus}
-      </section>
+      {shared ? (
+        <p className="hint">{text.readByServer}</p>
+      ) : (
+        <section aria-label={text.refreshTitle}>
+          <div className="actions">
+            {timesheetsButton(false)}
+            {trackerButton(false)}
+            <span className="hint">{text.refreshHint}</span>
+          </div>
+          {timesheetsStatus}
+          {trackerStatus}
+        </section>
+      )}
       {view && (
         <Comparison
           view={view}
@@ -580,6 +596,7 @@ function SettingsForm({
   people,
   onSave,
   onChooseFolder,
+  shared = false,
 }: {
   settings: HoursSettings
   candidates: HoursCandidates
@@ -588,6 +605,8 @@ function SettingsForm({
   people: string[]
   onSave: (settings: HoursSettings) => Promise<void>
   onChooseFolder: () => Promise<string | null>
+  /** Where the hours are is the server's to know: no path is asked or needed. */
+  shared?: boolean
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(settings))
   const [unread, setUnread] = useState<string[]>([])
@@ -654,21 +673,25 @@ function SettingsForm({
         })
       }}
     >
-      <PathField
-        label={text.timesheetPath}
-        value={draft.timesheetPath}
-        candidates={candidates.timesheets}
-        onChange={(timesheetPath) => setDraft((current) => ({ ...current, timesheetPath }))}
-        onChoose={onChooseFolder}
-      />
-      <PathField
-        label={text.worklogPath}
-        value={draft.worklogPath}
-        candidates={candidates.worklogs}
-        onChange={(worklogPath) => setDraft((current) => ({ ...current, worklogPath }))}
-        onChoose={onChooseFolder}
-      />
-      <p className="hint">{text.worklogHint}</p>
+      {!shared && (
+        <>
+          <PathField
+            label={text.timesheetPath}
+            value={draft.timesheetPath}
+            candidates={candidates.timesheets}
+            onChange={(timesheetPath) => setDraft((current) => ({ ...current, timesheetPath }))}
+            onChoose={onChooseFolder}
+          />
+          <PathField
+            label={text.worklogPath}
+            value={draft.worklogPath}
+            candidates={candidates.worklogs}
+            onChange={(worklogPath) => setDraft((current) => ({ ...current, worklogPath }))}
+            onChoose={onChooseFolder}
+          />
+          <p className="hint">{text.worklogHint}</p>
+        </>
+      )}
       <KnownList
         label={text.projects}
         known={codes}
@@ -707,11 +730,13 @@ function SettingsForm({
       <div className="actions">
         <button
           type="submit"
-          disabled={draft.timesheetPath.trim() === '' || draft.worklogPath.trim() === ''}
+          disabled={
+            !shared && (draft.timesheetPath.trim() === '' || draft.worklogPath.trim() === '')
+          }
         >
           {text.save}
         </button>
-        {(draft.timesheetPath.trim() === '' || draft.worklogPath.trim() === '') && (
+        {!shared && (draft.timesheetPath.trim() === '' || draft.worklogPath.trim() === '') && (
           <span className="hint">{text.saveNeeds}</span>
         )}
         {unread.length > 0 && <NotSaved text={messages.notSaved} />}

@@ -3,6 +3,7 @@ import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import {
   createFeeds,
+  createHours,
   createIngestion,
   createReadings,
   createServerReadings,
@@ -20,10 +21,12 @@ import {
   createFsDashboardSettings,
   createFsEvidenceContents,
   createFsFeedIndexes,
+  createFsHoursSettings,
   createFsMemoryWriter,
   createFsProjectFiles,
   createFsSharedReadings,
   createFsSourceSettings,
+  createJiraHoursReader,
   createJiraTicketStates,
   createJsonSourceStates,
   createTrackerReader,
@@ -41,6 +44,9 @@ import {
 import { contentsFolderOf, projectFolderOf, projectOnServer } from './today.ts'
 
 /** What the server does with the sources of the projects: it reads them, and changes one thing. */
+/** A day as it is written: `YYYY-MM-DD`. */
+const DAY_CHARS = 10
+
 export type ServerSources = { readings: ServerReadings; tickets: TicketChanges }
 
 /** Demos and tests only: fake systems on this computer in place of the real ones. */
@@ -166,6 +172,26 @@ export function serverReadingsOf(
       const source = trackerSource(await settingsOf(person).load(project.folder))
       // Azure DevOps comes before Jira where a project has both: only its reading takes the picture.
       if (source?.kind === feed) await snapshots.read(project)
+      // «Ore» compares the timesheets with the hours logged on Jira: read with the same reading,
+      // for the month that runs and the one before, whole.
+      if (feed !== 'jira') return
+      const hours = createHours({
+        settings: createFsHoursSettings(),
+        files,
+        sources: settingsOf(person),
+        secrets: vaultOf(person),
+        tracker: createJiraHoursReader({ devEndpoints }),
+        timesheets: { read: async () => [] },
+        writer,
+        clock,
+      })
+      const now = clock.now()
+      const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
+      const day = (date: Date) => date.toISOString().slice(0, DAY_CHARS)
+      // Hours that cannot be read leave the reading of the tickets as it went.
+      await hours
+        .readFromTracker(project, { from: day(from), to: day(now) })
+        .catch((error: unknown) => console.error('the hours of the tracker were not read', error))
     },
   })
   const tickets = createTicketChanges({

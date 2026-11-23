@@ -1245,6 +1245,8 @@ export const messages = {
     about: 'Che cosa legge e che cosa tiene',
     period: 'il periodo scelto',
     comparisonLater: 'Il confronto delle ore compare qui dopo le due letture.',
+    readByServer:
+      'Timesheet e ore del tracker li legge il server: i timesheet dal sistema aziendale, le ore del tracker a ogni lettura.',
     haveExports: 'Ho già le esportazioni nella cartella',
     refreshTitle: 'Leggi di nuovo le ore',
     refreshHint: 'Leggono i mesi interi del periodo scelto.',

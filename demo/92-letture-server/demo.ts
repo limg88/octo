@@ -6,7 +6,7 @@
 // Usage: node demo/92-letture-server/demo.ts <work folder>
 import { type ChildProcess, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -142,6 +142,8 @@ const worker = started('apps/server/src/worker.ts', {
 })
 const queue = await openRunQueue(database.url)
 
+/** How long the story waits for what the worker does after a reading: three seconds. */
+const AFTER_READING_TRIES = 30
 let failed = 0
 const check = (what: string, right: boolean, found = ''): void => {
   if (!right) failed += 1
@@ -168,11 +170,22 @@ const jiraOf = async (): Promise<ServerFeedView> => {
 /** Asks the worker for a reading, as its schedule does at its hour, and waits for its outcome. */
 async function reading() {
   const before = (await jiraOf()).last?.at ?? null
+  const asked = Date.now()
   await queue.readNow()
-  return until('the reading', async () => {
+  const outcome = await until('the reading', async () => {
     const { last } = await jiraOf()
     return last !== null && last.at !== before ? last : null
   })
+  // After a reading the worker still takes the picture of the tracker and its hours: the story
+  // goes on when it is done, so what it asks Jira is not taken for the next reading.
+  const hours = join(projectFolder, '_octo/ore/jira')
+  for (let tries = 0; tries < AFTER_READING_TRIES; tries++) {
+    const names = await readdir(hours).catch(() => [])
+    const written = await Promise.all(names.map((name) => stat(join(hours, name))))
+    if (written.length > 0 && written.every((file) => file.mtimeMs >= asked)) break
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return outcome
 }
 const fileOf = async (key: string): Promise<string> => {
   const names = await readdir(join(projectFolder, FOLDER))
@@ -229,6 +242,13 @@ try {
     'con la lettura il worker ha preso la fotografia del tracker: il cruscotto si calcola dal server',
     typeof board.exportedAt === 'string',
     `tracker letto il ${String(board.exportedAt).slice(0, 10)}`,
+  )
+
+  const hoursAt = (await call(PAOLA, 'GET', 'hours/settings')).body.worklogPath
+  check(
+    'e ha letto le ore registrate su Jira, a mesi interi, per «Ore» di «Commessa»',
+    hoursAt === '_octo/ore/jira',
+    hoursAt,
   )
 
   console.log('\n== 2b. Il commento del cruscotto, chiesto a Claude in coda')
