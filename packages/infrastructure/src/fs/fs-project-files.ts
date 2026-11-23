@@ -86,7 +86,12 @@ export function createFsProjectFiles(): ProjectFiles {
       }
     },
     async under(projectFolder, folder) {
-      const root = await realpath(projectFolder)
+      // A project nothing was written for yet has no folder: it holds no file, and that is no failure.
+      const root = await realpath(projectFolder).catch((error) => {
+        if (isMissing(error)) return null
+        throw error
+      })
+      if (root === null) return []
       const files = await walkFiles(root, portable(folder), false)
       return files.sort()
     },
