@@ -6,6 +6,7 @@ import { createTicketLedger } from '@octo/application'
 import {
   createClaudeCliRunner,
   createClaudeDeliverableWriter,
+  createClaudeTodayJudge,
   createClaudeTrackerAdvisor,
   createEnvelopeCipher,
   createFsProjectFiles,
@@ -67,14 +68,20 @@ if (left > 0) console.log(`closed ${left} question(s) a worker left without an o
 
 const deliverables = sharedDeliverablesOf(db, config.dataFolder, config.budget, queue)
 const writing = { writer: createClaudeDeliverableWriter(claude), views: run.views }
+const shown = sectionsOf(db, config.dataFolder)
 const advice = sharedAdviceOf(
   db,
   config.dataFolder,
   config.budget,
   queue,
-  sectionsOf(db, config.dataFolder).sections,
+  shown.sections,
+  shown.sectionsWith,
 )
-const advising = { advisor: createClaudeTrackerAdvisor(claude), views: run.views }
+const advising = {
+  advisor: createClaudeTrackerAdvisor(claude),
+  judge: createClaudeTodayJudge(claude),
+  views: run.views,
+}
 const unadvised = await advice.recover()
 if (unadvised > 0) console.log(`closed ${unadvised} request(s) a worker left without an outcome`)
 await queue.work(config.concurrency, (job) => {

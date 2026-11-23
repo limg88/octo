@@ -250,6 +250,22 @@ try {
     (await call(LUCIA, 'GET', `advice/${asked.body.id}`)).status !== 200,
   )
 
+  console.log('\n== 2c. «Oggi» valutata da Claude, solo su richiesta')
+  const judgedAt = async (person: { email: string }) =>
+    (await call(person, 'GET', 'today')).body.evaluation.at
+  check('aprire «Oggi» non chiede nulla a Claude', (await judgedAt(PAOLA)) === null)
+  const weighing = await call(PAOLA, 'POST', 'today/evaluations', { all: false })
+  let weighed = (await call(PAOLA, 'GET', `advice/${weighing.body.id}`)).body
+  for (let tries = 0; weighed.status !== 'done' && tries < 100; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    weighed = (await call(PAOLA, 'GET', `advice/${weighing.body.id}`)).body
+  }
+  check(
+    'chiesta da Paola, la valutazione è sulla sua pagina e non su quella di Lucia',
+    weighed.error === null && (await judgedAt(PAOLA)) !== null && (await judgedAt(LUCIA)) === null,
+    weighed.error ?? 'valutata',
+  )
+
   console.log('\n== 3. Nulla è cambiato in Jira: «nessuna novità»')
   const quiet = await reading()
   check('la lettura è riuscita e non ha trovato novità', quiet.outcome === 'no_news', quiet.outcome)

@@ -1468,6 +1468,18 @@ describe('the page of the day', () => {
     expect(api.evaluateToday).toHaveBeenCalledTimes(2)
   })
 
+  it('never asks Claude by itself where asking is paid by use, only when the person says so', async () => {
+    const { api } = todayApi(view({ evaluationDue: true }))
+    render(
+      <TodayView api={api} project={aurora} canJudge autoJudge={false} onOpenSection={() => {}} />,
+    )
+    await screen.findByText(/Rispondi a Carla Bianchi/)
+    expect(api.evaluateToday).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: text.judgement.update }))
+    expect(api.evaluateToday).toHaveBeenCalledTimes(1)
+  })
+
   it('works without Claude, and says when Claude cannot judge', async () => {
     const noClaude = todayApi(view({ evaluationDue: true }))
     render(

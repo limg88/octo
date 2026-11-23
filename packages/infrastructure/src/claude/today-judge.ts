@@ -211,6 +211,7 @@ export function createClaudeTodayJudge(config: ClaudeCliConfig): TodayJudge {
         model: request.model,
         onModel: request.onModel,
         onProgress: request.onProgress,
+        onUsage: request.onUsage,
         signal: request.signal,
       })
       return result.mails
@@ -226,6 +227,7 @@ export function createClaudeTodayJudge(config: ClaudeCliConfig): TodayJudge {
         model: request.model,
         onModel: request.onModel,
         onProgress: request.onProgress,
+        onUsage: request.onUsage,
         signal: request.signal,
       })
       return result.risks.slice(0, MAX_RISKS_PER_RUN)
@@ -255,6 +257,7 @@ export function createClaudeTodayJudge(config: ClaudeCliConfig): TodayJudge {
         model: request.model,
         onModel: request.onModel,
         onProgress: request.onProgress,
+        onUsage: request.onUsage,
         signal: request.signal,
       })
       return result.sentences.slice(0, NOW_LIMIT)

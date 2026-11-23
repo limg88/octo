@@ -14,6 +14,7 @@ import {
   type SharedDeliverables,
   type SharedPoints,
   type TicketLedger,
+  type TodayJudge,
   type TodayView,
   type TrackerAdvisor,
 } from '@octo/application'
@@ -166,11 +167,15 @@ describe('the readings of the server, with nobody’s computer on', () => {
         jira: jira.server.origin,
       },
     )
-    const sections = createSectionsOnServer(
-      dataFolder,
-      () => new Date(),
-      async () => NO_OPEN_POINTS,
-    )
+    const sectionsWith = (judge?: TodayJudge) =>
+      createSectionsOnServer(
+        dataFolder,
+        () => new Date(),
+        async () => NO_OPEN_POINTS,
+        undefined,
+        judge,
+      )
+    const sections = sectionsWith()
     advice = createSharedAdvice({
       requests: createPgModelRequests(database.db),
       usage: createPgUsageRegister(database.db),
@@ -179,6 +184,7 @@ describe('the readings of the server, with nobody’s computer on', () => {
       projects: createPgSharedProjects(database.db),
       register: (projectId) => createPgAcquisitions(database.db).register(projectId),
       sections,
+      sectionsWith,
       projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
       clock: { now: () => new Date() },
       ids: { next: () => randomBytes(8).toString('hex') },
@@ -413,7 +419,17 @@ describe('the readings of the server, with nobody’s computer on', () => {
       },
       reminder: async () => ({ to: null, text: 'mai chiesto' }),
     }
-    const run = { advisor, views: createFsRunViews(join(dataFolder, 'viste')) }
+    const judged: string[] = []
+    const judge: TodayJudge = {
+      mails: async () => [],
+      risks: async () => [],
+      async summary(request) {
+        judged.push(request.projectFolder)
+        request.onUsage?.({ ...NO_TOKENS, costUsd: 0.01 })
+        return []
+      },
+    }
+    const run = { advisor, judge, views: createFsRunViews(join(dataFolder, 'viste')) }
     const spent = () => createPgUsageRegister(database.db).spent(PAOLA.id, new Date())
 
     const queued = await call(PAOLA, 'POST', 'dashboard/comments', range)
@@ -446,6 +462,22 @@ describe('the readings of the server, with nobody’s computer on', () => {
       error: 'tracker_item_not_waiting',
     })
     expect(await spent()).toBeCloseTo(0.02)
+    // The page of the day is judged the same way: asked in line, then read again.
+    const before = await call(PAOLA, 'GET', 'today')
+    expect(before.body.evaluation.at).toBeNull()
+    const weighing = await call(PAOLA, 'POST', 'today/evaluations', { all: false })
+    expect(weighing.status).toBe(202)
+    await advice.run(inLine.shift() as never, run)
+    expect((await call(PAOLA, 'GET', `advice/${weighing.body.id}`)).body).toEqual({
+      status: 'done',
+      result: null,
+      error: null,
+    })
+    expect((await call(PAOLA, 'GET', 'today')).body.evaluation.at).not.toBeNull()
+    // The judgement is of who asked for it: the page of Lucia was not judged.
+    expect((await call(LUCIA, 'GET', 'today')).body.evaluation.at).toBeNull()
+    expect(judged.every((folder) => folder !== projectFolderOf(dataFolder, 'aurora'))).toBe(true)
+    expect((await call(PAOLA, 'POST', 'today/evaluations', { all: 'sì' })).status).toBe(400)
     // What is not a period or an item is refused; a month with no room takes no request.
     expect((await call(PAOLA, 'POST', 'dashboard/comments', { from: 'ieri' })).status).toBe(400)
     expect((await call(PAOLA, 'POST', 'dashboard/reminders', {})).status).toBe(400)

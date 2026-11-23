@@ -204,8 +204,8 @@ describe('OctoApi over HTTP', () => {
   it('says what the server does not answer yet, and never tells what only the app is told', async () => {
     const { api } = setup({})
 
-    // Weighing the mail with Claude is still of the app on the computer.
-    expect(await api.evaluateToday('aurora', false)).toEqual({
+    // Closing the day on the recorded meetings is still of the app on the computer.
+    expect(await api.closeToday('aurora')).toEqual({
       ok: false,
       code: 'not_served',
     })
@@ -329,6 +329,15 @@ describe('OctoApi over HTTP', () => {
       code: 'usage_cap_reached',
     })
     expect(sent.at(-1)?.body).toEqual({ itemId: 'AUR-1' })
+    // The mail weighed by a run in line: a request not taken is said, and the page is not read.
+    expect(await api.evaluateToday('aurora', true)).toEqual({
+      ok: false,
+      code: 'usage_cap_reached',
+    })
+    expect(sent.at(-1)).toEqual({
+      path: '/api/projects/aurora/today/evaluations',
+      body: { all: true },
+    })
   })
 
   it('leaves for the sign-in, and forgets the token at the sign-out', async () => {
