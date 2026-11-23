@@ -266,6 +266,26 @@ try {
     weighed.error ?? 'valutata',
   )
 
+  console.log('\n== 2d. Il registro dei rischi: uno per il progetto')
+  await call(PAOLA, 'POST', 'risks', { title: 'Il fornitore può tardare' })
+  check(
+    'il rischio scritto da Paola lo legge anche Lucia',
+    (await call(LUCIA, 'GET', 'risks')).body.risks[0]?.title === 'Il fornitore può tardare',
+  )
+  const proposing = await call(LUCIA, 'POST', 'risks/proposals')
+  let proposed = (await call(LUCIA, 'GET', `advice/${proposing.body.id}`)).body
+  for (let tries = 0; proposed.status !== 'done' && tries < 100; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    proposed = (await call(LUCIA, 'GET', `advice/${proposing.body.id}`)).body
+  }
+  const register = (await call(PAOLA, 'GET', 'risks')).body
+  for (const candidate of register.candidates) console.log(`   candidato: «${candidate.title}»`)
+  check(
+    'Claude, chiesto da Lucia in coda, ha guardato: ciò che propone resta candidato finché una persona non decide',
+    proposed.error === null && register.proposedAt !== null && register.risks.length === 1,
+    `${register.candidates.length} candidati, ${register.risks.length} rischio accettato`,
+  )
+
   console.log('\n== 3. Nulla è cambiato in Jira: «nessuna novità»')
   const quiet = await reading()
   check('la lettura è riuscita e non ha trovato novità', quiet.outcome === 'no_news', quiet.outcome)

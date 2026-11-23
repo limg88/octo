@@ -7,6 +7,7 @@ import {
   type Company,
   type Ingestion,
   type ProjectOrder,
+  type Risks,
   type ServerReadings,
   type SessionView,
   type SharedAsk,
@@ -26,12 +27,14 @@ import {
   EVIDENCE_CLASSES,
   type ExportMapping,
   IMPORT_SOURCE,
+  IMPORTANCES,
   isConflictError,
   isDomainError,
   MAIL_TURNS,
   type Membership,
   OPEN_POINT_STATES,
   type Project,
+  RISK_STATES,
   type Role,
   TICKET_ORIGINS,
   TODAY_KINDS,
@@ -200,6 +203,13 @@ const dashboardSchema = z.object({
   sprint: z.string().max(MAX_STATE_CHARS).optional(),
 })
 const reminderSchema = z.object({ itemId: z.string().min(1).max(MAX_STATE_CHARS) })
+const riskTitleSchema = z.object({ title: z.string().trim().min(1).max(MAX_STATE_CHARS) })
+const riskChangeSchema = z.object({
+  state: z.enum(RISK_STATES).optional(),
+  note: z.string().max(MAX_QUESTION_CHARS).optional(),
+  due: day.nullable().optional(),
+  severity: z.enum(IMPORTANCES).nullable().optional(),
+})
 const evaluationSchema = z.object({ all: z.boolean().optional() })
 const INVALID_ADVICE = 'dashboard_range_invalid'
 const decisionSchema = z.object({
@@ -727,6 +737,50 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const input = sent(evaluationSchema, request.body, 'today_decision_invalid')
     return adviseOn(request, reply, { kind: 'today.evaluate', input: { all: input.all ?? false } })
   })
+
+  // The register of the risks is of the project: who works on it reads and changes the same one,
+  // a change at a time. What Claude proposes waits in line, and is left there as candidates.
+  const RISKS = `${API}projects/:projectId/risks`
+  const INVALID_RISK = 'today_decision_invalid'
+  const changing = new Map<string, Promise<unknown>>()
+  const onRisks = async <T>(
+    request: FastifyRequest,
+    change: (risks: Risks, project: Project) => Promise<T>,
+  ): Promise<T> => {
+    const { risks, project } = await sectionsOf(request)
+    const turn = (changing.get(project.id) ?? Promise.resolve()).then(
+      () => change(risks, project),
+      () => change(risks, project),
+    )
+    changing.set(
+      project.id,
+      turn.catch(() => undefined),
+    )
+    return turn
+  }
+  const riskOf = (request: FastifyRequest) => (request.params as { riskId: string }).riskId
+
+  app.get(RISKS, { config: { action: 'project.work' } }, (request) =>
+    onRisks(request, (risks, project) => risks.register(project)),
+  )
+  app.post(RISKS, { config: { action: 'project.work' } }, (request) => {
+    const { title } = clean(sent(riskTitleSchema, request.body, INVALID_RISK))
+    return onRisks(request, (risks, project) => risks.add(project, title))
+  })
+  app.patch(`${RISKS}/:riskId`, { config: { action: 'project.work' } }, (request) => {
+    const change = clean(sent(riskChangeSchema, request.body, INVALID_RISK))
+    return onRisks(request, (risks, project) => risks.update(project, riskOf(request), change))
+  })
+  app.post(`${RISKS}/candidates/:riskId`, { config: { action: 'project.work' } }, (request) => {
+    const { title } = clean(sent(riskTitleSchema, request.body, INVALID_RISK))
+    return onRisks(request, (risks, project) => risks.accept(project, riskOf(request), title))
+  })
+  app.delete(`${RISKS}/candidates/:riskId`, { config: { action: 'project.work' } }, (request) =>
+    onRisks(request, (risks, project) => risks.dismiss(project, riskOf(request))),
+  )
+  app.post(`${RISKS}/proposals`, { config: { action: 'project.work' } }, (request, reply) =>
+    adviseOn(request, reply, { kind: 'risks.propose', input: null }),
+  )
 
   app.get(
     `${API}projects/:projectId/advice/:adviceId`,

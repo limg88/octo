@@ -23,6 +23,7 @@ import {
   type JiraFeedConfig,
   NO_OPEN_POINTS,
   NO_SOURCES,
+  RISKS_FILE,
   type SharedProject,
 } from '@octo/domain'
 import {
@@ -490,6 +491,57 @@ describe('the readings of the server, with nobody’s computer on', () => {
       (inLine.shift() as never as { questionId: string }).questionId,
     )
     expect(await advice.recover()).toBe(1)
+  })
+
+  it('keeps one register of the risks for who works on the project, and takes what Claude proposes in line', async () => {
+    const added = await call(PAOLA, 'POST', 'risks', { title: '  Il fornitore può tardare  ' })
+    expect(added.status).toBe(200)
+    const [risk] = added.body.risks
+    expect(risk.title).toBe('Il fornitore può tardare')
+    // The register is of the project: Lucia reads what Paola wrote, and changes it.
+    const noted = await call(LUCIA, 'PATCH', `risks/${risk.id}`, { note: 'Sentito il fornitore' })
+    expect(noted.body.risks[0].note).toBe('Sentito il fornitore')
+    expect((await call(PAOLA, 'GET', 'risks')).body.risks[0].note).toBe('Sentito il fornitore')
+    expect(
+      await readFile(join(projectFolderOf(dataFolder, 'aurora'), RISKS_FILE), 'utf8'),
+    ).toContain('Il fornitore può tardare')
+
+    // What Claude proposes waits in line; what it found is left as a candidate with its source.
+    const judge: TodayJudge = {
+      mails: async () => [],
+      summary: async () => [],
+      async risks(request) {
+        expect(request.known).toEqual(['Il fornitore può tardare'])
+        request.onUsage?.({ ...NO_TOKENS, costUsd: 0.01 })
+        return [
+          { title: 'Collaudo senza date', why: 'Nessuno le ha fissate', path: 'no.md', quote: 'x' },
+        ]
+      },
+    }
+    const run = {
+      advisor: {} as TrackerAdvisor,
+      judge,
+      views: createFsRunViews(join(dataFolder, 'viste')),
+    }
+    const asked = await call(LUCIA, 'POST', 'risks/proposals')
+    expect(asked.status).toBe(202)
+    await advice.run(inLine.shift() as never, run)
+    expect((await call(LUCIA, 'GET', `advice/${asked.body.id}`)).body.error).toBeNull()
+    const [candidate] = (await call(PAOLA, 'GET', 'risks')).body.candidates
+    expect(candidate).toMatchObject({ title: 'Collaudo senza date', source: { verified: false } })
+
+    const accepted = await call(PAOLA, 'POST', `risks/candidates/${candidate.id}`, {
+      title: 'Collaudo senza date',
+    })
+    expect(accepted.body.risks).toHaveLength(2)
+    expect(accepted.body.candidates).toEqual([])
+    // What is not a risk or a change is refused, as a candidate that is not there.
+    expect((await call(PAOLA, 'POST', 'risks', { title: ' ' })).status).toBe(400)
+    expect((await call(PAOLA, 'PATCH', `risks/${risk.id}`, { state: 'forse' })).status).toBe(400)
+    expect((await call(PAOLA, 'DELETE', 'risks/candidates/nessuno')).status).toBe(400)
+    // Changes that arrive together are taken one at a time: none is lost.
+    await Promise.all(['Uno', 'Due', 'Tre'].map((title) => call(PAOLA, 'POST', 'risks', { title })))
+    expect((await call(PAOLA, 'GET', 'risks')).body.risks).toHaveLength(5)
   })
 
   it('takes what a person says of their own page of the day, and refuses what is not that', async () => {

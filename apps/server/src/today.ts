@@ -19,6 +19,7 @@ import {
   type ForecastDeps,
   type MailArchive,
   type ProjectSheets,
+  type Risks,
   type SecretVault,
   settingsOwnedBy,
   type Today,
@@ -127,6 +128,8 @@ export type SectionsOnServer = (
   dashboard: Dashboard
   /** «Commessa»: every project code over its whole life, with its hours, costs and margins. */
   sheets: ProjectSheets
+  /** The register of the risks: of the project, the same for everyone who works on it. */
+  risks: Risks
   /** What a person says of their own page of the day: kept for them, seen by nobody else. */
   own: Pick<
     Today,
@@ -290,7 +293,7 @@ export function createSectionsOnServer(
       team,
       // What a signal that went away closes by itself comes with the readings on the server.
       points: { settle: () => points(shared.id) },
-      // The risks are not a section of the server yet: their register is read, never proposed to.
+      // Weighing the mail never proposes risks here: they are asked for by themselves, in line.
       risks: { register: risks.register, propose: risks.register },
       files,
       store: createJsonTodayStore(personFolder, projectOf),
@@ -304,6 +307,7 @@ export function createSectionsOnServer(
       project,
       dashboard,
       own: today,
+      risks,
       sheets: {
         ...lifetimes,
         // Nothing of the company system published yet: no sheet, rather than a failure.
