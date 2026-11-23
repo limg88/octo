@@ -1042,7 +1042,7 @@ export interface EvidenceContents {
 }
 
 /** The kinds of record the people of a project share. */
-export type SharedKind = 'open_point' | 'deliverable'
+export type SharedKind = 'open_point' | 'deliverable' | 'day_closing'
 
 /**
  * The state the people of a shared project write together, record by record, each with its
@@ -1195,6 +1195,8 @@ export interface ModelRequests {
   ): Promise<void>
   /** Those a worker that stopped left running. */
   interrupted(): Promise<ModelRequest[]>
+  /** Whether a request of a kind for a project is in line or running. */
+  waiting(projectId: string, kind: string): Promise<boolean>
 }
 
 /** The line the runs of the model wait in: few at a time, in the order they were asked. */

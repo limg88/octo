@@ -1,6 +1,7 @@
 import {
   type Author,
   addOpenPoint,
+  answerPointCheck,
   type Conflict,
   ConflictError,
   DomainError,
@@ -11,6 +12,7 @@ import {
   type OpenPointChange,
   type OpenPointRegister,
   openPointsMarkdown,
+  type PointCheck,
   romeDateString,
   updateOpenPoint,
   type Versioned,
@@ -19,9 +21,32 @@ import type { OpenPointInput } from './open-points.ts'
 import type { Clock, ProjectProjection, SharedRecords } from './ports.ts'
 
 const KIND = 'open_point'
+/** What the closing of the day knows of a project: one record, of everybody who works on it. */
+const CLOSING = 'day_closing'
+const CLOSING_ID = 'closing'
+type ClosingState = Pick<OpenPointRegister, 'readMeetings' | 'closedDay' | 'closedAt' | 'closedBy'>
+const closingOf = (register: OpenPointRegister): ClosingState => ({
+  readMeetings: register.readMeetings,
+  closedDay: register.closedDay,
+  closedAt: register.closedAt,
+  closedBy: register.closedBy,
+})
+/**
+ * A point as it is kept: a question about a meeting held and not recorded is worked out when the
+ * points are read, and never written by itself.
+ */
+const kept = (point: OpenPoint): OpenPoint =>
+  point.check?.why === 'not_recorded' ? { ...point, check: null } : point
+const same = (one: unknown, other: unknown): boolean =>
+  JSON.stringify(one) === JSON.stringify(other)
 
 /** The open points of a shared project with the version each one is at. */
-export type SharedPointsView = { register: OpenPointRegister; versions: Record<string, number> }
+export type SharedPointsView = {
+  register: OpenPointRegister
+  versions: Record<string, number>
+  /** The version the closing of the day is at; 0 while no day was ever closed. */
+  closing: number
+}
 
 /**
  * The open points of a shared project, written by several people. Each point has its version: a
@@ -48,6 +73,28 @@ export type SharedPoints = {
   /** The author was shown two versions and keeps the one in the store: only the history changes. */
   keepTheirs(projectId: string, author: Author, pointId: string, version: number): Promise<void>
   history(projectId: string, pointId: string): Promise<HistoryEntry<OpenPoint>[]>
+  /**
+   * The answer to what a point waits for: closed, or still open with the answer kept. `check` is
+   * the question as the page showed it, for one that was worked out and never written.
+   */
+  confirm(
+    projectId: string,
+    author: Author,
+    pointId: string,
+    answer: { resolved: boolean; check: PointCheck | null },
+    expected: number,
+  ): Promise<SharedPointsView>
+  /**
+   * Keeps what a closing of the day worked out from the points as they were `read`: each point
+   * that changed at the version it was read at, the new ones as new. A point somebody changed
+   * meanwhile is left as they wrote it, and counted as untouched.
+   */
+  close(
+    projectId: string,
+    author: Author,
+    read: SharedPointsView,
+    next: OpenPointRegister,
+  ): Promise<{ view: SharedPointsView; untouched: number }>
 }
 
 export type SharedPointsDeps = {
@@ -61,14 +108,25 @@ export function createSharedPoints(deps: SharedPointsDeps): SharedPoints {
   const stored = (projectId: string) =>
     records.list(projectId, KIND) as Promise<Versioned<OpenPoint>[]>
 
-  const viewOf = (points: readonly Versioned<OpenPoint>[]): SharedPointsView => ({
-    register: { ...NO_OPEN_POINTS, points: points.map((point) => point.value) },
+  const listed = (
+    points: readonly Versioned<OpenPoint>[],
+    closing: Versioned<ClosingState> | undefined,
+  ): SharedPointsView => ({
+    register: { ...NO_OPEN_POINTS, ...closing?.value, points: points.map((point) => point.value) },
     versions: Object.fromEntries(points.map((point) => [point.id, point.version])),
+    closing: closing?.version ?? 0,
   })
+  const viewOf = (points: readonly Versioned<OpenPoint>[]): SharedPointsView =>
+    listed(points, undefined)
+  /** The points with what the closing of the day knows of them. */
+  async function whole(projectId: string): Promise<SharedPointsView> {
+    const [closing] = (await records.list(projectId, CLOSING)) as Versioned<ClosingState>[]
+    return listed(await stored(projectId), closing)
+  }
 
   /** The view after a writing, written also as the text the agent reads and cites. */
   async function published(projectId: string): Promise<SharedPointsView> {
-    const view = viewOf(await stored(projectId))
+    const view = await whole(projectId)
     await deps.projection.write(projectId, OPEN_POINTS_FILE, openPointsMarkdown(view.register))
     return view
   }
@@ -80,7 +138,7 @@ export function createSharedPoints(deps: SharedPointsDeps): SharedPoints {
   }
 
   return {
-    view: async (projectId) => viewOf(await stored(projectId)),
+    view: whole,
 
     async add(projectId, author, input) {
       const now = deps.clock.now()
@@ -146,5 +204,56 @@ export function createSharedPoints(deps: SharedPointsDeps): SharedPoints {
 
     history: (projectId, pointId) =>
       records.history(projectId, KIND, pointId) as Promise<HistoryEntry<OpenPoint>[]>,
+
+    async confirm(projectId, author, pointId, answer, expected) {
+      const now = deps.clock.now()
+      const theirs = await found(projectId, pointId)
+      const asked = { ...theirs.value, check: theirs.value.check ?? answer.check }
+      const [answered] = answerPointCheck(
+        { ...NO_OPEN_POINTS, points: [asked] },
+        pointId,
+        answer.resolved,
+        romeDateString(now),
+      ).points
+      if (!answered || asked.check === null) throw new DomainError('open_point_invalid', pointId)
+      const conflict: Conflict<OpenPoint> = { id: pointId, theirs, mine: answered }
+      const written =
+        theirs.version === expected
+          ? await records.write(
+              projectId,
+              KIND,
+              { id: pointId, value: answered, expected },
+              { author, at: now, how: 'written', over: null },
+            )
+          : null
+      if (written === null) throw new ConflictError(conflict)
+      return published(projectId)
+    },
+
+    async close(projectId, author, read, next) {
+      const by = { author, at: deps.clock.now(), how: 'written', over: null } as const
+      const before = new Map(read.register.points.map((point) => [point.id, point]))
+      let untouched = 0
+      let changed = false
+      for (const point of next.points.map(kept)) {
+        const was = before.get(point.id)
+        if (was !== undefined && same(was, point)) continue
+        const expected = was === undefined ? 0 : (read.versions[point.id] ?? 0)
+        const written = await records.write(
+          projectId,
+          KIND,
+          { id: point.id, value: point, expected },
+          by,
+        )
+        // Somebody changed it while the meetings were read: their word stays.
+        if (written === null) untouched += 1
+        else changed = true
+      }
+      if (!same(closingOf(read.register), closingOf(next))) {
+        const record = { id: CLOSING_ID, value: closingOf(next), expected: read.closing }
+        changed = (await records.write(projectId, CLOSING, record, by)) !== null || changed
+      }
+      return { view: changed ? await published(projectId) : await whole(projectId), untouched }
+    },
   }
 }

@@ -42,6 +42,8 @@ export type ServerApi = Pick<
   | 'addOpenPoint'
   | 'updateOpenPoint'
   | 'resolveOpenPoint'
+  | 'confirmOpenPoint'
+  | 'closeToday'
   | 'openPointHistory'
   | 'listQuestions'
   | 'ask'
@@ -308,6 +310,14 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
           expected: versions.get(projectId)?.[pointId] ?? 0,
         }),
       ),
+    confirmOpenPoint: (projectId, pointId, resolved) =>
+      page(
+        projectId,
+        call('POST', `${pointAt(projectId, pointId)}/confirmation`, {
+          resolved,
+          expected: versions.get(projectId)?.[pointId] ?? 0,
+        }),
+      ),
     resolveOpenPoint: (projectId, conflict, change, keep) =>
       page(
         projectId,
@@ -388,6 +398,14 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
         projectId,
         call('PUT', `${of(projectId)}/today/meetings/${encodeURIComponent(meetingId)}`, { place }),
       ),
+    // The recorded meetings are read by a run in line; the page is read again when it ends.
+    async closeToday(projectId) {
+      const done = await advised<unknown>(
+        projectId,
+        call('POST', `${of(projectId)}/today/closings`),
+      )
+      return done.ok ? served.todayView(projectId) : done
+    },
     // The mail is weighed by a run in line; the page is read again when it ends.
     async evaluateToday(projectId, all) {
       const done = await advised<null>(

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   type CompanyRecords,
   createDashboard,
+  createDayClosing,
   createFeeds,
   createForecastReadings,
   createForecasts,
@@ -19,10 +20,14 @@ import {
   type ForecastDeps,
   type Forecasts,
   type Hours,
+  importedMeetings,
   type MailArchive,
+  type MeetingReader,
   type ProjectSheets,
   type Risks,
   type SecretVault,
+  type SharedPoints,
+  type SharedPointsView,
   settingsOwnedBy,
   type Today,
   type TodayJudge,
@@ -130,6 +135,8 @@ export type SectionsOnServer = (
   dashboard: Dashboard
   /** «Commessa»: every project code over its whole life, with its hours, costs and margins. */
   sheets: ProjectSheets
+  /** The points a closing of the day left as somebody changed them meanwhile, in this use. */
+  untouched: () => number
   /** «Previsionale» and the budget: the month computed, and what who works on the project sets. */
   forecasts: Pick<Forecasts, 'view' | 'settings' | 'saveSettings' | 'readOrders'>
   /** «Ore»: the timesheets published against the hours the server read from the tracker. */
@@ -147,6 +154,7 @@ export type SectionsOnServer = (
     | 'setNotify'
     | 'evaluate'
     | 'placeMeeting'
+    | 'closeDay'
   >
 }
 
@@ -174,6 +182,14 @@ export function createSectionsOnServer(
    * the pages are computed and nothing is asked.
    */
   asked?: TodayJudge,
+  /**
+   * With the shared points, the closing of the day: the recorded meetings the project holds are
+   * counted on the page; they are read only by a run in line, which brings who reads them.
+   */
+  closing?: {
+    points: Pick<SharedPoints, 'view' | 'close'>
+    reader?: Pick<MeetingReader, 'closing'>
+  },
 ): SectionsOnServer {
   const clock = { now }
   const files = createFsProjectFiles()
@@ -306,6 +322,32 @@ export function createSectionsOnServer(
       evidence,
       clock,
     })
+    // What a closing worked out is kept point by point, at the versions the points were read at.
+    let read: SharedPointsView | null = null
+    let untouched = 0
+    const dayClosing = closing
+      ? createDayClosing({
+          points: {
+            async register() {
+              read = await closing.points.view(shared.id)
+              return read.register
+            },
+            async keep(_of, next) {
+              const from = read ?? (await closing.points.view(shared.id))
+              const done = await closing.points.close(shared.id, person, from, next)
+              read = done.view
+              untouched += done.untouched
+              return next
+            },
+          },
+          meetings: { imported: (of) => importedMeetings(files, of) },
+          files,
+          reader: closing.reader ?? { closing: notAsked },
+          evidence,
+          clock,
+          pm: () => person.name || null,
+        })
+      : undefined
     const forecasts = createForecasts(forecastDeps, createForecastReadings(forecastDeps))
     const today = createToday({
       hours,
@@ -318,6 +360,7 @@ export function createSectionsOnServer(
       team,
       // What a signal that went away closes by itself comes with the readings on the server.
       points: { settle: () => points(shared.id) },
+      ...(dayClosing ? { closing: dayClosing } : {}),
       // Weighing the mail never proposes risks here: they are asked for by themselves, in line.
       risks: { register: risks.register, propose: risks.register },
       files,
@@ -334,6 +377,7 @@ export function createSectionsOnServer(
       own: today,
       risks,
       hours,
+      untouched: () => untouched,
       forecasts,
       sheets: {
         ...lifetimes,

@@ -208,7 +208,7 @@ describe('the readings of the server, with nobody’s computer on', () => {
       projects: createPgSharedProjects(database.db),
       today: (person: Identity, project: SharedProject) => sections(person, project).today(),
       points: {
-        view: async () => ({ register: NO_OPEN_POINTS, versions: {} }),
+        view: async () => ({ register: NO_OPEN_POINTS, versions: {}, closing: 0 }),
       } as unknown as SharedPoints,
       ingestion: {} as Ingestion,
       ask: {} as SharedAsk,
@@ -549,6 +549,11 @@ describe('the readings of the server, with nobody’s computer on', () => {
   })
 
   it('takes what a person says of their own page of the day, and refuses what is not that', async () => {
+    // The closing of the day waits in line, one at a time for a project.
+    const closing = await call(LUCIA, 'POST', 'today/closings')
+    expect(closing.status).toBe(202)
+    expect((await call(LUCIA, 'POST', 'today/closings')).body).toEqual({ error: 'source_busy' })
+    inLine.length = 0
     // A meeting that is not left in doubt cannot be placed, nor one placed nowhere.
     const unknown = await call(PAOLA, 'PUT', 'today/meetings/nessuna', { place: 'project' })
     expect(unknown.body).toEqual({ error: 'meeting_not_found' })

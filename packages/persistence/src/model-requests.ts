@@ -69,6 +69,17 @@ export function createPgModelRequests(db: OctoDatabase): ModelRequests {
         .execute()
     },
 
+    async waiting(projectId, kind) {
+      const row = await db
+        .selectFrom('model_request')
+        .select('id')
+        .where('project_id', '=', projectId)
+        .where('kind', '=', kind)
+        .where('status', '!=', DONE)
+        .executeTakeFirst()
+      return row !== undefined
+    },
+
     async interrupted() {
       const rows = await db
         .selectFrom('model_request')

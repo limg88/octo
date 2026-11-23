@@ -41,6 +41,8 @@ const NO_POINTS = {
   update: refused,
   keepTheirs: refused,
   history: refused,
+  confirm: refused,
+  close: refused,
 }
 const NOT_USED = {
   today: async () => PAGE,
@@ -106,7 +108,7 @@ describe('the API of the server', () => {
       ingestion: NO_INGESTION,
       points: {
         ...NO_POINTS,
-        view: async () => ({ register: NO_OPEN_POINTS, versions: { 'p-1': 2 } }),
+        view: async () => ({ register: NO_OPEN_POINTS, versions: { 'p-1': 2 }, closing: 0 }),
       },
       ask: {} as SharedAsk,
       readings: null,

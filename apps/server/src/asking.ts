@@ -5,6 +5,7 @@ import {
   createSharedAsk,
   createSharedDeliverables,
   createSharedPoints,
+  type MeetingReader,
   type RunQueue,
   type SharedAsk,
   type SharedDeliverables,
@@ -104,7 +105,7 @@ export function sharedAdviceOf(
   budget: UsageBudget,
   queue: RunQueue,
   sections: SectionsOnServer,
-  sectionsWith: (judge: TodayJudge) => SectionsOnServer,
+  sectionsWith: (judge: TodayJudge, reader?: Pick<MeetingReader, 'closing'>) => SectionsOnServer,
 ): SharedAdvice {
   return createSharedAdvice({
     requests: createPgModelRequests(db),
@@ -134,13 +135,14 @@ export function sectionsOf(db: OctoDatabase, dataFolder: string) {
     clock,
   })
   /** The sections as they are shown; with a judge, as a run in line asks Claude through them. */
-  const sectionsWith = (judge?: TodayJudge) =>
+  const sectionsWith = (judge?: TodayJudge, reader?: Pick<MeetingReader, 'closing'>) =>
     createSectionsOnServer(
       dataFolder,
       clock.now,
       async (projectId) => (await points.view(projectId)).register,
       createPgCompanyRecords(db),
       judge,
+      { points, ...(reader ? { reader } : {}) },
     )
   return { points, sections: sectionsWith(), sectionsWith }
 }

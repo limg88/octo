@@ -138,6 +138,24 @@ type Scan = {
 const CALENDAR_CANCEL = 'CANCEL'
 const SOURCE = 'meetings'
 
+/**
+ * The meetings a project holds, the newest first, read from its folder: also where nothing
+ * brings meetings in, and they are those another computer shared.
+ */
+export async function importedMeetings(
+  files: Pick<ProjectFiles, 'under' | 'readText'>,
+  project: Project,
+): Promise<StoredMeeting[]> {
+  const found: StoredMeeting[] = []
+  for (const path of await files.under(project.folder, MEETINGS_FOLDER)) {
+    if (!path.endsWith(`/${MEETING_META_FILE}`)) continue
+    const content = await files.readText(project.folder, path)
+    const meeting = content === null ? null : parseMeetingMeta(path, content)
+    if (meeting) found.push(meeting)
+  }
+  return found.sort((a, b) => b.started.localeCompare(a.started))
+}
+
 export function createMeetings(deps: MeetingsDeps): Meetings {
   const configOf = async (project: Project): Promise<MeetingsSourceConfig | null> =>
     (await deps.settings.load(project.folder)).meetings
@@ -158,16 +176,7 @@ export function createMeetings(deps: MeetingsDeps): Meetings {
     }
   }
 
-  async function imported(project: Project): Promise<StoredMeeting[]> {
-    const found: StoredMeeting[] = []
-    for (const path of await deps.files.under(project.folder, MEETINGS_FOLDER)) {
-      if (!path.endsWith(`/${MEETING_META_FILE}`)) continue
-      const content = await deps.files.readText(project.folder, path)
-      const meeting = content === null ? null : parseMeetingMeta(path, content)
-      if (meeting) found.push(meeting)
-    }
-    return found.sort((a, b) => b.started.localeCompare(a.started))
-  }
+  const imported = (project: Project) => importedMeetings(deps.files, project)
 
   /**
    * The projects that read the same folder of Verbale, this one first. A project whose folder

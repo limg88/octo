@@ -263,7 +263,7 @@ Che cosa, guardando il codice di oggi, non torna con A0 e A1. Nessuno ferma il p
 
 ## 17. Chiusura della giornata sul server (progetto, 23/11/2026)
 
-Stato: **progetto da approvare, nessun codice scritto**. È l'ultima richiesta a Claude di «Oggi» che resta del desktop (roadmap, A12.10).
+Stato: **approvato e fatto il 23/11/2026 (roadmap, A12.11)**, con le quattro proposte così come sono. Era l'ultima richiesta a Claude di «Oggi» che restava del desktop.
 
 ### Che cosa fa oggi sul desktop
 
@@ -313,8 +313,9 @@ Correzione a quanto scritto in roadmap per A12.10: non è vero che al server man
 | 3 | Domande sulle riunioni non registrate | Calcolate alla lettura, mai scritte da sole |
 | 4 | Quando si chiude | Solo su richiesta |
 
-### Da verificare prima di scrivere
+### Che cosa è risultato dalle verifiche
 
-- Che la condivisione dal desktop mandi davvero le cartelle di `_octo/riunioni/` e le riunioni nuove man mano (letto nelle regole di ciò che non si condivide, non provato).
-- Che la risposta della persona a una domanda su un punto sia già una modifica del punto che il server accetta.
-- Che trascrizioni e verbali possano stare sul server per tutti i delegati del progetto: è una decisione sui dati, non sul codice.
+- La condivisione dal desktop prende tutta la cartella del progetto tranne ciò che non si condivide mai, e `_octo/riunioni/` non è tra quelle: letto nel codice. Che le riunioni nuove arrivino man mano va provato con un desktop vero (verifica A12.11).
+- La risposta a una domanda su un punto non era una modifica che il server accettasse: è stata aggiunta (`SharedPoints.confirm`, rotta `…/open-points/:id/confirmation`).
+- Che trascrizioni e verbali possano stare sul server per tutti i delegati resta una decisione sui dati: il codice non la impone, li legge se ci sono.
+- Rispetto al progetto: il caso d'uso del desktop (`createDayClosing`) è riusato intero, con i punti condivisi al posto del registro locale; non è servito scriverne uno nuovo.

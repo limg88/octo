@@ -122,6 +122,7 @@ const pointSchema = z.object({
   due: z.string().nullish(),
   signal: z.object({ key: z.string(), kind: z.enum(TODAY_KINDS) }).optional(),
 })
+const pointAnswerSchema = z.object({ resolved: z.boolean(), expected: z.number().int().min(0) })
 const pointChangeSchema = z.object({
   change: z.object({
     title: z.string().optional(),
@@ -530,6 +531,26 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return todayOf(request)
   })
 
+  // The answer to what a point waits for. A question about a meeting held and not recorded was
+  // never written: it is the one the page of who answers shows now.
+  app.post(
+    `${POINTS}/:pointId/confirmation`,
+    { config: { action: 'project.work' } },
+    async (request) => {
+      const { projectId, pointId } = pointOf(request)
+      const { resolved, expected } = sent(pointAnswerSchema, request.body, INVALID_POINT)
+      const shown = (await todayOf(request)).points.toConfirm.find((one) => one.id === pointId)
+      await deps.points.confirm(
+        projectId,
+        authorOf(request),
+        pointId,
+        { resolved, check: shown?.check ?? null },
+        expected,
+      )
+      return todayOf(request)
+    },
+  )
+
   app.post(`${POINTS}/:pointId/kept`, { config: { action: 'project.work' } }, async (request) => {
     const { projectId, pointId } = pointOf(request)
     const { version } = sent(keptSchema, request.body, INVALID_POINT)
@@ -759,6 +780,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const { meetingId } = request.params as { meetingId: string }
     return said(request, (own, project) => own.placeMeeting(project, meetingId, place))
   })
+
+  app.post(`${TODAY}/closings`, { config: { action: 'project.work' } }, (request, reply) =>
+    adviseOn(request, reply, { kind: 'today.close', input: null }),
+  )
 
   app.post(`${TODAY}/evaluations`, { config: { action: 'project.work' } }, (request, reply) => {
     const input = sent(evaluationSchema, request.body, 'today_decision_invalid')
