@@ -284,6 +284,53 @@ describe('OctoApi over HTTP', () => {
     expect(await api.openPointHistory?.('aurora', 'p-1')).toEqual({ ok: true, value: [] })
   })
 
+  it('follows what Claude was asked beside the dashboard until its outcome', async () => {
+    const comment = { sentences: [{ text: 'Tutto fermo.', ids: [] }], dropped: 0 }
+    const states = [
+      { status: 'queued', result: null, error: null },
+      { status: 'done', result: comment, error: null },
+      { status: 'done', result: null, error: 'tracker_item_not_waiting' },
+    ]
+    const sent: Array<{ path: string; body: unknown }> = []
+    const api = createHttpApi({
+      origin: '',
+      pollMs: 1,
+      signIn: {
+        token: () => 'un-token',
+        start: async () => undefined,
+        complete: async () => null,
+        signOut: () => undefined,
+      },
+      fetch: async (input, init) => {
+        const path = String(input)
+        if (init?.method === 'POST') {
+          sent.push({ path, body: JSON.parse(String(init.body)) })
+          return new Response(
+            JSON.stringify(
+              path.endsWith('/comments') ? { id: 'r-1' } : { error: 'usage_cap_reached' },
+            ),
+            { status: path.endsWith('/comments') ? 202 : 400 },
+          )
+        }
+        return new Response(JSON.stringify(states.shift()), { status: 200 })
+      },
+    })
+    const range = { from: '2026-10-01', to: '2026-11-30', granularity: 'week' as const }
+
+    expect(await api.commentDashboard('aurora', range)).toEqual({ ok: true, value: comment })
+    expect(sent[0]).toEqual({ path: '/api/projects/aurora/dashboard/comments', body: range })
+    // The outcome of a request may be why it gave nothing; one not taken is never followed.
+    expect(await api.commentDashboard('aurora', range)).toEqual({
+      ok: false,
+      code: 'tracker_item_not_waiting',
+    })
+    expect(await api.draftReminder('aurora', 'AUR-1')).toEqual({
+      ok: false,
+      code: 'usage_cap_reached',
+    })
+    expect(sent.at(-1)?.body).toEqual({ itemId: 'AUR-1' })
+  })
+
   it('leaves for the sign-in, and forgets the token at the sign-out', async () => {
     const { api, started, token } = setup({})
 

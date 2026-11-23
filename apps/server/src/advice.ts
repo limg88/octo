@@ -1,0 +1,194 @@
+import {
+  type AgentUsage,
+  type Clock,
+  createDashboardAdvice,
+  type DashboardRange,
+  type IdGenerator,
+  type ModelRequest,
+  type ModelRequestState,
+  type ModelRequests,
+  type RunQueue,
+  type RunViews,
+  type SharedProjects,
+  type TrackerAdvisor,
+  type UsageRegister,
+} from '@octo/application'
+import {
+  countedCost,
+  DomainError,
+  type DomainErrorCode,
+  excludedFromRun,
+  type Identity,
+  mayHaveSpent,
+  type RegisteredEvidence,
+  type Role,
+  type UsageBudget,
+} from '@octo/domain'
+import type { SectionsOnServer } from './today.ts'
+
+/** What a person asks of Claude beside the dashboard of a shared project. */
+export type AdviceAsk =
+  | { kind: 'dashboard.comment'; input: DashboardRange }
+  | { kind: 'dashboard.reminder'; input: { itemId: string } }
+
+export type SharedAdviceDeps = {
+  requests: ModelRequests
+  usage: UsageRegister
+  budget: UsageBudget
+  queue: RunQueue
+  projects: Pick<SharedProjects, 'byIds'>
+  register: (projectId: string) => Promise<RegisteredEvidence[]>
+  sections: SectionsOnServer
+  projectFolder: (projectId: string) => string
+  clock: Clock
+  ids: IdGenerator
+  /** Told a failure of a run that is not an outcome of the model: ours to look at. */
+  report?: (error: unknown) => void
+}
+
+/** What only who runs the model has: the worker, never the server that takes the requests. */
+export type AdviceRunDeps = { advisor: TrackerAdvisor; views: RunViews }
+
+/**
+ * The comment of a period and the reminder for an item, asked of Claude on a shared project.
+ * As a question of «Chiedi»: the server sets aside the share of the person's budget and puts the
+ * request in line; a worker runs it on a view of the folder and counts what it used. The numbers
+ * stay the code's: the same checks of the desktop app throw away what Claude counted by itself.
+ */
+export type SharedAdvice = {
+  /** Puts a request in line; `usage_cap_reached` when the month of the person has no room. */
+  ask(projectId: string, person: Identity, role: Role, asked: AdviceAsk): Promise<{ id: string }>
+  /** Where a request is; `question_not_found` for one of somebody else. */
+  state(
+    projectId: string,
+    personId: string,
+    id: string,
+  ): Promise<Omit<ModelRequestState, 'request'>>
+  /** Runs a request in line. It never throws for a run that failed: that is its outcome. */
+  run(run: { projectId: string; questionId: string }, deps: AdviceRunDeps): Promise<void>
+  /** Closes with a failure what a worker that stopped left without an outcome. */
+  recover(): Promise<number>
+}
+
+const PURPOSE = 'advice'
+const FAILED: DomainErrorCode = 'agent_failed'
+
+export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
+  /** What a run did with the model, noted while it goes: what it is then counted for. */
+  type Trace = { reached: boolean; used: AgentUsage | null; model: string | null }
+
+  async function advise(request: ModelRequest, run: AdviceRunDeps, trace: Trace): Promise<unknown> {
+    const { id, projectId, person, role } = request
+    const [shared] = await deps.projects.byIds([projectId])
+    if (!shared) throw new DomainError('project_not_found')
+    const register = await deps.register(projectId)
+    const classes = new Map(register.map((evidence) => [evidence.path, evidence.class]))
+    const { dashboard, project } = deps.sections(person, shared)
+    const view = await run.views.open(deps.projectFolder(projectId), id, (path) =>
+      excludedFromRun(path, classes.get(path), { role, destination: 'interna' }),
+    )
+    // The numbers are computed on the folder; Claude reads its view, and says what it used.
+    const onView = <Request extends { projectFolder: string }>(asked: Request) => {
+      trace.reached = true
+      return {
+        ...asked,
+        projectFolder: view.folder,
+        onUsage: (usage: AgentUsage) => {
+          trace.used = usage
+        },
+        onModel: (model: string) => {
+          trace.model = model
+        },
+      }
+    }
+    try {
+      const advice = createDashboardAdvice({
+        dashboard,
+        advisor: {
+          comment: (asked) => run.advisor.comment(onView(asked)),
+          reminder: (asked) => run.advisor.reminder(onView(asked)),
+        },
+        clock: deps.clock,
+        author: () => person.name || null,
+      })
+      const asked = request as ModelRequest & AdviceAsk
+      return asked.kind === 'dashboard.comment'
+        ? await advice.comment(project, asked.input)
+        : await advice.reminder(project, asked.input.itemId)
+    } finally {
+      await view.close()
+    }
+  }
+
+  /**
+   * Counts a run for what it used. One that does not say is counted for what was set aside,
+   * unless it never reached the model: a run that may have spent is never counted for nothing.
+   */
+  async function count(id: string, trace: Trace, error: DomainErrorCode | null): Promise<void> {
+    if (trace.used === null && !(trace.reached && mayHaveSpent(error))) {
+      return deps.usage.release(id)
+    }
+    await deps.usage.settle(id, {
+      model: trace.model,
+      inputTokens: trace.used?.inputTokens ?? 0,
+      outputTokens: trace.used?.outputTokens ?? 0,
+      cacheWriteTokens: trace.used?.cacheWriteTokens ?? 0,
+      cacheReadTokens: trace.used?.cacheReadTokens ?? 0,
+      costUsd: countedCost(trace.used?.costUsd, deps.budget),
+    })
+  }
+
+  return {
+    async ask(projectId, person, role, asked) {
+      const id = deps.ids.next()
+      const at = deps.clock.now()
+      const run = { id, personId: person.id, projectId, purpose: PURPOSE, at } as const
+      if (!(await deps.usage.reserve(run, deps.budget))) throw new DomainError('usage_cap_reached')
+      await deps.requests.queue({
+        id,
+        projectId,
+        person,
+        role,
+        kind: asked.kind,
+        input: asked.input,
+        askedAt: at.toISOString(),
+      })
+      await deps.queue.send({ projectId, questionId: id, kind: 'advice' })
+      return { id }
+    },
+
+    async state(projectId, personId, id) {
+      const found = await deps.requests.find(projectId, id)
+      if (found?.request.person.id !== personId) throw new DomainError('question_not_found')
+      return { status: found.status, result: found.result, error: found.error }
+    },
+
+    async run({ projectId, questionId }, run) {
+      const found = await deps.requests.find(projectId, questionId)
+      if (!found || found.status === 'done') return
+      await deps.requests.running(projectId, questionId)
+      const trace: Trace = { reached: false, used: null, model: null }
+      try {
+        const result = await advise(found.request, run, trace)
+        await count(questionId, trace, null)
+        await deps.requests.finish(projectId, questionId, { result })
+      } catch (error) {
+        // What the model or the page refuses is the outcome; anything else is ours to see.
+        const code = error instanceof DomainError ? error.code : FAILED
+        if (!(error instanceof DomainError)) deps.report?.(error)
+        await count(questionId, trace, code)
+        await deps.requests.finish(projectId, questionId, { error: code })
+      }
+    },
+
+    async recover() {
+      const left = await deps.requests.interrupted()
+      for (const request of left) {
+        // Nobody knows how far the run went: it is counted as one that reached the model.
+        await count(request.id, { reached: true, used: null, model: null }, FAILED)
+        await deps.requests.finish(request.projectId, request.id, { error: FAILED })
+      }
+      return left.length
+    },
+  }
+}

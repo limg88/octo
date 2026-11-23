@@ -15,6 +15,7 @@ Durata: 3 minuti. Dati sintetici: il progetto «Aurora», due persone finte (Pao
    ```
 2. **La credenziale** — Paola dà il suo token di Jira. Uno sbagliato è rifiutato da Jira e non viene custodito; quello giusto sì. Atteso: `OK  nel database c'è solo il sigillo`, con l'inizio del testo cifrato: il token non è nel database né in alcuna risposta.
 3. **La lettura** (e, con essa, la fotografia del tracker da cui il server calcola il «Cruscotto» del progetto condiviso) — il worker legge (qui su richiesta; in esercizio ogni quarto d'ora). Atteso: `read jira: read as Paola Verdi`, i ticket scritti nella cartella del progetto sul server e nel registro delle evidenze alla revisione 1.
+   Poi **il commento del cruscotto**: Paola chiede a Claude di commentare il periodo. La richiesta va in coda come una domanda di «Chiedi», il worker la esegue su una vista della cartella e il codice controlla i numeri. Atteso: le frasi tenute e `OK  ... la frase con un numero non del cruscotto è stata scartata dal codice`.
 4. **«Nessuna novità»** — seconda lettura, nulla è cambiato: `read jira: no_news`.
 5. **Il ticket cambia in Jira** — terza lettura: il file sul server dice il nuovo titolo ed è alla revisione 2.
 6. **Credenziale rifiutata** — Jira risponde 401: lo stato è `credential_expired` con il nome di chi deve rinnovarla, non «nessuna novità».

@@ -6,6 +6,7 @@ import { createTicketLedger } from '@octo/application'
 import {
   createClaudeCliRunner,
   createClaudeDeliverableWriter,
+  createClaudeTrackerAdvisor,
   createEnvelopeCipher,
   createFsProjectFiles,
   createFsRunViews,
@@ -17,7 +18,13 @@ import {
   openDatabase,
   openRunQueue,
 } from '@octo/persistence'
-import { sharedAskOf, sharedDeliverablesOf, viewsFolderOf } from './asking.ts'
+import {
+  sectionsOf,
+  sharedAdviceOf,
+  sharedAskOf,
+  sharedDeliverablesOf,
+  viewsFolderOf,
+} from './asking.ts'
 import { runEnvironmentOf, workerConfigOf } from './config.ts'
 import { serverReadingsOf } from './readings.ts'
 import { projectFolderOf } from './today.ts'
@@ -60,9 +67,20 @@ if (left > 0) console.log(`closed ${left} question(s) a worker left without an o
 
 const deliverables = sharedDeliverablesOf(db, config.dataFolder, config.budget, queue)
 const writing = { writer: createClaudeDeliverableWriter(claude), views: run.views }
-await queue.work(config.concurrency, (job) =>
-  job.kind === 'deliverable' ? deliverables.run(job, writing) : ask.run(job, run),
+const advice = sharedAdviceOf(
+  db,
+  config.dataFolder,
+  config.budget,
+  queue,
+  sectionsOf(db, config.dataFolder).sections,
 )
+const advising = { advisor: createClaudeTrackerAdvisor(claude), views: run.views }
+const unadvised = await advice.recover()
+if (unadvised > 0) console.log(`closed ${unadvised} request(s) a worker left without an outcome`)
+await queue.work(config.concurrency, (job) => {
+  if (job.kind === 'deliverable') return deliverables.run(job, writing)
+  return job.kind === 'advice' ? advice.run(job, advising) : ask.run(job, run)
+})
 
 // The sources are read here too, at their hours, with nobody's computer on.
 if (config.sources.mainKey === null) console.log('no main key: the sources are not read')

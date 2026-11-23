@@ -329,6 +329,27 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0009_model_requests': {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('model_request')
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('id', 'text', (column) => column.notNull())
+        .addColumn('person_id', 'text', (column) => column.notNull())
+        .addColumn('person', 'jsonb', (column) => column.notNull())
+        .addColumn('role', 'text', (column) => column.notNull())
+        .addColumn('kind', 'text', (column) => column.notNull())
+        .addColumn('input', 'jsonb', (column) => column.notNull())
+        .addColumn('asked_at', 'timestamptz', (column) => column.notNull())
+        .addColumn('status', 'text', (column) => column.notNull().defaultTo('queued'))
+        .addColumn('result', 'jsonb')
+        .addColumn('error', 'text')
+        .addPrimaryKeyConstraint('model_request_pk', ['project_id', 'id'])
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

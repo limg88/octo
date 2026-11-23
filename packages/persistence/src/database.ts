@@ -85,6 +85,20 @@ export type Database = {
     progress: unknown | null
     record: unknown | null
   }
+  /** What a person asked of Claude beside a page: where its run is, and what it gave. */
+  model_request: {
+    project_id: string
+    id: string
+    person_id: string
+    person: unknown
+    role: string
+    kind: string
+    input: unknown
+    asked_at: Date
+    status: Generated<string>
+    result: unknown | null
+    error: string | null
+  }
   /** What a run of the model used, or what is set aside for it while `reserved` is true. */
   llm_usage: {
     run_id: string

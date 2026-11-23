@@ -5,7 +5,6 @@ import {
   createAccessPolicy,
   createCompany,
   createIngestion,
-  createSharedPoints,
   createTicketLedger,
 } from '@octo/application'
 import {
@@ -13,7 +12,6 @@ import {
   createEnvelopeCipher,
   createFsEvidenceContents,
   createFsProjectFiles,
-  createFsProjectProjection,
 } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
@@ -22,17 +20,16 @@ import {
   createPgDelegations,
   createPgMemberships,
   createPgSharedProjects,
-  createPgSharedRecords,
   createPgTicketEvents,
   migrate,
   openDatabase,
   openRunQueue,
 } from '@octo/persistence'
 import { buildApp } from './app.ts'
-import { sharedAskOf, sharedDeliverablesOf } from './asking.ts'
+import { sectionsOf, sharedAdviceOf, sharedAskOf, sharedDeliverablesOf } from './asking.ts'
 import { serverConfigOf } from './config.ts'
 import { serverReadingsOf } from './readings.ts'
-import { contentsFolderOf, createSectionsOnServer, projectFolderOf } from './today.ts'
+import { contentsFolderOf, projectFolderOf } from './today.ts'
 
 const ID_SUFFIX_CHARS = 8
 const config = serverConfigOf(process.env)
@@ -41,13 +38,7 @@ await migrate(db)
 const queue = await openRunQueue(config.databaseUrl)
 
 const clock = { now: () => new Date() }
-const points = createSharedPoints({
-  records: createPgSharedRecords(db),
-  projection: createFsProjectProjection((projectId) =>
-    projectFolderOf(config.dataFolder, projectId),
-  ),
-  clock,
-})
+const { points, sections } = sectionsOf(db, config.dataFolder)
 
 const sources =
   config.sources.mainKey === null
@@ -59,12 +50,6 @@ const sources =
         config.sources.devEndpoints,
       )
 
-const sections = createSectionsOnServer(
-  config.dataFolder,
-  clock.now,
-  async (projectId) => (await points.view(projectId)).register,
-  createPgCompanyRecords(db),
-)
 const audit = createPgAuditLog(db)
 const company = createCompany({
   projects: createPgSharedProjects(db),
@@ -90,6 +75,7 @@ const app = buildApp({
   points,
   ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
   deliverables: sharedDeliverablesOf(db, config.dataFolder, config.budget, queue),
+  advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections),
   readings: sources?.readings ?? null,
   tickets: sources?.tickets ?? null,
   company,

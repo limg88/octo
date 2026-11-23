@@ -134,8 +134,9 @@ const server = started(
 )
 const worker = started('apps/server/src/worker.ts', {
   ...common,
-  // Not a credential: no question is asked here, so no provider is called.
+  // Not a credential: the fake Claude of the demos calls no provider.
   OCTO_LLM_API_KEY: 'demo-nessun-provider',
+  OCTO_CLAUDE_PATH: root('demo/lib/fake-claude'),
   // Once a night: in the demo a reading is asked when the story needs one.
   OCTO_READINGS_CRON: '0 3 * * *',
 })
@@ -228,6 +229,25 @@ try {
     'con la lettura il worker ha preso la fotografia del tracker: il cruscotto si calcola dal server',
     typeof board.exportedAt === 'string',
     `tracker letto il ${String(board.exportedAt).slice(0, 10)}`,
+  )
+
+  console.log('\n== 2b. Il commento del cruscotto, chiesto a Claude in coda')
+  const range = { from: '2026-10-01', to: '2026-11-30', granularity: 'week' }
+  const asked = await call(PAOLA, 'POST', 'dashboard/comments', range)
+  let advice = (await call(PAOLA, 'GET', `advice/${asked.body.id}`)).body
+  for (let tries = 0; advice.status !== 'done' && tries < 100; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    advice = (await call(PAOLA, 'GET', `advice/${asked.body.id}`)).body
+  }
+  for (const sentence of advice.result?.sentences ?? []) console.log(`   «${sentence.text}»`)
+  check(
+    'il worker ha risposto, e la frase con un numero non del cruscotto è stata scartata dal codice',
+    advice.error === null && advice.result.sentences.length > 0 && advice.result.dropped === 1,
+    `${advice.result?.sentences.length} frasi tenute, ${advice.result?.dropped} scartata`,
+  )
+  check(
+    'la richiesta è di chi l’ha fatta: Lucia non la legge',
+    (await call(LUCIA, 'GET', `advice/${asked.body.id}`)).status !== 200,
   )
 
   console.log('\n== 3. Nulla è cambiato in Jira: «nessuna novità»')
