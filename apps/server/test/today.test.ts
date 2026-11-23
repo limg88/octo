@@ -50,6 +50,18 @@ describe('the page of the day composed on the server', () => {
     expect(await readdir(projectFolderOf(dataFolder, AURORA.id))).toEqual([])
   })
 
+  it('reads a project that has no folder yet as a day with nothing to do', async () => {
+    const today = createTodayOnServer(
+      dataFolder,
+      () => new Date('2026-11-21T09:00:00Z'),
+      async () => NO_OPEN_POINTS,
+    )
+
+    const view = await today(PAOLA, { id: 'senza-cartella', name: 'Boreale', codes: [] })
+
+    expect([view.day, view.count]).toEqual(['2026-11-21', 0])
+  })
+
   it('keeps what a person says of their page for them alone', async () => {
     const sections = createSectionsOnServer(
       dataFolder,
