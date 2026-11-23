@@ -46,6 +46,11 @@ export type HoursDeps = {
   timesheets: TimesheetReader
   writer: MemoryWriter
   clock: Clock
+  /**
+   * The timesheets as somebody else holds them for the project, with how many months they are:
+   * where they answer, no file of timesheets is looked for. Null: none held, the files are read.
+   */
+  held?: (project: Project) => Promise<{ entries: HoursEntry[]; months: number } | null>
   /** The people of the project with the days they are on it; without it, everyone always is. */
   team?: (project: Project) => Promise<ProjectTeam>
 }
@@ -309,16 +314,20 @@ export function createHours(deps: HoursDeps): Hours {
     async view(project, period) {
       if (!validPeriod(period)) throw new DomainError('hours_period_invalid')
       const settings = await deps.settings.load(project.folder)
-      if (settings.timesheetPath === '' || settings.worklogPath === '') {
+      const held = (await deps.held?.(project)) ?? null
+      if ((held === null && settings.timesheetPath === '') || settings.worklogPath === '') {
         throw new DomainError('hours_sources_not_set')
       }
-      const timesheetFiles = await filesAt(project, settings.timesheetPath, TIMESHEET_EXTENSION)
-      if (timesheetFiles.length === 0) throw new DomainError('hours_timesheet_missing')
+      const timesheetFiles =
+        held === null ? await filesAt(project, settings.timesheetPath, TIMESHEET_EXTENSION) : []
+      if (held === null && timesheetFiles.length === 0) {
+        throw new DomainError('hours_timesheet_missing')
+      }
       const worklogFiles = await filesAt(project, settings.worklogPath, WORKLOG_EXTENSION)
       if (worklogFiles.length === 0) throw new DomainError('hours_worklog_missing')
 
       const unreadable: string[] = []
-      const timesheet = await timesheetRows(project, timesheetFiles, unreadable)
+      const timesheet = held?.entries ?? (await timesheetRows(project, timesheetFiles, unreadable))
       const worklog = await read(project, worklogFiles, parseWorklogExport, unreadable)
       // Who left before the period or joined after it is expected to have no hours in it.
       const team = (await deps.team?.(project)) ?? NO_TEAM
@@ -344,7 +353,7 @@ export function createHours(deps: HoursDeps): Hours {
         period,
         reconciliation,
         sources: {
-          timesheetFiles: timesheetFiles.length,
+          timesheetFiles: held?.months ?? timesheetFiles.length,
           worklogFiles: worklogFiles.length,
           unreadable,
           lastTimesheetDay: lastDay(timesheet, period),

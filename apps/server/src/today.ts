@@ -17,6 +17,7 @@ import {
   createToday,
   type Dashboard,
   type ForecastDeps,
+  type Hours,
   type MailArchive,
   type ProjectSheets,
   type Risks,
@@ -128,6 +129,8 @@ export type SectionsOnServer = (
   dashboard: Dashboard
   /** «Commessa»: every project code over its whole life, with its hours, costs and margins. */
   sheets: ProjectSheets
+  /** «Ore»: the timesheets published against the hours the server read from the tracker. */
+  hours: Pick<Hours, 'view' | 'settings' | 'saveSettings'>
   /** The register of the risks: of the project, the same for everyone who works on it. */
   risks: Risks
   /** What a person says of their own page of the day: kept for them, seen by nobody else. */
@@ -220,6 +223,17 @@ export function createSectionsOnServer(
       writer,
       clock,
       team: (of) => team.get(of),
+      // The timesheets are those the company system published, without what the people cost.
+      ...(published
+        ? {
+            held: async () => {
+              const kept = await published.timesheets(shared.id)
+              if (kept === null) return null
+              const entries = parseTimesheetExport({ rows: kept.rows }) ?? []
+              return { entries, months: new Set(entries.map((row) => row.day.slice(0, 7))).size }
+            },
+          }
+        : {}),
     })
     // The company system as the server holds it: null where nothing of it was ever published.
     const company = published
@@ -308,6 +322,7 @@ export function createSectionsOnServer(
       dashboard,
       own: today,
       risks,
+      hours,
       sheets: {
         ...lifetimes,
         // Nothing of the company system published yet: no sheet, rather than a failure.

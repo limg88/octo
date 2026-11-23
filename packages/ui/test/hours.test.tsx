@@ -164,6 +164,20 @@ describe('hours', () => {
     expect(refresh.getByRole('button', { name: text.readTracker })).toBeTruthy()
   })
 
+  it('shows of a shared project the comparison the server computes, and reads nothing itself', async () => {
+    // Where the hours are is the server's to know: no path was ever set here.
+    const api = fakeApi({
+      hoursSettings: vi.fn(async () => ok({ ...configured, timesheetPath: '', worklogPath: '' })),
+    })
+    render(<HoursView api={api} project={project} now={now} shared />)
+
+    expect(await screen.findByText(messages.hours.readByServer)).toBeTruthy()
+    expect(api.hoursView).toHaveBeenCalledTimes(1)
+    expect(api.hoursCandidates).not.toHaveBeenCalled()
+    expect(screen.queryByRole('region', { name: messages.hours.refreshTitle })).toBeNull()
+    expect(screen.queryByLabelText(messages.hours.worklogPath)).toBeNull()
+  })
+
   it('starts from the two readings, numbered, with the month they will read', async () => {
     const api = fakeApi({
       hoursSettings: vi.fn(async () => ok(DEFAULT_HOURS_SETTINGS)),

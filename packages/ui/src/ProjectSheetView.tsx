@@ -25,8 +25,8 @@ type Props = {
   /** False while the page stays mounted out of sight: back in sight, it reads again. */
   active?: boolean
   /**
-   * A project the server holds: its figures and its invoices, as the company system published
-   * them. Hours against the tracker, the forecast and the budget stay of the app on the computer.
+   * A project the server holds: its figures, its invoices and its hours against the tracker, as
+   * the server reads them. The forecast and the budget stay of the app on the computer.
    */
   shared?: boolean
 }
@@ -37,7 +37,7 @@ const text = messages.sheet.summary
 const SHEET_PARTS = ['summary', 'billing', 'hours', 'forecast'] as const
 type SheetPart = (typeof SHEET_PARTS)[number]
 /** The parts the server answers of a shared project. */
-const SHARED_PARTS: readonly SheetPart[] = ['summary', 'billing']
+const SHARED_PARTS: readonly SheetPart[] = ['summary', 'billing', 'hours']
 
 /**
  * The project code each project was last read by: going to another section and back shows the
@@ -228,10 +228,14 @@ export function ProjectSheetView({
   /** How many times the page came back in sight: hours and forecast start again each time. */
   const [entries, setEntries] = useState(0)
   useReentry(active, () => setEntries((count) => count + 1))
-  const part: SheetPart = place === 'sheet' ? (billing ? 'billing' : 'summary') : place
+  /** Of a shared project the hours are a part of this page, with no place of their own. */
+  const [sharedHours, setSharedHours] = useState(false)
+  const here: Props['place'] = shared && sharedHours ? 'hours' : place
+  const part: SheetPart = here === 'sheet' ? (billing ? 'billing' : 'summary') : here
 
   function open(next: SheetPart) {
     setBilling(next === 'billing')
+    if (shared) return setSharedHours(next === 'hours')
     onOpenSection(next === 'hours' || next === 'forecast' ? next : 'sheet')
   }
 
@@ -258,6 +262,7 @@ export function ProjectSheetView({
           api={api}
           project={project}
           onOpenSources={() => onOpenSection('sources')}
+          shared={shared}
         />
       ) : part === 'forecast' ? (
         <ForecastView key={entries} api={api} project={project} onOpenSection={onOpenSection} />

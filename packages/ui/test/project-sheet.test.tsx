@@ -622,14 +622,15 @@ describe('the sheet of a project code', () => {
     expect(api.projectSheets).toHaveBeenCalledTimes(2)
   })
 
-  it('shows of a shared project its figures and its invoices only, and changes nothing', async () => {
+  it('shows of a shared project its figures, its invoices and its hours, and changes nothing', async () => {
+    const opened = vi.fn()
     const api = fakeApi({ projectSheets: vi.fn(async () => ok([life])) })
     render(
       <ProjectSheetView
         api={api as OctoApi}
         project={{ ...project, shared: true, role: 'delegate' }}
         place="sheet"
-        onOpenSection={() => {}}
+        onOpenSection={opened}
         shared
       />,
     )
@@ -638,11 +639,16 @@ describe('the sheet of a project code', () => {
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       parts.summary,
       parts.billing,
+      parts.hours,
     ])
     // Budget and forecast are kept by the app on the computer: nothing here offers to save.
     expect(api.forecastSettings).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('tab', { name: parts.billing }))
     expect(screen.queryByRole('table', { name: words.people })).toBeNull()
+    // The hours are a part of this page: no other section is opened for them.
+    fireEvent.click(screen.getByRole('tab', { name: parts.hours }))
+    expect(screen.getByText(`hours of ${project.id}`)).toBeTruthy()
+    expect(opened).not.toHaveBeenCalled()
   })
 
   it('tells what the company system last said when no month of a shared project was published', async () => {

@@ -380,6 +380,10 @@ describe('the readings of the server, with nobody’s computer on', () => {
   })
 
   it('takes the picture of the tracker with the reading, and computes the dashboard from it', async () => {
+    // With the same reading the hours logged on Jira are kept, whole months, for «Ore».
+    const kept = await readdir(join(projectFolderOf(dataFolder, 'aurora'), '_octo/ore/jira'))
+    expect(kept.filter((name) => /^worklog_\d{4}-\d{2}\.csv$/.test(name))).toHaveLength(2)
+    expect((await call(PAOLA, 'GET', 'hours/settings')).body.worklogPath).toBe('_octo/ore/jira')
     const snapshot = join(projectFolderOf(dataFolder, 'aurora'), '_octo/cruscotto/jira.json')
     expect(existsSync(snapshot)).toBe(true)
 

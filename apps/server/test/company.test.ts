@@ -14,12 +14,15 @@ import {
   type TicketChanges,
   type TicketLedger,
   type TodayView,
+  TRACKER_HOURS_FOLDER,
 } from '@octo/application'
-import { NO_OPEN_POINTS } from '@octo/domain'
+import { DEFAULT_HOURS_SETTINGS, NO_OPEN_POINTS, worklogCsv } from '@octo/domain'
 import {
   type CompanyReader,
   createAccessTokenVerifier,
   createFsEvidenceContents,
+  createFsHoursSettings,
+  createFsMemoryWriter,
   createWarehouseCompanyReader,
 } from '@octo/infrastructure'
 import {
@@ -314,6 +317,49 @@ describe('the company system on the server: owners, delegates, the unit and its 
     // Sent again, a month takes the place of itself: nothing is doubled.
     await publishCompany(server, warehouse, PERIOD, ['2026-10'])
     expect((await call(PAOLA, 'GET', 'projects/aurora/sheets')).body).toEqual(body)
+  })
+
+  it('compares the timesheets published with the hours the server read from the tracker', async () => {
+    const folder = projectFolderOf(dataFolder, 'aurora')
+    const period = 'from=2026-10-01&to=2026-10-31'
+    // Until the tracker was read there is nothing to compare with.
+    expect((await call(PAOLA, 'GET', `projects/aurora/hours?${period}`)).body).toEqual({
+      error: 'hours_sources_not_set',
+    })
+    // What a reading of Jira leaves in the project: the hours of the month, and where they are.
+    await createFsMemoryWriter().write(
+      folder,
+      `${TRACKER_HOURS_FOLDER}/worklog_2026-10.csv`,
+      worklogCsv([{ person: 'Anna Riva', day: '2026-10-05', hours: 6, issue: 'AUR-1' }]),
+    )
+    await createFsHoursSettings().save(folder, {
+      ...DEFAULT_HOURS_SETTINGS,
+      worklogPath: TRACKER_HOURS_FOLDER,
+    })
+
+    const { status, body } = await call(PAOLA, 'GET', `projects/aurora/hours?${period}`)
+
+    expect(status).toBe(200)
+    expect(body.sources).toMatchObject({ timesheetFiles: 1, worklogFiles: 1 })
+    const anna = body.reconciliation.rows.find(
+      (row: { person: string }) => row.person === 'Anna Riva',
+    )
+    expect(anna).toMatchObject({ timesheetHours: 7.5, worklogHours: 6 })
+    // Nothing of what the people cost is in the comparison.
+    expect(JSON.stringify(body)).not.toMatch(/laborcost|309/)
+    // What a person sets is kept; where the hours are stays the server's to say.
+    const saved = await call(PAOLA, 'PUT', 'projects/aurora/hours/settings', {
+      ...DEFAULT_HOURS_SETTINGS,
+      worklogPath: '../altrove',
+      noWorklogExpected: ['Bruno Sala'],
+    })
+    expect(saved.body).toMatchObject({
+      worklogPath: TRACKER_HOURS_FOLDER,
+      noWorklogExpected: ['Bruno Sala'],
+    })
+    expect((await call(PAOLA, 'GET', 'projects/aurora/hours?from=ieri&to=oggi')).status).toBe(400)
+    expect((await call(PAOLA, 'PUT', 'projects/aurora/hours/settings', {})).status).toBe(400)
+    expect((await call(BRUNO, 'GET', `projects/aurora/hours?${period}`)).status).toBe(403)
   })
 
   it('answers no sheet, and no failure, for a project the company system said nothing of', async () => {
