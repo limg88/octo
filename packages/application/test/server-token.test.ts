@@ -73,6 +73,28 @@ describe('the token of who is signed in, for the server', () => {
     expect(await session.serverToken()).toBe('token-2')
   })
 
+  it('tells who is signed in only once the sign-in kept at the start is renewed', async () => {
+    let answer: () => void = () => undefined
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const { session, kept } = setup({
+      renew: async () => {
+        await asked
+        return { identity: paola, refreshToken: 'r-2', accessToken: 'token-2' }
+      },
+    })
+    kept.set(SESSION_SECRET_KEY, 'r-0')
+
+    const resumed = session.resume()
+    // The window opens while the organization has not answered yet: it waits, and finds who is in.
+    const seen = session.view()
+    answer()
+
+    expect((await seen).identity).toEqual(paola)
+    expect((await resumed).identity).toEqual(paola)
+  })
+
   it('is none where the organization gave Octo no API, and after signing out', async () => {
     const without = setup({
       signIn: async () => ({ identity: paola, refreshToken: 'r-1' }),

@@ -865,7 +865,8 @@ export function registerIpc(deps: IpcDeps): void {
   handle(CHANNELS.sharingMail, sharingMailInput, async ({ projectId, path }) =>
     deps.sharing.shareMail(await deps.projects.get(projectId), path),
   )
-  handle(CHANNELS.serverOrigin, none, () => deps.server.origin())
+  // Asked when the window opens, before anybody is in: where the server is is no secret.
+  open(CHANNELS.serverOrigin, none, () => deps.server.origin())
   handle(CHANNELS.serverCall, serverCallInput, ({ method, path, body }) =>
     deps.server.call(method, path, body),
   )

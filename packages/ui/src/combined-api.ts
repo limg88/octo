@@ -28,11 +28,16 @@ export function createCombinedApi(local: OctoApi, server: OctoApi): OctoApi {
       return { ok: true, value: [...here.value, ...(there.ok ? there.value.map(listed) : [])] }
     },
   }
-  return new Proxy(local, {
-    get(target, name: string) {
+  // What a desktop window is given of this computer is frozen: a proxy of it could answer nothing
+  // but its own operations. The proxy stands on an object of its own and reads from both.
+  return new Proxy({} as OctoApi, {
+    get(_own, name: string | symbol) {
+      // What neither has is not an operation: asked `then`, the api must not seem a promise,
+      // or whoever waits for it would wait for ever.
+      if (typeof name !== 'string' || !(name in local || name in server)) return undefined
       const own = combined[name as keyof OctoApi]
       if (own) return own
-      const here = Reflect.get(target, name) as Operation | undefined
+      const here = Reflect.get(local, name) as Operation | undefined
       if (name.startsWith('on')) {
         // What is told while the app runs comes from both, each with its own projects.
         return (listener: Listener) => {

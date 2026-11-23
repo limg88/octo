@@ -31,7 +31,8 @@ function apis() {
         }
       },
     }) as unknown as OctoApi
-  const here = api('here', [local])
+  // As a desktop window is given it: frozen, so nothing of it can be answered in its place.
+  const here = Object.freeze(api('here', [local]))
   const there = api('there', [shared])
   return { here, there, heard, combined: createCombinedApi(here, there) }
 }
@@ -45,6 +46,15 @@ describe('the projects of this computer and those of the server, in one list', (
     )
     expect(isSharedId('server:aurora')).toBe(true)
     expect(isSharedId('p-1')).toBe(false)
+  })
+
+  it('can be waited for: it is not taken for a promise', async () => {
+    const { combined } = apis()
+
+    // The window waits for its api before it draws anything.
+    const waited = await Promise.resolve(combined)
+
+    expect(await waited.listProjects()).toMatchObject({ ok: true })
   })
 
   it('keeps the projects of this computer when the server does not answer', async () => {
