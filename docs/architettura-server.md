@@ -260,3 +260,61 @@ Che cosa, guardando il codice di oggi, non torna con A0 e A1. Nessuno ferma il p
 3. **S2 dipende da come parte il container.** La sandbox di Claude Code su Linux usa bubblewrap, che in un container chiede spazi dei nomi non privilegiati: con il profilo predefinito di Docker può non partire. La prova si fa qui su Docker Desktop (Linux arm64); l'esito sull'host vero va in `verifiche-da-fare.md` e la richiesta all'IT lo nomina. L'interprete incluso per Linux arm64 è previsto da `fetch-python.mjs` ma non è fra quelli scaricati di solito.
 4. **S3 chiede codice, non solo una prova.** `packages/infrastructure/src/entra` oggi conosce solo il token che dice chi è la persona (`id_token`, destinatario l'app): non chiede né verifica un token di accesso per un'API, e il controllo di firma, emittente, destinatario e scadenza è chiuso dentro il flusso del desktop. L'Entra finto (`packages/infrastructure/test/support/fake-entra.ts`) emette solo quel token, accetta solo il ritorno su `http://localhost:<porta>` e non risponde a un browser di un'altra origine. In A1 si estrae il controllo del token in una funzione che il server riuserà (A2) e si estende il finto: scope dell'API, token di accesso, ritorno della web app, CORS.
 5. **A0 non ha una demo**: solo documenti, come R0. La numerazione da 86 parte con A1.
+
+## 17. Chiusura della giornata sul server (progetto, 23/11/2026)
+
+Stato: **progetto da approvare, nessun codice scritto**. È l'ultima richiesta a Claude di «Oggi» che resta del desktop (roadmap, A12.10).
+
+### Che cosa fa oggi sul desktop
+
+`createDayClosing` (`packages/application/src/day-closing.ts`) fa due cose:
+
+- **senza Claude** (`look`, a ogni apertura di «Oggi»): per i punti aperti legati a una riunione tenuta e non registrata scrive sul punto una domanda («si è chiuso lì?»), e dice quante registrazioni aspettano di essere lette;
+- **con Claude** (`close`): dà a Claude le registrazioni degli ultimi 7 giorni non ancora lette (al più 8) e i punti aperti; il codice verifica ogni citazione sui file delle riunioni date, poi `applyClosing` (funzione pura del dominio) chiude i punti con fonte verificata, annota gli altri, apre i punti nuovi e segna le riunioni come lette.
+
+Tutto finisce in un solo `keep(registro)`: il registro intero, con dentro lo stato della chiusura (`readMeetings`, `closedDay`, `closedAt`, `closedBy`).
+
+### Che cosa c'è già sul server, e che cosa manca
+
+| Serve | Sul server oggi |
+|---|---|
+| Le registrazioni | **Ci sono già, come file.** Una riunione importata è una cartella in `_octo/riunioni/` con il suo `_meta.md`; la cartella non è tra quelle mai condivise, quindi arriva con la condivisione dal desktop (A9). L'elenco si ricava leggendo i `_meta.md`, come fa `Meetings.imported`. Verbale resta su un computer: il server non importa nulla da sé |
+| Le riunioni tenute (`held`) | Ci sono: l'agenda di «Oggi» sul server viene dagli inviti del progetto |
+| Chi legge le registrazioni | `createClaudeMeetingReader`, che il worker può avviare come avvia il giudice di «Oggi» |
+| I punti aperti | Sono record versionati per singolo punto, con autore e storia (`SharedPoints`): **non esiste un «tieni questo registro»** |
+| Lo stato della chiusura | **Non esiste**: la vista dei punti condivisi lo dà sempre vuoto |
+
+Correzione a quanto scritto in roadmap per A12.10: non è vero che al server manca l'elenco delle riunioni; mancano lo stato della chiusura e il modo di scrivere l'esito sui punti versionati.
+
+### Progetto
+
+1. **Le registrazioni si leggono dalla cartella.** Un lettore piccolo (la sola `imported` di `Meetings`, senza importazione, spostamento o assegnazione) elenca le riunioni dai `_meta.md` della cartella del progetto sul server. Spostare o assegnare una registrazione resta del desktop.
+2. **Lo stato della chiusura è un record condiviso del progetto.** Nuovo tipo di record `day_closing` (uno per progetto) nello stato condiviso già esistente (`SharedRecords`): riunioni già lette, giorno chiuso, quando e con quale modello. È del progetto e non della persona, perché i punti sono di tutti: una registrazione letta è letta per tutti. Ha versione e storia come i punti.
+3. **L'esito diventa modifiche versionate, punto per punto.** Nuova operazione `SharedPoints.close(progetto, autore, esito)`: legge i punti con le loro versioni, applica `applyClosing` così com'è, poi scrive **solo i punti cambiati**, ciascuno con la versione letta come attesa, e i punti nuovi come nuovi. Autore nella storia: la persona che ha chiesto la chiusura; che l'ha fatto Claude e su quale frase resta scritto nel punto (`closedBy: 'claude'` e la fonte), come oggi.
+4. **Se una persona ha cambiato un punto nel frattempo, vince la persona.** La scrittura di quel punto non passa (la versione non è più quella attesa): il verdetto di Claude su quel punto si scarta e l'esito lo dice («1 punto non toccato: cambiato nel frattempo»). Nessun confronto da risolvere per una modifica fatta da una macchina.
+5. **Una chiusura alla volta per progetto.** La richiesta va in coda come le altre di «Oggi» (`model_request`, tipo `today.close`, scopo d'uso `advice`); il server non ne accetta una seconda per lo stesso progetto finché la prima è in coda o in corso. I punti si scrivono prima, lo stato della chiusura per ultimo: se il worker cade in mezzo, le riunioni non risultano lette e alla richiesta successiva si rileggono. Costa una lettura in più; i punti già chiusi non vengono toccati di nuovo, una nota può comparire due volte.
+6. **Le domande sulle riunioni non registrate si calcolano alla lettura, non si scrivono.** Sul desktop `look` le scrive sul registro a ogni apertura; sul server una lettura non deve scrivere uno stato che è di tutti. `checkUnrecorded` è pura: la pagina la applica a ciò che mostra, e nel record entra solo la risposta della persona, come modifica al punto.
+7. **Solo su richiesta**, come la valutazione (A12.6): si paga a consumo. Claude legge una vista della cartella senza ciò che il ruolo non può leggere, e le citazioni si verificano sui file della vista.
+
+### Che cosa cambia nel codice
+
+- `packages/application`: `SharedPoints.close`, il record `day_closing`, la vista dei punti con lo stato della chiusura vero; il lettore delle riunioni importate.
+- `apps/server`: tipo `today.close` in `advice.ts`, rotta `POST …/today/closings`, blocco di una seconda richiesta, il lettore delle riunioni nel worker.
+- `packages/ui`: `closeToday` nel client web; il pulsante «Chiudi la giornata» c'è già.
+- Stima: circa 250 righe condivise e 150 del server. Il tetto condiviso oggi è a 51.742 su 53.000: ci sta, ma lascia poco.
+- Due incrementi: prima stato, lettore e conteggio di ciò che aspetta (senza Claude); poi la richiesta in coda e la scrittura dell'esito. Demo sul progetto sintetico con due registrazioni finte.
+
+### Decisioni da prendere
+
+| # | Decisione | Proposta |
+|---|---|---|
+| 1 | Lo stato della chiusura è del progetto o della persona? | Del progetto |
+| 2 | Punto cambiato da una persona mentre Claude leggeva | Vince la persona, il verdetto si scarta e si dice |
+| 3 | Domande sulle riunioni non registrate | Calcolate alla lettura, mai scritte da sole |
+| 4 | Quando si chiude | Solo su richiesta |
+
+### Da verificare prima di scrivere
+
+- Che la condivisione dal desktop mandi davvero le cartelle di `_octo/riunioni/` e le riunioni nuove man mano (letto nelle regole di ciò che non si condivide, non provato).
+- Che la risposta della persona a una domanda su un punto sia già una modifica del punto che il server accetta.
+- Che trascrizioni e verbali possano stare sul server per tutti i delegati del progetto: è una decisione sui dati, non sul codice.
