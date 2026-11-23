@@ -97,6 +97,8 @@ const refused = async (): Promise<never> => {
 const NOBODY_JUDGES: TodayJudge = { mails: refused, risks: refused, summary: refused }
 /** What is asked one at a time for a project: two would read the same meetings twice. */
 const ONE_AT_A_TIME = ['today.close']
+/** A request that waited this long without an outcome was lost: it no longer holds the next back. */
+const LOST_AFTER_MS = 30 * 60 * 1000
 
 const summed = (one: AgentUsage, other: AgentUsage): AgentUsage => ({
   inputTokens: one.inputTokens + other.inputTokens,
@@ -201,9 +203,15 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
 
   return {
     async ask(projectId, person, role, asked) {
+      const lostBefore = new Date(deps.clock.now().getTime() - LOST_AFTER_MS)
+      // What no worker ever took is closed: it holds back no request and no share of a month.
+      for (const lost of await deps.requests.forgotten(lostBefore)) {
+        await deps.usage.release(lost.id)
+        await deps.requests.finish(lost.projectId, lost.id, { error: FAILED })
+      }
       if (
         ONE_AT_A_TIME.includes(asked.kind) &&
-        (await deps.requests.waiting(projectId, asked.kind))
+        (await deps.requests.waiting(projectId, asked.kind, lostBefore))
       ) {
         throw new DomainError('source_busy')
       }
@@ -220,7 +228,14 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
         input: asked.input,
         askedAt: at.toISOString(),
       })
-      await deps.queue.send({ projectId, questionId: id, kind: 'advice' })
+      try {
+        await deps.queue.send({ projectId, questionId: id, kind: 'advice' })
+      } catch (error) {
+        // Never put in line: it is closed at once, so it holds back nothing and costs nothing.
+        await deps.usage.release(id)
+        await deps.requests.finish(projectId, id, { error: FAILED })
+        throw error
+      }
       return { id }
     },
 

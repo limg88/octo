@@ -47,6 +47,8 @@ describe('the closing of the day of a shared project, asked in line', () => {
   /** Stands in for Claude: what it was given, and what it says of each point. */
   const given: Array<{ folder: string; points: string[]; meetings: number }> = []
   let between: (() => Promise<unknown>) | null = null
+  /** What the line does when it is sent a run; null: it takes it. */
+  let sending: (() => Promise<void>) | null = null
   const reader: Pick<MeetingReader, 'closing'> = {
     async closing(request) {
       given.push({
@@ -119,7 +121,12 @@ describe('the closing of the day of a shared project, asked in line', () => {
       database.db,
       dataFolder,
       BUDGET,
-      { send: async (job) => void inLine.push(job) },
+      {
+        send: async (job) => {
+          await sending?.()
+          inLine.push(job)
+        },
+      },
       shown.sections,
       shown.sectionsWith,
     )
@@ -179,6 +186,34 @@ describe('the closing of the day of a shared project, asked in line', () => {
     expect(view.register.readMeetings).toEqual(['sal-1'])
     expect((await shown.sections(PAOLA, AURORA).today()).closing.unread).toBe(0)
     expect(await createPgUsageRegister(database.db).spent(LUCIA.id, new Date())).toBeCloseTo(0.05)
+  })
+
+  it('is not held back for ever by a closing that was lost, or one that never got in line', async () => {
+    const ask = () => advice.ask('aurora', PAOLA, 'owner', { kind: 'today.close', input: null })
+    // The line refuses the request: it is closed at once, and the next one is taken.
+    sending = async () => {
+      throw new Error('the line is down')
+    }
+    await expect(ask()).rejects.toThrow('the line is down')
+    sending = null
+    expect(await createPgUsageRegister(database.db).spent(PAOLA.id, new Date())).toBe(0)
+    const lost = await ask()
+    inLine.length = 0
+    await expect(ask()).rejects.toThrow('source_busy')
+    // Asked long ago and never ended: its run was lost, and it no longer counts.
+    await database.db
+      .updateTable('model_request')
+      .set({ asked_at: new Date(Date.now() - 31 * 60 * 1000) })
+      .where('id', '=', lost.id)
+      .execute()
+    await ask()
+    await run()
+    // The lost one was closed with a failure, and what was set aside for it given back.
+    expect(await advice.state('aurora', PAOLA.id, lost.id)).toMatchObject({
+      status: 'done',
+      error: 'agent_failed',
+    })
+    expect(await createPgUsageRegister(database.db).spent(PAOLA.id, new Date())).toBe(0)
   })
 
   it('asks Claude nothing when no meeting waits, and tells when nobody can read them', async () => {
