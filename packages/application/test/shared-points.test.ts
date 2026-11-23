@@ -14,16 +14,19 @@ const MARCO: Author = { id: 'u-marco', name: 'Marco Neri' }
 
 function setup() {
   const now = new Map<string, Versioned<unknown>>()
+  /** The closing of the day is a record of another kind, kept apart from the points. */
+  const closing = new Map<string, Versioned<unknown>>()
+  const of = (kind: string) => (kind === 'day_closing' ? closing : now)
   const history: HistoryEntry<unknown>[] = []
   const written: Array<{ path: string; text: string }> = []
   /** A writing by somebody else that lands between the reading and the writing of a use case. */
   let between: (() => void) | null = null
   const records: SharedRecords = {
-    list: async () => [...now.values()],
-    write: async (_projectId, _kind, record, by) => {
+    list: async (_projectId, kind) => [...of(kind).values()],
+    write: async (_projectId, kind, record, by) => {
       between?.()
       between = null
-      const stored = now.get(record.id)
+      const stored = of(kind).get(record.id)
       if ((stored?.version ?? 0) !== record.expected) return null
       const next: Versioned<unknown> = {
         id: record.id,
@@ -32,7 +35,7 @@ function setup() {
         author: by.author,
         at: by.at.toISOString(),
       }
-      now.set(record.id, next)
+      of(kind).set(record.id, next)
       history.push({ ...next, how: by.how, over: by.over })
       return next
     },
@@ -187,5 +190,81 @@ describe('the open points several people write', () => {
       'open_point_invalid',
     )
     await expect(points.keepTheirs('aurora', PAOLA, 'mai', 1)).rejects.toThrow('open_point_invalid')
+  })
+
+  it('keeps what a closing of the day worked out point by point, and leaves what somebody changed meanwhile', async () => {
+    const { points, race, now } = setup()
+    await points.add('aurora', PAOLA, { title: 'Chiuso in riunione' })
+    await points.add('aurora', PAOLA, { title: 'Cambiato da Marco' })
+    await points.add('aurora', PAOLA, { title: 'Non toccato' })
+    const read = await points.view('aurora')
+    const [first, second, third] = read.register.points as [OpenPoint, OpenPoint, OpenPoint]
+    // What the closing worked out: a point closed, one noted, one new; a meeting read.
+    const next = {
+      ...read.register,
+      points: [
+        {
+          ...first,
+          state: 'resolved' as const,
+          closedOn: '2026-11-21',
+          closedBy: 'claude' as const,
+        },
+        { ...second, owner: 'Rossi' },
+        // A question about a meeting not recorded is shown, never kept.
+        {
+          ...third,
+          check: { day: '2026-11-21', why: 'not_recorded' as const, text: '', meeting: 'SAL' },
+        },
+        { ...third, id: 'nuovo', title: 'Aperto in riunione', origin: 'claude' as const },
+      ],
+      readMeetings: ['riunione-1'],
+      closedDay: '2026-11-21',
+    }
+    // Marco writes the second point while the meetings are read.
+    race(() => {
+      const stored = now.get(second.id) as Versioned<OpenPoint>
+      now.set(second.id, { ...stored, value: { ...stored.value, owner: 'Bianchi' }, version: 2 })
+    })
+
+    const done = await points.close('aurora', MARCO, read, next)
+
+    expect(done.untouched).toBe(1)
+    const after = done.view.register
+    expect(after.points.map((point) => [point.title, point.state, point.owner])).toEqual([
+      ['Chiuso in riunione', 'resolved', first.owner],
+      ['Cambiato da Marco', 'open', 'Bianchi'],
+      ['Non toccato', 'open', third.owner],
+      ['Aperto in riunione', 'open', third.owner],
+    ])
+    expect(after.points[2]?.check).toBeNull()
+    expect(done.view.versions[third.id]).toBe(1)
+    expect(after.readMeetings).toEqual(['riunione-1'])
+    expect(done.view.closing).toBe(1)
+    // The same closing kept again writes nothing more.
+    const again = await points.close('aurora', MARCO, done.view, done.view.register)
+    expect(again).toMatchObject({
+      untouched: 0,
+      view: { closing: 1, versions: done.view.versions },
+    })
+  })
+
+  it('takes the answer to what a point waits for, also for a question that was never written', async () => {
+    const { points } = setup()
+    const opened = await points.add('aurora', PAOLA, { title: 'Da chiudere' })
+    const id = opened.register.points[0]?.id ?? ''
+    const check = { day: '2026-11-21', why: 'not_recorded' as const, text: '', meeting: 'SAL' }
+
+    await expect(
+      points.confirm('aurora', PAOLA, id, { resolved: true, check: null }, 1),
+    ).rejects.toThrow('open_point_invalid')
+    const stays = await points.confirm('aurora', PAOLA, id, { resolved: false, check }, 1)
+    expect(stays.register.points[0]).toMatchObject({ state: 'open', check: null })
+    expect(stays.register.points[0]?.history.at(-1)?.text).toContain('SAL')
+    // The point moved on: an answer given on what was read before is not written.
+    expect(
+      await conflictOf(points.confirm('aurora', MARCO, id, { resolved: true, check }, 1)),
+    ).toMatchObject({ id })
+    const closed = await points.confirm('aurora', MARCO, id, { resolved: true, check }, 2)
+    expect(closed.register.points[0]).toMatchObject({ state: 'resolved', closedBy: 'pm' })
   })
 })

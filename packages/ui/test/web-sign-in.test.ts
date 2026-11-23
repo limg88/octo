@@ -204,8 +204,8 @@ describe('OctoApi over HTTP', () => {
   it('says what the server does not answer yet, and never tells what only the app is told', async () => {
     const { api } = setup({})
 
-    // Closing the day on the recorded meetings is still of the app on the computer.
-    expect(await api.closeToday('aurora')).toEqual({
+    // Filling the spreadsheet of the administration is still of the app on the computer.
+    expect(await api.compileForecast('aurora', '2026-10')).toEqual({
       ok: false,
       code: 'not_served',
     })
@@ -268,6 +268,12 @@ describe('OctoApi over HTTP', () => {
     const bodyOf = (method: string) => sent.findLast((call) => call.method === method)?.body
 
     expect(await api.todayView('aurora')).toEqual({ ok: true, value: { day: 'd' } })
+    // The answer to what a point waits for says the version the page read.
+    await api.confirmOpenPoint('aurora', 'p-1', true)
+    expect(sent.at(-1)).toMatchObject({
+      path: '/api/projects/aurora/open-points/p-1/confirmation',
+      body: { resolved: true, expected: 3 },
+    })
     // Whose a meeting left in doubt is: the word goes to the server, the page comes back.
     expect(await api.placeMeeting('aurora', 'serie/1', 'other')).toEqual({
       ok: true,
@@ -314,7 +320,7 @@ describe('OctoApi over HTTP', () => {
       fetch: async (input, init) => {
         const path = String(input)
         if (init?.method === 'POST') {
-          sent.push({ path, body: JSON.parse(String(init.body)) })
+          sent.push({ path, body: init.body ? JSON.parse(String(init.body)) : null })
           return new Response(
             JSON.stringify(
               path.endsWith('/comments') ? { id: 'r-1' } : { error: 'usage_cap_reached' },
@@ -348,6 +354,9 @@ describe('OctoApi over HTTP', () => {
       path: '/api/projects/aurora/today/evaluations',
       body: { all: true },
     })
+    // The closing of the day is asked in line too.
+    expect(await api.closeToday('aurora')).toEqual({ ok: false, code: 'usage_cap_reached' })
+    expect(sent.at(-1)?.path).toBe('/api/projects/aurora/today/closings')
     // Where the model of the administration is, is never proposed from the server.
     expect(await api.forecastCandidates('aurora')).toEqual({ ok: true, value: [] })
   })

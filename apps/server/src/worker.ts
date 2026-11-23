@@ -6,6 +6,7 @@ import { createTicketLedger } from '@octo/application'
 import {
   createClaudeCliRunner,
   createClaudeDeliverableWriter,
+  createClaudeMeetingReader,
   createClaudeTodayJudge,
   createClaudeTrackerAdvisor,
   createEnvelopeCipher,
@@ -80,6 +81,7 @@ const advice = sharedAdviceOf(
 const advising = {
   advisor: createClaudeTrackerAdvisor(claude),
   judge: createClaudeTodayJudge(claude),
+  reader: createClaudeMeetingReader(claude),
   views: run.views,
 }
 const unadvised = await advice.recover()

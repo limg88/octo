@@ -6,7 +6,7 @@
 // Usage: node demo/92-letture-server/demo.ts <work folder>
 import { type ChildProcess, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -304,6 +304,46 @@ try {
     'Claude, chiesto da Lucia in coda, ha guardato: ciò che propone resta candidato finché una persona non decide',
     proposed.error === null && register.proposedAt !== null && register.risks.length === 1,
     `${register.candidates.length} candidati, ${register.risks.length} rischio accettato`,
+  )
+
+  console.log('\n== 2e. La chiusura della giornata sulle riunioni registrate')
+  await call(PAOLA, 'POST', 'open-points', { title: 'Ambiente di collaudo' })
+  // Una riunione di ieri, come la condivide un computer con Verbale: nella cartella del progetto.
+  const meeting = join(projectFolder, '_octo/riunioni/sal-di-ieri')
+  await mkdir(meeting, { recursive: true })
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  await writeFile(
+    join(meeting, '_meta.md'),
+    `---\ntipo: "riunione"\nid: "sal-1"\ntitolo: "SAL di ieri"\ndata: "${yesterday}"\ndurata-minuti: "30"\npartecipanti: "Luca, Marta"\n---\n`,
+  )
+  await writeFile(
+    join(meeting, 'report.md'),
+    '# SAL\n\nAmbiente di collaudo: fatto, pronto da stamattina.\n\nAzione: Mandare il piano di rilascio (Paola).\n',
+  )
+  const waits = (await call(PAOLA, 'GET', 'today')).body.closing.unread
+  check('la registrazione aspetta di essere letta, e nessuno l’ha letta da solo', waits === 1)
+  const closing = await call(LUCIA, 'POST', 'today/closings')
+  check(
+    'una chiusura alla volta per progetto',
+    (await call(PAOLA, 'POST', 'today/closings')).body.error === 'source_busy',
+  )
+  let closed = (await call(LUCIA, 'GET', `advice/${closing.body.id}`)).body
+  for (let tries = 0; closed.status !== 'done' && tries < 100; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    closed = (await call(LUCIA, 'GET', `advice/${closing.body.id}`)).body
+  }
+  const after = (await call(PAOLA, 'GET', 'today')).body
+  const closedTitles = after.points.closed.map((point: { title: string }) => point.title)
+  const openTitles = [...after.points.queued, ...after.points.others].map(
+    (brief: { point: { title: string } }) => brief.point.title,
+  )
+  console.log(`   chiusi: ${closedTitles.join(', ')} · aperti: ${openTitles.join(', ')}`)
+  check(
+    'chiesta da Lucia: il punto è chiuso sulle parole del verbale, quello nuovo è aperto, per tutti',
+    closed.error === null &&
+      closedTitles.includes('Ambiente di collaudo') &&
+      openTitles.includes('Mandare il piano di rilascio') &&
+      after.closing.unread === 0,
   )
 
   console.log('\n== 3. Nulla è cambiato in Jira: «nessuna novità»')

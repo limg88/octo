@@ -4,6 +4,7 @@ import {
   createDashboardAdvice,
   type DashboardRange,
   type IdGenerator,
+  type MeetingReader,
   type ModelRequest,
   type ModelRequestState,
   type ModelRequests,
@@ -35,6 +36,8 @@ export type AdviceAsk =
   | { kind: 'today.evaluate'; input: { all: boolean } }
   /** The risks the memory shows, left as candidates in the register of the project. */
   | { kind: 'risks.propose'; input: null }
+  /** The recorded meetings not yet read, and what they did to the open points. */
+  | { kind: 'today.close'; input: null }
 
 export type SharedAdviceDeps = {
   requests: ModelRequests
@@ -45,7 +48,7 @@ export type SharedAdviceDeps = {
   register: (projectId: string) => Promise<RegisteredEvidence[]>
   sections: SectionsOnServer
   /** The same sections with Claude as a run has it: only the worker asks through them. */
-  sectionsWith: (judge: TodayJudge) => SectionsOnServer
+  sectionsWith: (judge: TodayJudge, reader?: Pick<MeetingReader, 'closing'>) => SectionsOnServer
   projectFolder: (projectId: string) => string
   clock: Clock
   ids: IdGenerator
@@ -54,7 +57,13 @@ export type SharedAdviceDeps = {
 }
 
 /** What only who runs the model has: the worker, never the server that takes the requests. */
-export type AdviceRunDeps = { advisor: TrackerAdvisor; judge: TodayJudge; views: RunViews }
+export type AdviceRunDeps = {
+  advisor: TrackerAdvisor
+  judge: TodayJudge
+  /** Who reads the recorded meetings; without, no day is closed. */
+  reader?: Pick<MeetingReader, 'closing'>
+  views: RunViews
+}
 
 /**
  * What Claude is asked beside the pages of a shared project: the comment of a period and the
@@ -80,6 +89,14 @@ export type SharedAdvice = {
 
 const PURPOSE = 'advice'
 const FAILED: DomainErrorCode = 'agent_failed'
+
+/** A closing of the day asks who reads the meetings, and nobody else. */
+const refused = async (): Promise<never> => {
+  throw new DomainError('not_served')
+}
+const NOBODY_JUDGES: TodayJudge = { mails: refused, risks: refused, summary: refused }
+/** What is asked one at a time for a project: two would read the same meetings twice. */
+const ONE_AT_A_TIME = ['today.close']
 
 const summed = (one: AgentUsage, other: AgentUsage): AgentUsage => ({
   inputTokens: one.inputTokens + other.inputTokens,
@@ -132,6 +149,15 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
         author: () => person.name || null,
       })
       const asked = request as ModelRequest & AdviceAsk
+      if (asked.kind === 'today.close') {
+        const { reader } = run
+        if (!reader) throw new DomainError('not_served')
+        const closing = deps.sectionsWith(NOBODY_JUDGES, {
+          closing: (told) => reader.closing(onView(told)),
+        })(person, shared)
+        await closing.own.closeDay(project)
+        return { untouched: closing.untouched() }
+      }
       if (asked.kind === 'today.evaluate' || asked.kind === 'risks.propose') {
         const judge: TodayJudge = {
           mails: (told) => run.judge.mails(onView(told)),
@@ -175,6 +201,12 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
 
   return {
     async ask(projectId, person, role, asked) {
+      if (
+        ONE_AT_A_TIME.includes(asked.kind) &&
+        (await deps.requests.waiting(projectId, asked.kind))
+      ) {
+        throw new DomainError('source_busy')
+      }
       const id = deps.ids.next()
       const at = deps.clock.now()
       const run = { id, personId: person.id, projectId, purpose: PURPOSE, at } as const
