@@ -1,7 +1,7 @@
 import type { DomainErrorCode } from './errors.ts'
 
 /** What the model is asked for: each purpose is counted apart in the register of use. */
-export const USAGE_PURPOSES = ['ask', 'deliverable'] as const
+export const USAGE_PURPOSES = ['ask', 'deliverable', 'advice'] as const
 export type UsagePurpose = (typeof USAGE_PURPOSES)[number]
 
 /** What one run of the model used, as the register keeps it. */

@@ -89,6 +89,7 @@ export function createClaudeTrackerAdvisor(config: ClaudeCliConfig): TrackerAdvi
         model: request.model,
         onModel: request.onModel,
         onProgress: request.onProgress,
+        onUsage: request.onUsage,
         signal: request.signal,
       })
       return result.sentences.slice(0, MAX_COMMENT_SENTENCES)
@@ -104,6 +105,7 @@ export function createClaudeTrackerAdvisor(config: ClaudeCliConfig): TrackerAdvi
         model: request.model,
         onModel: request.onModel,
         onProgress: request.onProgress,
+        onUsage: request.onUsage,
         signal: request.signal,
       })
       return { to: result.to, text: result.text.slice(0, MAX_REMINDER_CHARS) }

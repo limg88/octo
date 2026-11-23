@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import {
   createSharedAsk,
   createSharedDeliverables,
+  createSharedPoints,
   type RunQueue,
   type SharedAsk,
   type SharedDeliverables,
@@ -12,17 +13,27 @@ import type { UsageBudget } from '@octo/domain'
 import {
   createFsEvidenceContents,
   createFsEvidenceReader,
+  createFsProjectProjection,
   createFsShippedCatalog,
   createWordRenderer,
 } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
   createPgAskedQuestions,
+  createPgCompanyRecords,
+  createPgModelRequests,
+  createPgSharedProjects,
   createPgSharedRecords,
   createPgUsageRegister,
   type OctoDatabase,
 } from '@octo/persistence'
-import { contentsFolderOf, projectFolderOf } from './today.ts'
+import { createSharedAdvice, type SharedAdvice } from './advice.ts'
+import {
+  contentsFolderOf,
+  createSectionsOnServer,
+  projectFolderOf,
+  type SectionsOnServer,
+} from './today.ts'
 
 /** Where the views of the runs are kept: beside the projects, never inside one. */
 export const viewsFolderOf = (dataFolder: string): string => join(dataFolder, 'viste')
@@ -83,4 +94,47 @@ export function sharedDeliverablesOf(
     ids: { next: () => randomUUID() },
     report: (error) => console.error(error),
   })
+}
+
+/** What Claude is asked beside the dashboard, wired the same way for the server and the worker. */
+export function sharedAdviceOf(
+  db: OctoDatabase,
+  dataFolder: string,
+  budget: UsageBudget,
+  queue: RunQueue,
+  sections: SectionsOnServer,
+): SharedAdvice {
+  return createSharedAdvice({
+    requests: createPgModelRequests(db),
+    usage: createPgUsageRegister(db),
+    budget,
+    queue,
+    projects: createPgSharedProjects(db),
+    register: (projectId) => createPgAcquisitions(db).register(projectId),
+    sections,
+    projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
+    clock: { now: () => new Date() },
+    ids: { next: () => randomUUID() },
+    report: (error) => console.error(error),
+  })
+}
+
+/**
+ * The open points and the sections computed from the folder of a project, wired the same way for
+ * the server that shows them and for the worker that gives their numbers to Claude.
+ */
+export function sectionsOf(db: OctoDatabase, dataFolder: string) {
+  const clock = { now: () => new Date() }
+  const points = createSharedPoints({
+    records: createPgSharedRecords(db),
+    projection: createFsProjectProjection((projectId) => projectFolderOf(dataFolder, projectId)),
+    clock,
+  })
+  const sections = createSectionsOnServer(
+    dataFolder,
+    clock.now,
+    async (projectId) => (await points.view(projectId)).register,
+    createPgCompanyRecords(db),
+  )
+  return { points, sections }
 }

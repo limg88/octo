@@ -14,6 +14,7 @@ import type {
   Delegation,
   DeliverableDraft,
   DeliverableKind,
+  DomainErrorCode,
   DraftAnswer,
   Evidence,
   EvidenceChange,
@@ -795,6 +796,8 @@ export type JudgeRequest = {
   model?: string | null
   onModel?: (model: string) => void
   onProgress?: (progress: AgentProgress) => void
+  /** Told what the run used, where runs are counted. */
+  onUsage?: (usage: AgentUsage) => void
   signal?: AbortSignal
 }
 
@@ -1159,14 +1162,49 @@ export interface UsageRegister {
   spent(personId: string, at: Date): Promise<number>
 }
 
+/** Something a person asked of Claude beside a page of a shared project, waiting in line. */
+export type ModelRequest = {
+  id: string
+  projectId: string
+  /** Who asked, whole: the run reads the project as they would. */
+  person: Identity
+  role: Role
+  /** What is asked, and with what: read by who runs it. */
+  kind: string
+  input: unknown
+  askedAt: string
+}
+
+/** Where a request is: its result when it went well, the code of why not when it did not. */
+export type ModelRequestState = {
+  request: ModelRequest
+  status: 'queued' | 'running' | 'done'
+  result: unknown | null
+  error: DomainErrorCode | null
+}
+
+/** The requests to Claude that are not questions: each is of who made it, and of nobody else. */
+export interface ModelRequests {
+  queue(request: ModelRequest): Promise<void>
+  find(projectId: string, id: string): Promise<ModelRequestState | null>
+  running(projectId: string, id: string): Promise<void>
+  finish(
+    projectId: string,
+    id: string,
+    outcome: { result: unknown } | { error: DomainErrorCode },
+  ): Promise<void>
+  /** Those a worker that stopped left running. */
+  interrupted(): Promise<ModelRequest[]>
+}
+
 /** The line the runs of the model wait in: few at a time, in the order they were asked. */
 export interface RunQueue {
   /** `kind`: what is run; absent, a question of «Chiedi». */
   send(run: { projectId: string; questionId: string; kind?: RunKind }): Promise<void>
 }
 
-/** What a worker runs for a person: a question, or the writing of a deliverable. */
-export type RunKind = 'ask' | 'deliverable'
+/** What a worker runs for a person: a question, the writing of a deliverable, an advice. */
+export type RunKind = 'ask' | 'deliverable' | 'advice'
 
 /**
  * The folder a run reads instead of the project: the same files at the same paths, without those

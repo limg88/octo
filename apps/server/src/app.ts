@@ -36,8 +36,9 @@ import {
   TICKET_ORIGINS,
   TODAY_KINDS,
 } from '@octo/domain'
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
+import type { AdviceAsk, SharedAdvice } from './advice.ts'
 import type { WebSignInConfig } from './config.ts'
 import type { SectionsOnServer, TodayOnServer } from './today.ts'
 
@@ -78,6 +79,8 @@ export type AppDeps = {
   company: Company
   ledger: TicketLedger
   deliverables: SharedDeliverables
+  /** What Claude is asked beside the dashboard; absent: the server asks it nothing there. */
+  advice?: SharedAdvice
   /** Where what is not asked of the policy is written: who made a shared project. */
   audit?: (event: AuditEvent) => Promise<void>
   /**
@@ -196,6 +199,8 @@ const dashboardSchema = z.object({
   granularity: z.enum(['week', 'month']),
   sprint: z.string().max(MAX_STATE_CHARS).optional(),
 })
+const reminderSchema = z.object({ itemId: z.string().min(1).max(MAX_STATE_CHARS) })
+const INVALID_ADVICE = 'dashboard_range_invalid'
 const decisionSchema = z.object({
   key: z.string().min(1).max(MAX_PATH_CHARS),
   state: z.enum(['done', 'later', 'muted', 'open']),
@@ -695,6 +700,37 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const { dashboard, project } = await sectionsOf(request)
     return dashboard.view(project, range, sprint ?? null)
   })
+
+  // What Claude is asked beside the dashboard waits in line as a question does: the request is
+  // taken, and who made it reads where it is until its outcome.
+  const adviseOn = async (request: FastifyRequest, reply: FastifyReply, asked: AdviceAsk) => {
+    if (!deps.advice) throw new DomainError('not_served')
+    const [granted] = request.granted ?? []
+    if (!granted) throw new DomainError('access_denied')
+    const { projectId } = pointOf(request)
+    const queued = await deps.advice.ask(projectId, callerOf(request).identity, granted.role, asked)
+    return reply.status(ACCEPTED).send(queued)
+  }
+
+  app.post(`${DASHBOARD}/comments`, { config: { action: 'project.work' } }, (request, reply) => {
+    const { sprint: _sprint, ...input } = sent(dashboardSchema, request.body, INVALID_ADVICE)
+    return adviseOn(request, reply, { kind: 'dashboard.comment', input })
+  })
+
+  app.post(`${DASHBOARD}/reminders`, { config: { action: 'project.work' } }, (request, reply) => {
+    const input = sent(reminderSchema, request.body, INVALID_ADVICE)
+    return adviseOn(request, reply, { kind: 'dashboard.reminder', input })
+  })
+
+  app.get(
+    `${API}projects/:projectId/advice/:adviceId`,
+    { config: { action: 'project.work' } },
+    async (request) => {
+      if (!deps.advice) throw new DomainError('not_served')
+      const { projectId, adviceId } = request.params as { projectId: string; adviceId: string }
+      return deps.advice.state(projectId, callerOf(request).identity.id, adviceId)
+    },
+  )
 
   // «Commessa»: every project code over its life, with hours, costs and margins, computed here
   // from what the company system published. For who works on the project: never for who is

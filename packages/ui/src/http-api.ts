@@ -63,6 +63,8 @@ export type ServerApi = Pick<
   | 'setTodayNotify'
   | 'markTodaySeen'
   | 'dashboardView'
+  | 'commentDashboard'
+  | 'draftReminder'
   | 'dashboardSettings'
   | 'openTrackerItem'
   | 'dashboardCandidates'
@@ -228,6 +230,23 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     return readOne(projectId, last)
   }
 
+  /** Follows what Claude was asked beside a page until its outcome: what it gave, or why not. */
+  async function advised<T>(projectId: string, sent: Promise<Result<unknown>>): Promise<Result<T>> {
+    const queued = (await sent) as Result<{ id: string }>
+    if (!queued.ok) return queued
+    type State = { status: string; result: T | null; error: ErrorCode | null }
+    for (;;) {
+      const state = await get<State>(`${of(projectId)}/advice/${queued.value.id}`)
+      if (!state.ok) return state
+      if (state.value.status === 'done') {
+        return state.value.error === null
+          ? { ok: true, value: state.value.result as T }
+          : { ok: false, code: state.value.error }
+      }
+      await new Promise((resolve) => setTimeout(resolve, deps.pollMs ?? WRITING_POLL_MS))
+    }
+  }
+
   const served: ServerApi = {
     async session() {
       if (deps.signIn.token() === null) return { ok: true, value: NOBODY }
@@ -347,6 +366,10 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return { ok: true, value: address !== null }
     },
     projectSheets: (projectId) => get(`${of(projectId)}/sheets`),
+    commentDashboard: (projectId, range) =>
+      advised(projectId, call('POST', `${of(projectId)}/dashboard/comments`, range)),
+    draftReminder: (projectId, itemId) =>
+      advised(projectId, call('POST', `${of(projectId)}/dashboard/reminders`, { itemId })),
     projectIndicators: (projectId) => get(`${of(projectId)}/indicators`),
     serverFeeds: (projectId) => get(`${of(projectId)}/feeds`),
     keepFeedCredential: (projectId, feed, secret, account) =>

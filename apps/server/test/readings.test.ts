@@ -15,6 +15,7 @@ import {
   type SharedPoints,
   type TicketLedger,
   type TodayView,
+  type TrackerAdvisor,
 } from '@octo/application'
 import {
   type Identity,
@@ -26,13 +27,16 @@ import {
 import {
   createAccessTokenVerifier,
   createEnvelopeCipher,
+  createFsRunViews,
   createFsSourceSettings,
 } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
   createPgAuditLog,
   createPgMemberships,
+  createPgModelRequests,
   createPgSharedProjects,
+  createPgUsageRegister,
   openRunQueue,
 } from '@octo/persistence'
 import type { FastifyInstance } from 'fastify'
@@ -51,6 +55,7 @@ import {
   seedProject,
   type TestDatabase,
 } from '../../../packages/persistence/test/support/test-database.ts'
+import { createSharedAdvice, type SharedAdvice } from '../src/advice.ts'
 import { buildApp } from '../src/app.ts'
 import { serverReadingsOf } from '../src/readings.ts'
 import { createSectionsOnServer, projectFolderOf } from '../src/today.ts'
@@ -72,6 +77,9 @@ const JIRA: JiraFeedConfig = {
 const SEARCH = '/rest/api/3/search/jql'
 const REFUSED = 401
 
+const ADVICE_BUDGET = { monthlyCapUsd: 0.5, reservationUsd: 0.4 }
+const NO_TOKENS = { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0 }
+
 describe('the readings of the server, with nobody’s computer on', () => {
   let entra: FakeEntra
   let jira: FakeJira
@@ -79,6 +87,9 @@ describe('the readings of the server, with nobody’s computer on', () => {
   let app: FastifyInstance
   let withoutKey: FastifyInstance
   let readings: ServerReadings
+  let advice: SharedAdvice
+  /** The runs the server put in line, taken by hand as a worker would. */
+  const inLine: Array<{ projectId: string; questionId: string }> = []
   let dataFolder: string
   let origin: string
 
@@ -160,6 +171,18 @@ describe('the readings of the server, with nobody’s computer on', () => {
       () => new Date(),
       async () => NO_OPEN_POINTS,
     )
+    advice = createSharedAdvice({
+      requests: createPgModelRequests(database.db),
+      usage: createPgUsageRegister(database.db),
+      budget: ADVICE_BUDGET,
+      queue: { send: async (run) => void inLine.push(run) },
+      projects: createPgSharedProjects(database.db),
+      register: (projectId) => createPgAcquisitions(database.db).register(projectId),
+      sections,
+      projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
+      clock: { now: () => new Date() },
+      ids: { next: () => randomBytes(8).toString('hex') },
+    })
     const base = {
       verify: createAccessTokenVerifier({
         config: {
@@ -186,6 +209,7 @@ describe('the readings of the server, with nobody’s computer on', () => {
       company: {} as Company,
       ledger: {} as TicketLedger,
       deliverables: {} as SharedDeliverables,
+      advice,
       publisher: null,
       web: null,
       webFolder: null,
@@ -367,6 +391,73 @@ describe('the readings of the server, with nobody’s computer on', () => {
       400,
     )
     expect((await call(LUCIA, 'GET', `dashboard?${query}`)).status).toBe(200)
+  })
+
+  it('asks Claude a comment of the dashboard in line, checks its numbers and counts what it used', async () => {
+    const range = { from: '2026-10-01', to: '2026-11-30', granularity: 'week' }
+    const { body: view } = await call(
+      PAOLA,
+      'GET',
+      'dashboard?from=2026-10-01&to=2026-11-30&granularity=week',
+    )
+    const told: Array<{ folder: string; figures: unknown }> = []
+    const advisor: TrackerAdvisor = {
+      async comment(request) {
+        told.push({ folder: request.projectFolder, figures: request.figures })
+        request.onModel?.('claude-test')
+        request.onUsage?.({ ...NO_TOKENS, costUsd: 0.02 })
+        return [
+          { text: `I bug nel perimetro sono ${view.bugs.total}.`, ids: [] },
+          { text: 'Ne restano 98765 da chiudere.', ids: [] },
+        ]
+      },
+      reminder: async () => ({ to: null, text: 'mai chiesto' }),
+    }
+    const run = { advisor, views: createFsRunViews(join(dataFolder, 'viste')) }
+    const spent = () => createPgUsageRegister(database.db).spent(PAOLA.id, new Date())
+
+    const queued = await call(PAOLA, 'POST', 'dashboard/comments', range)
+    expect(queued.status).toBe(202)
+    const waiting = await call(PAOLA, 'GET', `advice/${queued.body.id}`)
+    expect(waiting.body).toEqual({ status: 'queued', result: null, error: null })
+    // While it waits its share of the month is set aside; it is of who asked, and of nobody else.
+    expect(await spent()).toBe(ADVICE_BUDGET.reservationUsd)
+    expect((await call(LUCIA, 'GET', `advice/${queued.body.id}`)).status).toBe(404)
+
+    await advice.run(inLine.shift() as never, run)
+
+    const done = await call(PAOLA, 'GET', `advice/${queued.body.id}`)
+    expect(done.body.status).toBe('done')
+    // The sentence with a number of its own is thrown away by the code, and said.
+    expect(done.body.result.sentences).toEqual([
+      { text: `I bug nel perimetro sono ${view.bugs.total}.`, ids: [] },
+    ])
+    expect(done.body.result.dropped).toBe(1)
+    // Claude read a view of the project, never its folder; the run is counted for what it used.
+    expect(told[0]?.folder).not.toBe(projectFolderOf(dataFolder, 'aurora'))
+    expect(await spent()).toBeCloseTo(0.02)
+
+    // A reminder for an item that waits for nothing never reaches Claude, and costs nothing.
+    const asked = await call(PAOLA, 'POST', 'dashboard/reminders', { itemId: 'AUR-NESSUNO' })
+    await advice.run(inLine.shift() as never, run)
+    expect((await call(PAOLA, 'GET', `advice/${asked.body.id}`)).body).toEqual({
+      status: 'done',
+      result: null,
+      error: 'tracker_item_not_waiting',
+    })
+    expect(await spent()).toBeCloseTo(0.02)
+    // What is not a period or an item is refused; a month with no room takes no request.
+    expect((await call(PAOLA, 'POST', 'dashboard/comments', { from: 'ieri' })).status).toBe(400)
+    expect((await call(PAOLA, 'POST', 'dashboard/reminders', {})).status).toBe(400)
+    await call(PAOLA, 'POST', 'dashboard/comments', range)
+    const full = await call(PAOLA, 'POST', 'dashboard/comments', range)
+    expect(full.body).toEqual({ error: 'usage_cap_reached' })
+    // A worker that stopped half way leaves a failure, counted as a run that may have spent.
+    await createPgModelRequests(database.db).running(
+      'aurora',
+      (inLine.shift() as never as { questionId: string }).questionId,
+    )
+    expect(await advice.recover()).toBe(1)
   })
 
   it('takes what a person says of their own page of the day, and refuses what is not that', async () => {
