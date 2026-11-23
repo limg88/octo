@@ -205,9 +205,8 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
     async ask(projectId, person, role, asked) {
       const lostBefore = new Date(deps.clock.now().getTime() - LOST_AFTER_MS)
       // What no worker ever took is closed: it holds back no request and no share of a month.
-      for (const lost of await deps.requests.forgotten(lostBefore)) {
+      for (const lost of await deps.requests.forget(lostBefore, FAILED)) {
         await deps.usage.release(lost.id)
-        await deps.requests.finish(lost.projectId, lost.id, { error: FAILED })
       }
       if (
         ONE_AT_A_TIME.includes(asked.kind) &&
@@ -247,8 +246,8 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
 
     async run({ projectId, questionId }, run) {
       const found = await deps.requests.find(projectId, questionId)
-      if (!found || found.status === 'done') return
-      await deps.requests.running(projectId, questionId)
+      // Only what is still in line is run: one closed as lost, or already taken, is left alone.
+      if (!found || !(await deps.requests.running(projectId, questionId))) return
       const trace: Trace = { reached: false, used: null, model: null }
       try {
         const result = await advise(found.request, run, trace)

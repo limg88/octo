@@ -5,6 +5,7 @@ import type { Database, OctoDatabase } from './database.ts'
 
 const DONE = 'done'
 const RUNNING = 'running'
+const QUEUED = 'queued'
 
 const requestOf = (row: Selectable<Database['model_request']>): ModelRequest => ({
   id: row.id,
@@ -55,8 +56,13 @@ export function createPgModelRequests(db: OctoDatabase): ModelRequests {
     },
 
     async running(projectId, id) {
-      // A run told as started after its outcome was written does not bring it back in line.
-      await one(projectId, id).set({ status: RUNNING }).where('status', '!=', DONE).execute()
+      // Taken only from the line: one already running, ended or closed as lost is not run again.
+      const taken = await one(projectId, id)
+        .set({ status: RUNNING })
+        .where('status', '=', QUEUED)
+        .returning('id')
+        .execute()
+      return taken.length > 0
     },
 
     async finish(projectId, id, outcome) {
@@ -75,18 +81,23 @@ export function createPgModelRequests(db: OctoDatabase): ModelRequests {
         .select('id')
         .where('project_id', '=', projectId)
         .where('kind', '=', kind)
-        .where('status', '!=', DONE)
-        .where('asked_at', '>=', since)
+        .where((is) =>
+          is.or([
+            is('status', '=', RUNNING),
+            is.and([is('status', '=', QUEUED), is('asked_at', '>=', since)]),
+          ]),
+        )
         .executeTakeFirst()
       return row !== undefined
     },
 
-    async forgotten(before) {
+    async forget(before, error) {
       const rows = await db
-        .selectFrom('model_request')
-        .selectAll()
-        .where('status', '=', 'queued')
+        .updateTable('model_request')
+        .set({ status: DONE, result: null, error })
+        .where('status', '=', QUEUED)
         .where('asked_at', '<', before)
+        .returningAll()
         .execute()
       return rows.map(requestOf)
     },
