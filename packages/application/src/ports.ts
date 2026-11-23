@@ -1195,8 +1195,13 @@ export interface ModelRequests {
   ): Promise<void>
   /** Those a worker that stopped left running. */
   interrupted(): Promise<ModelRequest[]>
-  /** Whether a request of a kind for a project is in line or running. */
-  waiting(projectId: string, kind: string): Promise<boolean>
+  /**
+   * Whether a request of a kind for a project, asked since a moment, is in line or running. One
+   * asked before it and never ended is taken as lost: it holds nobody back for ever.
+   */
+  waiting(projectId: string, kind: string, since: Date): Promise<boolean>
+  /** Those still in line that were asked before a moment: no worker ever took them. */
+  forgotten(before: Date): Promise<ModelRequest[]>
 }
 
 /** The line the runs of the model wait in: few at a time, in the order they were asked. */
