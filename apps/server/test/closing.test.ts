@@ -214,16 +214,33 @@ describe('the closing of the day of a shared project, asked in line', () => {
       error: 'agent_failed',
     })
     expect(await createPgUsageRegister(database.db).spent(PAOLA.id, new Date())).toBe(0)
+    // Its run, delivered late or twice, is not run: closed as lost, it stays so and costs nothing.
+    inLine.push({ projectId: 'aurora', questionId: lost.id })
+    await run()
+    expect(await advice.state('aurora', PAOLA.id, lost.id)).toMatchObject({ error: 'agent_failed' })
+    // One that is running holds the next back however long ago it was asked.
+    const running = await ask()
+    await database.db
+      .updateTable('model_request')
+      .set({ status: 'running', asked_at: new Date(Date.now() - 31 * 60 * 1000) })
+      .where('id', '=', running.id)
+      .execute()
+    await expect(ask()).rejects.toThrow('source_busy')
+    inLine.length = 0
+    // A worker that starts again closes it: nobody knows how far it went, so it is counted.
+    expect(await advice.recover()).toBe(1)
   })
 
   it('asks Claude nothing when no meeting waits, and tells when nobody can read them', async () => {
     between = null
+    const spent = () => createPgUsageRegister(database.db).spent(PAOLA.id, new Date())
+    const before = await spent()
     const again = await advice.ask('aurora', PAOLA, 'owner', { kind: 'today.close', input: null })
     await run()
 
     expect(await advice.state('aurora', PAOLA.id, again.id)).toMatchObject({ error: null })
     expect(given).toHaveLength(1)
-    expect(await createPgUsageRegister(database.db).spent(PAOLA.id, new Date())).toBe(0)
+    expect(await spent()).toBe(before)
 
     const unread = await advice.ask('aurora', PAOLA, 'owner', { kind: 'today.close', input: null })
     await advice.run(inLine.shift() as never, {

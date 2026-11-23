@@ -1187,7 +1187,8 @@ export type ModelRequestState = {
 export interface ModelRequests {
   queue(request: ModelRequest): Promise<void>
   find(projectId: string, id: string): Promise<ModelRequestState | null>
-  running(projectId: string, id: string): Promise<void>
+  /** Takes a request in line to run it; false when it is no longer in line, and then it is left. */
+  running(projectId: string, id: string): Promise<boolean>
   finish(
     projectId: string,
     id: string,
@@ -1196,12 +1197,15 @@ export interface ModelRequests {
   /** Those a worker that stopped left running. */
   interrupted(): Promise<ModelRequest[]>
   /**
-   * Whether a request of a kind for a project, asked since a moment, is in line or running. One
-   * asked before it and never ended is taken as lost: it holds nobody back for ever.
+   * Whether a request of a kind for a project is running, or in line since a moment. One in line
+   * from before it was never taken by a worker: it holds nobody back for ever.
    */
   waiting(projectId: string, kind: string, since: Date): Promise<boolean>
-  /** Those still in line that were asked before a moment: no worker ever took them. */
-  forgotten(before: Date): Promise<ModelRequest[]>
+  /**
+   * Closes with a failure those still in line that were asked before a moment: no worker ever
+   * took them. Gives back those it closed, and only those: one taken meanwhile is left to its run.
+   */
+  forget(before: Date, error: DomainErrorCode): Promise<ModelRequest[]>
 }
 
 /** The line the runs of the model wait in: few at a time, in the order they were asked. */
