@@ -45,7 +45,12 @@ export function createSession(deps: SessionDeps): Session {
   let identity: Identity | null = null
   let waiting: AbortController | null = null
 
+  /** The renewal of the kept sign-in while it goes: who asks meanwhile waits for its outcome. */
+  let resuming: Promise<void> | null = null
+
   async function view(): Promise<SessionView> {
+    // Asked while the kept sign-in is renewed, nobody would seem signed in for a moment.
+    await resuming?.catch(() => undefined)
     return { identity, configured: (await deps.provider.configured()) !== null }
   }
 
@@ -71,14 +76,22 @@ export function createSession(deps: SessionDeps): Session {
 
     async resume() {
       identity = null
-      const kept = await deps.secrets.get(SESSION_SECRET_KEY).catch(() => null)
-      if (kept === null) return view()
+      const renewal = (async () => {
+        const kept = await deps.secrets.get(SESSION_SECRET_KEY).catch(() => null)
+        if (kept === null) return
+        try {
+          const signedIn = await deps.provider.renew(kept)
+          identity = signedIn.identity
+          await keep(signedIn.refreshToken ?? kept)
+        } catch (error) {
+          if (!isDomainError(error)) throw error
+        }
+      })()
+      resuming = renewal
       try {
-        const signedIn = await deps.provider.renew(kept)
-        identity = signedIn.identity
-        await keep(signedIn.refreshToken ?? kept)
-      } catch (error) {
-        if (!isDomainError(error)) throw error
+        await renewal
+      } finally {
+        resuming = null
       }
       return view()
     },
