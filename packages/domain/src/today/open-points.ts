@@ -14,8 +14,11 @@ export type OpenPointState = (typeof OPEN_POINT_STATES)[number]
 export const OPEN_POINT_ORIGINS = ['pm', 'signal', 'claude'] as const
 export type OpenPointOrigin = (typeof OPEN_POINT_ORIGINS)[number]
 
-/** Who closed a point: the PM, Claude with words of a meeting, the signal it stood on going away. */
-export const OPEN_POINT_CLOSERS = ['pm', 'claude', 'signal'] as const
+/**
+ * Who closed a point: the PM, Claude with words of a meeting, the signal it stood on going away,
+ * Claude with words of a mail of a colleague.
+ */
+export const OPEN_POINT_CLOSERS = ['pm', 'claude', 'signal', 'mail'] as const
 export type OpenPointCloser = (typeof OPEN_POINT_CLOSERS)[number]
 
 /** Why a point waits for a word of the PM. */
@@ -72,6 +75,8 @@ export type OpenPointRegister = {
   points: OpenPoint[]
   /** The recorded meetings Claude already read to close points, by their id. */
   readMeetings: string[]
+  /** The mails of colleagues Claude already read to close points, by their id. */
+  readMails: string[]
   /** The day whose meetings Claude last read to close points; null when never. */
   closedDay: string | null
   /** When it did, and with which model. */
@@ -82,6 +87,7 @@ export type OpenPointRegister = {
 export const NO_OPEN_POINTS: OpenPointRegister = {
   points: [],
   readMeetings: [],
+  readMails: [],
   closedDay: null,
   closedAt: null,
   closedBy: null,
@@ -346,6 +352,73 @@ export function forgetMeeting(
 
 /** Recorded meetings remembered as read at most: the oldest go first. */
 export const MAX_READ_MEETINGS = 500
+/** Mails of colleagues remembered as read at most: the oldest go first. */
+export const MAX_READ_MAILS = 2000
+
+/** The first thing said of each point: a point is judged once in a reading. */
+function firstVerdicts(verdicts: readonly ClosingVerdict[]): Map<string, ClosingVerdict> {
+  const byPoint = new Map<string, ClosingVerdict>()
+  for (const verdict of verdicts) {
+    if (!byPoint.has(verdict.id)) byPoint.set(verdict.id, verdict)
+  }
+  return byPoint
+}
+
+/**
+ * An open point after what Claude read of it. It is closed only on words the code found in the
+ * file; read closed on words it did not find, it waits for the PM. Talked about and not closed,
+ * it stays in the queue with what was said.
+ */
+function judgedPoint(
+  point: OpenPoint,
+  verdict: ClosingVerdict,
+  day: string,
+  by: Extract<OpenPointCloser, 'claude' | 'mail'>,
+): OpenPoint {
+  const said = clean(verdict.said, MAX_POINT_NOTE)
+  if (verdict.outcome === 'resolved') {
+    return verdict.source.verified
+      ? closed(point, 'resolved', by, day, verdict.source)
+      : { ...point, check: { day, why: 'unverified', text: said, meeting: verdict.meeting } }
+  }
+  if (said === '') return point
+  const source = verdict.source.verified ? verdict.source : null
+  return withNote(point, { day, text: said, source })
+}
+
+/** What Claude read of the open points in the mail of colleagues; the code looked for the words. */
+export type MailClosingResult = {
+  /** The day it was read, `YYYY-MM-DD`. */
+  day: string
+  /** The mails read, by their id. */
+  read: readonly string[]
+  verdicts: readonly ClosingVerdict[]
+}
+
+/**
+ * The register after the mail of colleagues was read, with the rules of the meetings: a point is
+ * closed only on words the code found in the mail, and otherwise waits for the PM. `asked` are
+ * the points as Claude was told them: one the PM changed since, closed or opened after is left
+ * as it is.
+ */
+export function applyMailClosing(
+  register: OpenPointRegister,
+  asked: readonly OpenPoint[],
+  result: MailClosingResult,
+): OpenPointRegister {
+  const verdicts = firstVerdicts(result.verdicts)
+  const asAsked = new Map(asked.map((point) => [point.id, JSON.stringify(point)]))
+  return {
+    ...register,
+    points: register.points.map((point): OpenPoint => {
+      const verdict = verdicts.get(point.id)
+      const untouched = asAsked.get(point.id) === JSON.stringify(point)
+      if (!verdict || point.state !== 'open' || !untouched) return point
+      return judgedPoint(point, verdict, result.day, 'mail')
+    }),
+    readMails: [...new Set([...register.readMails, ...result.read])].slice(-MAX_READ_MAILS),
+  }
+}
 
 /**
  * The register after the meetings of a day were read. A point is closed only on words the code
@@ -357,25 +430,11 @@ export function applyClosing(
   register: OpenPointRegister,
   result: DayClosingResult,
 ): OpenPointRegister {
-  const verdicts = new Map<string, ClosingVerdict>()
-  for (const verdict of result.verdicts) {
-    if (!verdicts.has(verdict.id)) verdicts.set(verdict.id, verdict)
-  }
+  const verdicts = firstVerdicts(result.verdicts)
   const points = register.points.map((point): OpenPoint => {
     const verdict = verdicts.get(point.id)
     if (!verdict || point.state !== 'open') return point
-    const said = clean(verdict.said, MAX_POINT_NOTE)
-    if (verdict.outcome === 'resolved') {
-      return verdict.source.verified
-        ? closed(point, 'resolved', 'claude', result.day, verdict.source)
-        : {
-            ...point,
-            check: { day: result.day, why: 'unverified', text: said, meeting: verdict.meeting },
-          }
-    }
-    if (said === '') return point
-    const source = verdict.source.verified ? verdict.source : null
-    return withNote(point, { day: result.day, text: said, source })
+    return judgedPoint(point, verdict, result.day, 'claude')
   })
   let next: OpenPointRegister = {
     ...register,
@@ -555,6 +614,7 @@ const CLOSER_WORDS: Readonly<Record<OpenPointCloser, string>> = {
   pm: 'dal PM',
   claude: 'da quanto detto in riunione',
   signal: 'da solo: il dato da cui era nato è cambiato',
+  mail: 'da una mail di un collega',
 }
 /** The closed points written in the text of the project: the last ones, not the whole past. */
 const CLOSED_IN_FILE = 30

@@ -7,9 +7,12 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 /** A mail older than this no longer waits for an answer: it was answered some other way. */
 export const REPLY_WINDOW_DAYS = 14
-/** A mail of the PM is said to wait for an answer only after this long without one. */
-export const WAITING_AFTER_DAYS = 3
-export const WAITING_WINDOW_DAYS = 30
+/** Working days after which a mail of the PM that names no day is said to wait for an answer. */
+export const WAITING_AFTER_WORKDAYS = 3
+/** Days after which a mail of the PM is no longer said to wait: it was answered some other way. */
+export const WAITING_STOPS_AFTER_DAYS = 14
+/** The other mails of a conversation told with the one that waits, the latest ones. */
+export const MAX_THREAD_MAILS = 12
 
 /** Senders nobody answers: alerts, mailing systems, addresses that say so themselves. */
 const NOT_A_PERSON =
@@ -48,10 +51,20 @@ function answers(later: StoredMail, earlier: StoredMail): boolean {
 }
 
 /**
- * Whom a mail that waits is for, as far as its headers and its conversation say: the PM alone,
- * many people of whom the PM is one, or a conversation one of the supplier's own has taken up.
+ * Whom a mail that waits is for, as far as its headers say: the PM alone, or many people of whom
+ * the PM is one.
  */
-export type MailAddressing = 'only_me' | 'answered_by_own' | 'among_many'
+export type MailAddressing = 'only_me' | 'among_many'
+
+/** Another mail of the conversation of a mail that waits. */
+export type ThreadMail = {
+  id: string
+  path: string
+  from: string
+  date: string
+  /** Whether one of the supplier's own people wrote it, from a domain of the PM, the PM aside. */
+  team: boolean
+}
 
 /** What the code knows of a mail that waits, beside the mail itself. */
 export type WaitingMail = {
@@ -62,8 +75,69 @@ export type WaitingMail = {
   mails: number
   /** How many people the mail is written to. */
   recipients: number
-  /** Who of the supplier's own wrote after it, when somebody did. */
-  answeredBy: string | null
+  /** Whether one of the supplier's own people wrote it. */
+  fromTeam: boolean
+  /** When the latest mail of the conversation was written, whoever wrote it. */
+  lastAt: string
+  /** The other mails of the conversation, the oldest first: read, never judged here. */
+  thread: ThreadMail[]
+}
+
+const domainOf = (address: string): string => address.slice(address.lastIndexOf('@') + 1)
+
+/**
+ * Whether one of the supplier's own people wrote a mail, the PM aside. The name alone is not
+ * enough, since anybody can write under a name: the mail has to come from a domain of the PM's
+ * own addresses.
+ */
+function writtenByTeam(
+  mail: StoredMail,
+  own: ReadonlySet<string>,
+  ownPeople: ReadonlySet<string>,
+): boolean {
+  if (isFrom(mail, own) || !ownPeople.has(personKey(senderName(mail.from)))) return false
+  const domains = new Set([...own].map(domainOf))
+  return addressesIn(mail.from).some((address) => domains.has(domainOf(address)))
+}
+
+/** The mail the supplier's own people wrote, the PM's aside: what a colleague said, to anybody. */
+export function mailOfTeam(
+  mails: readonly StoredMail[],
+  ownAddresses: readonly string[],
+  ownPeople: ReadonlySet<string>,
+): StoredMail[] {
+  const own = new Set(ownAddresses.map((address) => address.toLowerCase()))
+  return mails.filter((mail) => mail.invite === null && writtenByTeam(mail, own, ownPeople))
+}
+
+const firstAddress = (from: string): string => addressesIn(from)[0] ?? from.trim().toLowerCase()
+
+/**
+ * The mail of a colleague that Claude says gave what a conversation asked, when it can be one:
+ * a mail of the conversation, written by one of the supplier's own people, after a mail of
+ * somebody else. Whether it does answer is read in its words, not here.
+ */
+export function teamReply(
+  mail: StoredMail,
+  waiting: WaitingMail,
+  replyId: string,
+): ThreadMail | null {
+  const self: ThreadMail = {
+    id: mail.id,
+    path: mail.path,
+    from: mail.from,
+    date: mail.date,
+    team: waiting.fromTeam,
+  }
+  const conversation = [...waiting.thread, self]
+  const reply = conversation.find((candidate) => candidate.id === replyId)
+  if (!reply?.team) return null
+  const answersSomebody = conversation.some(
+    (earlier) =>
+      Date.parse(earlier.date) < Date.parse(reply.date) &&
+      firstAddress(earlier.from) !== firstAddress(reply.from),
+  )
+  return answersSomebody ? reply : null
 }
 
 /** The name a header line gives before the address: `Rossi Mario <m.rossi@…>` is `Rossi Mario`. */
@@ -85,7 +159,7 @@ export type MailThreads = {
   awaitingMe: StoredMail[]
   /** What the code knows of each mail of `awaitingMe`, by the id of the mail. */
   waiting: Record<string, WaitingMail>
-  /** Mail of the PM that asks something and that nobody has answered. */
+  /** Mail of the PM that asks something and that nobody has answered, however old. */
   awaitingThem: StoredMail[]
 }
 
@@ -130,30 +204,43 @@ export function mailThreads(
   }
   const awaitingMe = [...lastOf.values()]
   const waiting: Record<string, WaitingMail> = {}
+  const ofTeam = (mail: StoredMail): boolean => writtenByTeam(mail, own, ownPeople)
+  const oldestFirst = (a: StoredMail, b: StoredMail) => Date.parse(a.date) - Date.parse(b.date)
   for (const mail of awaitingMe) {
     const recipients = addressesIn(mail.to)
-    const taker = others
-      .filter((later) => after(later, mail) && ownPeople.has(personKey(senderName(later.from))))
-      .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0]
+    const conversation = conversationOfMail(mail)
+    const thread = mails
+      .filter(
+        (other) =>
+          other.id !== mail.id &&
+          other.invite === null &&
+          conversationOfMail(other) === conversation,
+      )
+      .sort(oldestFirst)
+      .slice(-MAX_THREAD_MAILS)
+    const last = [mail, ...thread].sort(oldestFirst).at(-1) ?? mail
     waiting[mail.id] = {
-      addressing: recipients.every((address) => own.has(address))
-        ? 'only_me'
-        : taker
-          ? 'answered_by_own'
-          : 'among_many',
-      conversation: conversationOfMail(mail),
-      mails: mailsOf.get(conversationOfMail(mail)) ?? 1,
+      addressing: recipients.every((address) => own.has(address)) ? 'only_me' : 'among_many',
+      conversation,
+      mails: mailsOf.get(conversation) ?? 1,
       recipients: recipients.length,
-      answeredBy: taker ? senderName(taker.from) : null,
+      fromTeam: ofTeam(mail),
+      lastAt: last.date,
+      thread: thread.map((other) => ({
+        id: other.id,
+        path: other.path,
+        from: other.from,
+        date: other.date,
+        team: ofTeam(other),
+      })),
     }
   }
+  // When each of them is told is a matter of days and of what it asks: not decided here.
   const awaitingThem = mine.filter(
     (mail) =>
       mail.invite === null &&
       mail.asks &&
       addressesIn(mail.to).length > 0 &&
-      age(mail) >= WAITING_AFTER_DAYS &&
-      age(mail) <= WAITING_WINDOW_DAYS &&
       !others.some((reply) => answers(reply, mail)) &&
       // A later mail of the PM in the same conversation: the question was taken up again there.
       !mine.some((again) => answers(again, mail)),

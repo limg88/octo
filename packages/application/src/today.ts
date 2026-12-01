@@ -24,6 +24,7 @@ import {
   MAX_MEETINGS_PER_PREP,
   MAX_PREP_NOTES,
   type MailJudgement,
+  type MailResolution,
   type MailThreads,
   type MailTurn,
   MEETING_PLACES,
@@ -32,6 +33,7 @@ import {
   type MeetingRule,
   type ModelSettings,
   mailItems,
+  mailOfTeam,
   mailThreads,
   mailTurnsOf,
   marksOf,
@@ -64,9 +66,11 @@ import {
   requirementItems,
   riskItems,
   romeDateString,
+  type SentJudgement,
   type SourceReading,
   type StoredMail,
   type StoredMeeting,
+  senderName,
   sourceItems,
   sprintEnd,
   TODAY_BANDS,
@@ -76,9 +80,12 @@ import {
   type TodayKind,
   type TodayMark,
   type TodaySettings,
+  teamReply,
   todayCount,
   trackerAgeItems,
   trackerSourceName,
+  WAITING_STOPS_AFTER_DAYS,
+  type WaitingMail,
   type WeekView,
   weekItems,
   withDecision,
@@ -93,6 +100,7 @@ import type { Deliverables } from './deliverables.ts'
 import type { Feeds } from './feeds.ts'
 import { FORECAST_FOLDER, type Forecasts } from './forecast.ts'
 import type { Hours } from './hours.ts'
+import type { MailClosing } from './mail-closing.ts'
 import type { Meetings } from './meetings.ts'
 import type { OpenPoints } from './open-points.ts'
 import type {
@@ -102,6 +110,7 @@ import type {
   MeetingReader,
   NowSentence,
   ProjectFiles,
+  ProposedJudgement,
   TodayEvaluation,
   TodayJudge,
   TodayStore,
@@ -129,6 +138,8 @@ export type TodayDeps = {
   points?: Pick<OpenPoints, 'settle'>
   /** With the closing of the day, the recorded meetings close points and open new ones. */
   closing?: DayClosing
+  /** With it, a mail of a colleague that gives what an open point waits for closes the point. */
+  mailClosing?: MailClosing
   files: Pick<ProjectFiles, 'under' | 'readText'>
   store: TodayStore
   judge: TodayJudge
@@ -183,10 +194,13 @@ export type TodayView = {
   /** When Claude last judged and with which model; the judgements sit on the mail signals. */
   evaluation: { at: string | null; model: string | null }
   /**
-   * True when nothing was judged today and there is something to ask Claude: a mail that waits
-   * and it has not read, or signals that come first and it has not said why.
+   * True when there is something to ask Claude. At any time of the day: a mail that waits and it
+   * has not read, or not since a mail arrived in its conversation. Once a day: a mail of the PM
+   * it has not read the day of, or signals that come first and it has not said why.
    */
   evaluationDue: boolean
+  /** What tells this wait from another: the mail Claude has not read. The page asks once for each. */
+  evaluationKey: string
   /**
    * The meetings of these days and the recordings nobody could tell as of the project: they are
    * not on the page, and wait here for the PM's word.
@@ -435,7 +449,8 @@ export function createToday(deps: TodayDeps): Today {
       for (const kind of kinds) unsettled.add(kind)
     }
     const mails = await attempt(() => recentMail(project, today), unread(MAIL_KINDS))
-    const threads = mailThreads(mails, own, now, ownPeopleKeys(team))
+    const ownPeople = ownPeopleKeys(team)
+    const threads = mailThreads(mails, own, now, ownPeople)
     const invites = [
       ...(await attempt(() => olderInvites(project, today), unread(MEETING_KINDS))),
       ...mails,
@@ -562,7 +577,7 @@ export function createToday(deps: TodayDeps): Today {
     /** The signals of the day under some settings: only the mail depends on the PM's word. */
     const signalsFor = (kept: TodaySettings): TodayItem[] => [
       ...computed,
-      ...mailItems(threads, evaluation.mails, now, tomorrow, mailTurnsOf(kept)),
+      ...mailItems(threads, evaluation.mails, now, tomorrow, mailTurnsOf(kept), evaluation.sent),
     ]
     const pageFor = (kept: TodaySettings) => applyDecisions(signalsFor(kept), kept, today)
     // What went away since the last time is told, and what was marked done about it forgotten.
@@ -600,12 +615,25 @@ export function createToday(deps: TodayDeps): Today {
         recording ? { ...recording, files: await textsOf(project, recording.folder) } : null,
       )
     }
-    // A judgement given before Claude was asked whom a mail is for, or whether it asks
-    // something at all, does not say it: the mail is read again.
+    // A judgement given before Claude was asked whom a mail is for, whether it asks something
+    // at all, or before it was given the conversation, does not say it: the mail is read again.
+    // So is a mail in whose conversation a mail arrived after what Claude was given.
     const unjudged = threads.awaitingMe.filter((mail) => {
       const judgement = evaluation.mails[mail.id]
-      return judgement?.addressee === undefined || judgement.asksAction === undefined
+      const lastAt = threads.waiting[mail.id]?.lastAt ?? mail.date
+      return (
+        judgement?.addressee === undefined ||
+        judgement.asksAction === undefined ||
+        judgement.seenUntil === undefined ||
+        Date.parse(lastAt) > Date.parse(judgement.seenUntil)
+      )
     })
+    // A mail of the PM is read once, while the day it asks an answer by can still be told.
+    const unjudgedSent = threads.awaitingThem.filter(
+      (mail) =>
+        evaluation.sent[mail.id] === undefined &&
+        now.getTime() - Date.parse(mail.date) <= WAITING_STOPS_AFTER_DAYS * DAY_MS,
+    )
     const judgedToday = evaluation.at !== null && romeDateString(new Date(evaluation.at)) === today
     return {
       now,
@@ -614,6 +642,8 @@ export function createToday(deps: TodayDeps): Today {
       evaluation,
       threads,
       unjudged,
+      unjudgedSent,
+      teamMails: mailOfTeam(mails, own, ownPeople),
       judgedToday,
       page: pageFor(settings),
       pageFor,
@@ -668,13 +698,23 @@ export function createToday(deps: TodayDeps): Today {
     computed.agenda.today.filter((meeting) => Date.parse(meeting.start) > computed.now.getTime())
 
   function viewOf(computed: Computed): TodayView {
-    const visible = new Set(
-      computed.page.items.flatMap((item) =>
-        item.facts.kind === 'mail_reply' || item.facts.kind === 'mail_follow'
-          ? [item.facts.id]
-          : [],
-      ),
-    )
+    // A mail the PM put away is not worth a run of Claude; one on the page is, and so is one
+    // that is off it by what was read, or because nobody read it yet.
+    const mailIdOf = (item: TodayItem): string[] =>
+      item.facts.kind === 'mail_reply' || item.facts.kind === 'mail_follow' ? [item.facts.id] : []
+    const byPm: readonly string[] = DECISION_STATES
+    const worthReading = new Set([
+      ...computed.page.items.flatMap(mailIdOf),
+      ...computed.page.hiddenItems
+        .filter((hidden) => !byPm.includes(hidden.state))
+        .flatMap((hidden) => mailIdOf(hidden.item)),
+    ])
+    // A mail nobody read is off the page while it is in doubt: it is read at once, not the day
+    // after.
+    const toRead = computed.unjudged
+      .filter((mail) => worthReading.has(mail.id))
+      .map((mail) => mail.id)
+      .sort()
     const first = nowItems(computed.page.items, computed.now)
     const firstKeys = new Set(first.map((entry) => entry.item.key))
     return {
@@ -711,14 +751,15 @@ export function createToday(deps: TodayDeps): Today {
       mutedKinds: computed.settings.mutedKinds,
       freshness: computed.freshness,
       evaluation: { at: computed.evaluation.at, model: computed.evaluation.model },
-      // A mail the PM put away is not worth a run of Claude.
       evaluationDue:
-        !computed.judgedToday &&
-        (first.length > 0 ||
-          computed.closing.unread > 0 ||
-          computed.toAssign.some(doubtful) ||
-          (deps.reader !== undefined && upcoming(computed).length > 0) ||
-          computed.unjudged.some((mail) => visible.has(mail.id))),
+        toRead.length > 0 ||
+        (!computed.judgedToday &&
+          (first.length > 0 ||
+            computed.closing.unread > 0 ||
+            computed.toAssign.some(doubtful) ||
+            (deps.reader !== undefined && upcoming(computed).length > 0) ||
+            (deps.judge.replyBy !== undefined && computed.unjudgedSent.length > 0))),
+      evaluationKey: toRead.join(' '),
       toAssign: computed.toAssign,
       ownAddresses: computed.own,
       addedAddresses: computed.settings.ownAddresses,
@@ -759,6 +800,7 @@ export function createToday(deps: TodayDeps): Today {
         subject: mail.subject,
         to: mail.to,
         mails: asked.threads.waiting[mail.id]?.mails ?? 1,
+        thread: asked.threads.waiting[mail.id]?.thread ?? [],
       })),
       // Whom a mail asks something of is told for this person: their name and their addresses.
       pm: { name: deps.identity()?.name ?? null, addresses: asked.own },
@@ -778,6 +820,7 @@ export function createToday(deps: TodayDeps): Today {
       // The model proposes, the code checks: the quote is looked for in the mail itself.
       const citation = { n: 1, path: mail.path, quote: judgement.quote }
       const found = checkCitation(citation, await deps.evidence.read(project.folder, mail.path))
+      const waiting = asked.threads.waiting[mail.id]
       judged[mail.id] = {
         importance: judgement.importance,
         reason: judgement.reason.trim(),
@@ -792,10 +835,75 @@ export function createToday(deps: TodayDeps): Today {
             }
           : {}),
         ...(judgement.asksAction === undefined ? {} : { asksAction: judgement.asksAction }),
+        resolution: waiting ? await resolutionOf(project, mail, waiting, judgement) : null,
+        seenUntil: waiting?.lastAt ?? mail.date,
         judgedAt: deps.clock.now().toISOString(),
       }
     }
     return { ...evaluation, at: deps.clock.now().toISOString(), model, mails: judged }
+  }
+
+  /**
+   * The answer of a colleague Claude says gave what a mail asked. The code checks that the mail
+   * named is an answer of one of the team in that conversation, and looks for the words in it:
+   * a mail that is not one is no answer, and words not found take nothing off the page.
+   */
+  async function resolutionOf(
+    project: Project,
+    mail: StoredMail,
+    waiting: WaitingMail,
+    judgement: ProposedJudgement,
+  ): Promise<MailResolution | null> {
+    const named = judgement.resolvedBy ?? null
+    const reply = named === null ? null : teamReply(mail, waiting, named.id)
+    if (named === null || reply === null) return null
+    const citation = { n: 1, path: reply.path, quote: named.quote }
+    const found = checkCitation(citation, await deps.evidence.read(project.folder, reply.path))
+    return {
+      by: senderName(reply.from),
+      path: reply.path,
+      quote: named.quote,
+      verified: found.status === 'verified',
+    }
+  }
+
+  /**
+   * Asks Claude, with a small model, the day each mail of the PM not yet read asks an answer by.
+   * The code looks for the words in the mail, and takes no day that is before the mail itself.
+   */
+  async function judgeSent(
+    project: Project,
+    mails: readonly StoredMail[],
+    known: Readonly<Record<string, SentJudgement>>,
+    input: EvaluateInput,
+  ): Promise<Record<string, SentJudgement>> {
+    if (!deps.judge.replyBy || mails.length === 0) return { ...known }
+    const proposed = await deps.judge.replyBy({
+      projectFolder: project.folder,
+      mails: mails.map(({ id, path, subject, to, date }) => ({ id, path, subject, to, date })),
+      model: SMALL_MODEL,
+      liveSources: [],
+      ...(input.signal ? { signal: input.signal } : {}),
+    })
+    const byId = new Map(mails.map((mail) => [mail.id, mail]))
+    const sent: Record<string, SentJudgement> = { ...known }
+    for (const said of proposed) {
+      const mail = byId.get(said.id)
+      if (!mail) continue
+      const citation = { n: 1, path: mail.path, quote: said.quote }
+      const found = checkCitation(citation, await deps.evidence.read(project.folder, mail.path))
+      const asksBy =
+        said.replyBy !== null &&
+        DAY.test(said.replyBy) &&
+        said.replyBy >= romeDateString(new Date(mail.date))
+      sent[mail.id] = {
+        replyBy: asksBy ? said.replyBy : null,
+        quote: said.quote,
+        quoteVerified: found.status === 'verified',
+        judgedAt: deps.clock.now().toISOString(),
+      }
+    }
+    return sent
   }
 
   /**
@@ -985,6 +1093,10 @@ export function createToday(deps: TodayDeps): Today {
         at: today,
         until: input.state === 'later' ? until : null,
         weight: item.weight,
+        // What the PM saw of the conversation: a mail that arrives after it reopens the row.
+        ...(item.facts.kind === 'mail_reply' && item.facts.lastAt !== undefined
+          ? { seen: item.facts.lastAt }
+          : {}),
       }
       return keep(project, computed, withDecision(settings, decision))
     },
@@ -1043,7 +1155,7 @@ export function createToday(deps: TodayDeps): Today {
         await placeDoubtful(project, await compute(project), input).catch((error: unknown) => {
           if (!isDomainError(error)) throw error
         })
-        const { threads, unjudged, evaluation, own } = await compute(project)
+        const { threads, unjudged, unjudgedSent, evaluation, own } = await compute(project)
         const mails = input.all ? threads.awaitingMe : unjudged
         // With nothing to weigh the run is skipped, but the day is marked as judged.
         const next =
@@ -1055,7 +1167,17 @@ export function createToday(deps: TodayDeps): Today {
         const kept = Object.fromEntries(
           Object.entries(next.mails).filter(([id]) => waiting.has(id)),
         )
-        const judged = { ...next, mails: kept, summary: [], prep: [] }
+        // The day a mail of the PM asks an answer by is a question of its own, to a small model:
+        // when it fails, the rule of the code tells when the mail waits.
+        const read = await judgeSent(project, unjudgedSent, next.sent, input).catch(
+          (error: unknown) => {
+            if (!isDomainError(error)) throw error
+            return next.sent
+          },
+        )
+        const awaited = new Set(threads.awaitingThem.map((mail) => mail.id))
+        const sent = Object.fromEntries(Object.entries(read).filter(([id]) => awaited.has(id)))
+        const judged = { ...next, mails: kept, sent, summary: [], prep: [] }
         await deps.store.saveEvaluation(project.folder, judged)
         // Why what comes first matters is a second question, asked on the mail just judged:
         // when it fails, the mail judged stays judged and the page says nothing more.
@@ -1075,6 +1197,13 @@ export function createToday(deps: TodayDeps): Today {
             if (!isDomainError(error)) throw error
           })
         }
+        // Then the mail of the colleagues: what it gives of what an open point waits for.
+        const { teamMails } = await compute(project)
+        await deps.mailClosing
+          ?.close(project, { mails: teamMails, ...input })
+          .catch((error: unknown) => {
+            if (!isDomainError(error)) throw error
+          })
         // What to bring to the meetings still to come is the last question, on all the rest.
         const prep = await prepare(project, await compute(project), input).catch(
           (error: unknown) => {

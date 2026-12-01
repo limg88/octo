@@ -131,6 +131,7 @@ const view = (overrides: Partial<View> = {}): View => ({
   ],
   evaluation: { at: '2026-11-16T09:02:00.000Z', model: 'claude-fake' },
   evaluationDue: false,
+  evaluationKey: '',
   toAssign: [],
   ownAddresses: ['pm@example.test'],
   addedAddresses: [],
@@ -1364,6 +1365,26 @@ describe('the page of the day', () => {
     expect(api.evaluateToday).toHaveBeenCalledTimes(2)
   })
 
+  it('asks Claude again in the day when a mail it has not read arrives, once for each', async () => {
+    const pages = [
+      view({ evaluationDue: true, evaluationKey: 'a' }),
+      view({ evaluationDue: true, evaluationKey: 'a' }),
+      view({ evaluationDue: true, evaluationKey: 'a b' }),
+    ]
+    let at = 0
+    const { api } = todayApi(view(), {
+      todayView: vi.fn(async () => ok(pages[Math.min(at++, pages.length - 1)] as View)),
+    })
+    render(<TodayView api={api} project={aurora} canJudge onOpenSection={() => {}} />)
+    await waitFor(() => expect(api.evaluateToday).toHaveBeenCalledTimes(1))
+    // The same mail still unread after the run: Claude is not asked in a loop.
+    fireEvent.click(await screen.findByRole('button', { name: text.readNow }))
+    await waitFor(() => expect(api.todayView).toHaveBeenCalledTimes(2))
+    expect(api.evaluateToday).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: text.readNow }))
+    await waitFor(() => expect(api.evaluateToday).toHaveBeenCalledTimes(2))
+  })
+
   it('works without Claude, and says when Claude cannot judge', async () => {
     const noClaude = todayApi(view({ evaluationDue: true }))
     render(
@@ -1484,6 +1505,21 @@ describe('the page of the day', () => {
         days: 6,
       }).title,
     ).toBe('Aspetti una risposta da luca@cliente.example · «Ambiente»')
+    // A mail of the PM that named a day says the day; one that named none, how long ago.
+    const waitingFor = (replyBy: string | null) =>
+      words({
+        kind: 'mail_waiting',
+        id: 'x',
+        path: '',
+        to: 'luca@cliente.example',
+        subject: 'Ambiente',
+        days: 6,
+        replyBy,
+      }).detail
+    expect(waitingFor('2026-11-13')).toBe(
+      'Avevi chiesto una risposta entro il 13/11/2026 e nessuno ha risposto.',
+    )
+    expect(waitingFor(null)).toBe('Hai scritto 6 giorni fa e nessuno ha risposto.')
     expect(
       words({ kind: 'hours', month: '2026-10', people: [], tieOutOk: false, duplicates: 2 }),
     ).toEqual({
@@ -2024,38 +2060,73 @@ describe('the day as a list with its detail', () => {
     expect(rows()).toHaveLength(1)
   })
 
-  it('keeps in view only what touches the PM, and counts apart the mail of others', async () => {
-    const follow = (key: string, why: 'someone_else' | 'everyone') =>
-      item(
-        key,
-        'watch',
-        {
-          kind: 'mail_follow',
-          id: key,
-          path: `Posta/${key}.md`,
-          from: 'Carla <carla@cliente.example>',
-          subject: key === 'di-luca' ? 'Ambiente di prova' : 'Recap del collaudo',
-          days: 1,
-          judgement: null,
-          why,
-          who: why === 'someone_else' ? 'Luca' : null,
-          conversation: key,
-          mails: 1,
-          recipients: 3,
+  it('keeps off the page the mail only followed and the mail a colleague answered, with why', async () => {
+    const followed = item(
+      'mail:c:di-luca',
+      'watch',
+      {
+        kind: 'mail_follow',
+        id: 'di-luca',
+        path: 'Posta/di-luca.md',
+        from: 'Carla <carla@cliente.example>',
+        subject: 'Ambiente di prova',
+        days: 1,
+        judgement: null,
+        why: 'someone_else',
+        who: 'Luca',
+        conversation: 'di-luca',
+        mails: 1,
+        recipients: 3,
+      },
+      { target: 'mail', setAsideBy: 'follow' },
+    )
+    const answered = (by: string): TodayItem => ({
+      ...mail,
+      key: `mail:${by}`,
+      setAsideBy: 'colleague',
+      facts: {
+        ...mail.facts,
+        judgement: {
+          importance: 'media',
+          reason: 'Chiede le credenziali.',
+          quote: 'ci mandi le credenziali',
+          quoteVerified: true,
+          deadline: null,
+          resolution: {
+            by,
+            path: 'Posta/risposta.md',
+            quote: 'le credenziali sono in allegato',
+            verified: true,
+          },
         },
-        { target: 'mail' },
-      )
+      } as TodayItem['facts'],
+    })
     const { api } = todayApi(
-      view({ items: [follow('di-luca', 'someone_else'), follow('a-tutti', 'everyone')] }),
+      view({
+        items: [bugs],
+        hiddenItems: [
+          { item: followed, state: 'followed', at: '2026-11-16', until: null },
+          { item: answered('Rossi, Mario'), state: 'resolved', at: '2026-11-16', until: null },
+          { item: answered(''), state: 'resolved', at: '2026-11-15', until: null },
+          { item: hours, state: 'done', at: '2026-11-13', until: null },
+        ],
+      }),
     )
     render(<TodayView api={api} project={aurora} canJudge onOpenSection={() => {}} />)
-    const watched = await screen.findByRole('list', { name: text.watch })
-    expect(watched.textContent).toContain('Recap del collaudo')
-    expect(watched.textContent).not.toContain('Ambiente di prova')
-    // The mail somebody else is to answer is one line, and a click away.
-    expect(screen.getByText(text.watchOthers(1))).toBeTruthy()
-    const others = screen.getByRole('list', { name: text.watchOthersList, hidden: true })
-    expect(others.textContent).toContain('Ambiente di prova')
+    // Nothing of it is on the page: neither among what is to do nor among what is watched.
+    await screen.findByRole('button', { name: text.hiddenButton(1, 2, 1) })
+    expect(screen.queryByText(/Ambiente di prova/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: text.hiddenButton(1, 2, 1) }))
+    const hidden = screen.getByRole('region', { name: text.hiddenTitle })
+    expect(hidden.textContent).toContain(text.hiddenStates.followed)
+    expect(hidden.textContent).toContain('Rivolta a Luca.')
+    expect(hidden.textContent).toContain('Risolto da Rossi, Mario')
+    expect(hidden.textContent).toContain('Risolto da un collega')
+    expect(hidden.textContent).toContain('Nella risposta: «le credenziali sono in allegato»')
+    // The PM takes back a mail that is followed by saying it is theirs.
+    fireEvent.click(within(hidden).getByRole('button', { name: /Ripristina: Da seguire/ }))
+    await waitFor(() => expect(api.setMailTurn).toHaveBeenCalledWith('p-1', followed.key, 'mine'))
+    expect(api.decideToday).not.toHaveBeenCalled()
     // What Claude judges and what Octo computes is explained behind «Dettagli», not in view.
     const details = screen.getByText(text.judgement.details).closest('details')
     expect(details?.open).toBe(false)
@@ -2180,12 +2251,6 @@ describe('the day as a list with its detail', () => {
         'Rivolta a Cristian Lena.',
       )
       expect(words(follow('data', 'someone_else')).detail).toBe('Rivolta a un’altra persona.')
-      expect(words(follow('piano', 'answered_by_own', { who: 'Rossi, Mario' })).detail).toBe(
-        'Ha già risposto Rossi, Mario.',
-      )
-      expect(words(follow('piano', 'answered_by_own')).detail).toBe(
-        'Ha già risposto uno dei nostri.',
-      )
       expect(words(follow('verbale', 'nobody')).detail).toBe('Non chiede nulla: è per conoscenza.')
       expect(words(follow('x', 'chosen')).detail).toBe('Hai detto tu che non tocca a te.')
       expect(words(follow('x', 'unjudged')).detail).toBe(
@@ -2198,25 +2263,40 @@ describe('the day as a list with its detail', () => {
       expect(reply('chosen')).toBe('Aspetta da oggi. Hai detto tu che tocca a te.')
     })
 
-    it('is taken as the PM’s own, or given away, with one click', async () => {
-      const followed = follow('recap', 'everyone', { judged: true })
-      const { api } = todayApi(view({ items: [hours, mail, followed] }))
+    it('is never among what is watched, and is taken as the PM’s own from what is away', async () => {
+      const followed = {
+        ...follow('recap', 'everyone', { judged: true }),
+        setAsideBy: 'follow' as const,
+      }
+      const { api } = todayApi(
+        view({
+          items: [hours, mail],
+          hiddenItems: [{ item: followed, state: 'followed', at: '2026-11-16', until: null }],
+        }),
+      )
       render(<TodayView api={api} project={aurora} canJudge onOpenSection={() => {}} />)
       // Only what is the PM's counts as mail to do.
       expect(
         (await screen.findByRole('button', { name: new RegExp(`^${text.groups.mail}`) }))
           .textContent,
       ).toContain('1')
-      const watched = screen.getByRole('list', { name: text.watch })
-      expect(within(watched).getByText('Da seguire: «Aurora: recap» · Racis, Claudia')).toBeTruthy()
+      expect(screen.queryByText('Da seguire: «Aurora: recap» · Racis, Claudia')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: text.hiddenButton(0, 0, 1) }))
       fireEvent.click(
-        within(watched).getByRole('button', {
-          name: `${text.mine}: Da seguire: «Aurora: recap» · Racis, Claudia`,
+        screen.getByRole('button', {
+          name: `${text.restore}: Da seguire: «Aurora: recap» · Racis, Claudia`,
         }),
       )
       await waitFor(() =>
         expect(api.setMailTurn).toHaveBeenCalledWith('p-1', 'mail:c:recap', 'mine'),
       )
+    })
+
+    it('says of a mail marked done that a new mail of its conversation brought it back', async () => {
+      const back: TodayItem = { ...mail, returned: { why: 'new_mail' } }
+      const { api } = todayApi(view({ items: [back] }))
+      render(<TodayView api={api} project={aurora} canJudge onOpenSection={() => {}} />)
+      expect(await screen.findByText(text.returned.newMail)).toBeTruthy()
     })
 
     it('lets the PM say a mail asked of them is not theirs, and says a failure', async () => {

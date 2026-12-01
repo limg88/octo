@@ -30,6 +30,22 @@ export type MailAddressee = (typeof MAIL_ADDRESSEES)[number]
 export const MAIL_TURNS = ['mine', 'not_mine'] as const
 export type MailTurn = (typeof MAIL_TURNS)[number]
 
+/**
+ * The mail of a colleague that gave what a conversation asked, as Claude read it: who wrote it,
+ * the words of it that say so, and whether the code found them in its file.
+ */
+export type MailResolution = { by: string; path: string; quote: string; verified: boolean }
+
+/** What Claude said of a mail of the PM that waits for an answer: the day it asks one by. */
+export type SentJudgement = {
+  /** The day the mail asks an answer by, `YYYY-MM-DD`; null when it names none. */
+  replyBy: string | null
+  /** The words of the mail that name the day, and whether the code found them in its file. */
+  quote: string
+  quoteVerified: boolean
+  judgedAt: string
+}
+
 /** What Claude said of a mail: a judgement, kept apart from what the code computed. */
 export type MailJudgement = {
   importance: Importance
@@ -48,6 +64,16 @@ export type MailJudgement = {
    * was asked, and then the mail is taken as one that asks.
    */
   asksAction?: boolean | undefined
+  /**
+   * The answer of a colleague that gave what was asked; null when Claude read none. Absent in
+   * what was judged before this was asked.
+   */
+  resolution?: MailResolution | null | undefined
+  /**
+   * When the latest mail of the conversation Claude was given was written: a later one, and the
+   * mail is judged again. Absent in what was judged before the conversation was given.
+   */
+  seenUntil?: string | undefined
   /** When Claude said so; absent in what was judged before this was kept. */
   judgedAt?: string | undefined
 }
@@ -55,13 +81,7 @@ export type MailJudgement = {
 /** Why a mail is the PM's to answer. */
 export type MailReplyWhy = 'only_me' | 'judged' | 'chosen'
 /** Why a mail the PM is written to is only followed. */
-export type MailFollowWhy =
-  | 'answered_by_own'
-  | 'someone_else'
-  | 'everyone'
-  | 'nobody'
-  | 'unjudged'
-  | 'chosen'
+export type MailFollowWhy = 'someone_else' | 'everyone' | 'nobody' | 'unjudged' | 'chosen'
 
 /** The people whose hours of a month do not add up. */
 export type HoursPersonFact = {
@@ -95,9 +115,14 @@ export type TodayFacts =
       conversation?: string
       /** How many mails of the conversation wait. */
       mails?: number
+      /** When the latest mail of the conversation was written. */
+      lastAt?: string
     }
   | {
-      /** A mail the PM is written to with others, that asks nothing of the PM: only followed. */
+      /**
+       * A mail the PM is written to with others, that asks nothing of the PM: only followed. It
+       * is never on the page: it is listed among what is set aside, with why.
+       */
       kind: 'mail_follow'
       id: string
       path: string
@@ -106,13 +131,24 @@ export type TodayFacts =
       days: number
       judgement: MailJudgement | null
       why: MailFollowWhy
-      /** Whom it is for or who took it up, when that is a person. */
+      /** Whom it is for, when that is a person. */
       who: string | null
       conversation: string
       mails: number
       recipients: number
+      /** When the latest mail of the conversation was written. */
+      lastAt?: string
     }
-  | { kind: 'mail_waiting'; id: string; path: string; to: string; subject: string; days: number }
+  | {
+      kind: 'mail_waiting'
+      id: string
+      path: string
+      to: string
+      subject: string
+      days: number
+      /** The day the mail asked an answer by, when Claude read one in words the code found. */
+      replyBy?: string | null
+    }
   | {
       kind: 'hours'
       month: string
@@ -180,6 +216,8 @@ export const COUNTED_KINDS: readonly TodayKind[] = [
 export type TodayReturn =
   | { why: 'later' }
   | { why: 'still'; since: string }
+  /** A mail arrived in a conversation the PM had marked done. */
+  | { why: 'new_mail' }
   | { why: 'worse'; was: number; now: number }
 
 /** One thing Octo tells the PM today: where it comes from and where it is put right. */
@@ -199,11 +237,15 @@ export type TodayItem = {
   dueBecause?: 'month_end' | 'sprint_end' | 'deadline'
   returned?: TodayReturn
   /**
-   * Who keeps the signal away without the PM having said so: Claude, for a mail it read as
-   * asking nothing, with words the code found in the mail.
+   * What keeps the signal off the page without the PM having said so: Claude, for a mail it read
+   * as asking nothing, with words the code found in the mail; a colleague, who answered with
+   * what was asked, in words the code found in the answer; or the mail being only followed.
    */
-  setAsideBy?: 'claude'
+  setAsideBy?: MailAside
 }
+
+export const MAIL_ASIDES = ['claude', 'colleague', 'follow'] as const
+export type MailAside = (typeof MAIL_ASIDES)[number]
 
 /** How fresh each source of the page is. */
 export type TodayFreshness = {
@@ -223,7 +265,7 @@ const BAND_ORDER: Readonly<Record<TodayBand, number>> = {
 const IMPORTANCE_ORDER: Readonly<Record<Importance, number>> = { alta: 0, media: 1, bassa: 2 }
 
 const importanceRank = (item: TodayItem): number =>
-  (item.facts.kind === 'mail_reply' || item.facts.kind === 'mail_follow') && item.facts.judgement
+  item.facts.kind === 'mail_reply' && item.facts.judgement
     ? IMPORTANCE_ORDER[item.facts.judgement.importance]
     : IMPORTANCE_ORDER.media
 
@@ -241,16 +283,6 @@ export function orderToday(items: readonly TodayItem[]): TodayItem[] {
       a.key.localeCompare(b.key),
   )
 }
-
-/** A mail followed that somebody else is to answer, or that asks nobody: not the PM's. */
-const NOT_THE_PMS: readonly MailFollowWhy[] = ['someone_else', 'answered_by_own', 'nobody']
-
-/**
- * Whether a thing only watched touches the PM. Everything of the project does, but a mail that
- * another person is to answer, that a colleague already took up, or that asks nothing.
- */
-export const touchesPm = (item: TodayItem): boolean =>
-  !(item.facts.kind === 'mail_follow' && NOT_THE_PMS.includes(item.facts.why))
 
 /** Signals shown before «the others»: few enough to be read every morning. */
 export const TODAY_LIMIT = 7

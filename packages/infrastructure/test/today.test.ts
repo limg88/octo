@@ -25,6 +25,7 @@ import {
   createSignInConfig,
   createSignInSetupStore,
   fixedPersonOf,
+  MAIL_JUDGE_PROMPT,
   parseEmlx,
 } from '../src/index.ts'
 import { type FakeEntra, startFakeEntra } from './support/fake-entra.ts'
@@ -241,6 +242,15 @@ describe('what the page of the day keeps', () => {
           until: '2026-11-18',
           weight: 2,
         },
+        {
+          key: 'mail:y',
+          kind: 'mail_reply' as const,
+          state: 'done' as const,
+          at: '2026-11-16',
+          until: null,
+          weight: 1,
+          seen: '2026-11-15T09:00:00.000Z',
+        },
       ],
       mutedKinds: ['meeting' as const],
       ownAddresses: ['pm@example.test'],
@@ -265,6 +275,21 @@ describe('what the page of the day keeps', () => {
           quoteVerified: true,
           deadline: null,
           asksAction: false,
+          resolution: {
+            by: 'Mario Rossi',
+            path: 'Posta/r.md',
+            quote: 'in allegato',
+            verified: true,
+          },
+          seenUntil: '2026-11-15T09:00:00.000Z',
+          judgedAt: '2026-11-16T09:00:00.000Z',
+        },
+      },
+      sent: {
+        y: {
+          replyBy: '2026-11-20',
+          quote: 'entro venerdì',
+          quoteVerified: true,
           judgedAt: '2026-11-16T09:00:00.000Z',
         },
       },
@@ -358,6 +383,13 @@ describe('Claude as the one who judges', () => {
     )
   mailFile('a-tutti.md', 'Ciao a tutti, di seguito il recap della sessione.')
   mailFile('a-carla.md', 'Carla, ci confermi la data del collaudo entro venerdì?')
+  mailFile('ci-guardo.md', 'Ciao Carla, ci guardo io e ti faccio sapere.')
+  mailFile('fatto.md', 'Carla, ecco la data: il collaudo è il 17 dicembre.')
+  const REPLY = {
+    from: 'Mario Rossi <m.rossi@fornitore.example>',
+    date: '2026-11-14T09:00:00.000Z',
+    team: true,
+  }
   const judge = createClaudeTodayJudge({
     command: process.execPath,
     prefixArgs: [join(here, 'fake-claude.mjs')],
@@ -369,13 +401,14 @@ describe('Claude as the one who judges', () => {
     const judged = await judge.mails({
       projectFolder: folder,
       mails: [
-        { id: 'a', path: 'mail.md', subject: 'Aurora: budget', to: PM, mails: 1 },
+        { id: 'a', path: 'mail.md', subject: 'Aurora: budget', to: PM, mails: 1, thread: [] },
         {
           id: 'b',
           path: 'non-c-e.md',
           subject: 'Aurora: saluti',
           to: `${PM}, altri@x.test`,
           mails: 2,
+          thread: [],
         },
         {
           id: 'c',
@@ -383,6 +416,7 @@ describe('Claude as the one who judges', () => {
           subject: 'Aurora: recap',
           to: `${PM}, altri@x.test`,
           mails: 1,
+          thread: [],
         },
         {
           id: 'd',
@@ -390,6 +424,12 @@ describe('Claude as the one who judges', () => {
           subject: 'Aurora: data',
           to: `${PM}, carla@x.test`,
           mails: 1,
+          thread: [
+            // A colleague who only promises, then one who gives what was asked.
+            { ...REPLY, id: 'r1', path: 'ci-guardo.md' },
+            { ...REPLY, id: 'r2', path: 'fatto.md' },
+            { ...REPLY, id: 'r3', path: 'fatto.md', team: false },
+          ],
         },
       ],
       pm: { name: 'Paola Verdi', addresses: [PM] },
@@ -405,20 +445,29 @@ describe('Claude as the one who judges', () => {
         addressee: 'me',
         addresseeName: null,
         asksAction: true,
+        resolvedBy: null,
       },
+      // Written to many and naming nobody: in doubt it is not the PM's.
       {
         id: 'b',
         importance: 'media',
         reason: expect.any(String),
         quote: '',
         deadline: null,
-        addressee: 'me',
+        addressee: 'everyone',
         addresseeName: null,
         asksAction: true,
+        resolvedBy: null,
       },
       // Whom a mail asks is read in its words: the whole group, or another person by name.
       expect.objectContaining({ id: 'c', addressee: 'everyone', addresseeName: null }),
-      expect.objectContaining({ id: 'd', addressee: 'someone_else', addresseeName: 'Carla' }),
+      // The answer of a colleague that gives what was asked is named, with its own words.
+      expect.objectContaining({
+        id: 'd',
+        addressee: 'someone_else',
+        addresseeName: 'Carla',
+        resolvedBy: { id: 'r2', quote: 'Carla, ecco la data: il collaudo è il 17 dicembre.' },
+      }),
     ])
     expect(models).toEqual(['claude-fake-default'])
     // Nothing to weigh: Claude is not run at all.
@@ -489,7 +538,9 @@ describe('Claude as the one who judges', () => {
     mailFile('grazie.md', 'Grazie a te per il lavoro di ieri, tutto a posto.')
     const [judged] = await judge.mails({
       projectFolder: folder,
-      mails: [{ id: 'g', path: 'grazie.md', subject: 'Aurora: grazie', to: PM, mails: 1 }],
+      mails: [
+        { id: 'g', path: 'grazie.md', subject: 'Aurora: grazie', to: PM, mails: 1, thread: [] },
+      ],
     })
     expect(judged).toMatchObject({
       id: 'g',
@@ -497,6 +548,61 @@ describe('Claude as the one who judges', () => {
       asksAction: false,
       quote: 'Grazie a te per il lavoro di ieri, tutto a posto.',
     })
+  })
+
+  it('R2: tells Claude that in doubt a mail is not the PM’s and asks nothing of them', () => {
+    expect(MAIL_JUDGE_PROMPT).toContain('When in doubt between "me" and another, never say "me"')
+    expect(MAIL_JUDGE_PROMPT).toContain('When in doubt say false')
+    expect(MAIL_JUDGE_PROMPT).not.toContain('say "me": a mail left unanswered')
+    expect(MAIL_JUDGE_PROMPT).not.toContain('When in doubt say true')
+    // An answer that only promises is none: in doubt the mail stays on the page.
+    expect(MAIL_JUDGE_PROMPT).toContain('When in doubt say null')
+  })
+
+  it('R6: reads the day a mail of the PM asks an answer by, in the words that name it', async () => {
+    mailFile('mia.md', 'Carla, mi confermi la data del collaudo entro venerdì 13 novembre?')
+    const sent = (id: string, path: string) => ({
+      id,
+      path,
+      subject: 'Aurora: data',
+      to: 'carla@x.test',
+      date: '2026-11-12T09:00:00.000Z',
+    })
+    expect(
+      await judge.replyBy?.({
+        projectFolder: folder,
+        mails: [sent('m', 'mia.md'), sent('n', 'a-tutti.md')],
+      }),
+    ).toEqual([
+      { id: 'm', replyBy: '2026-11-13', quote: 'entro venerdì 13 novembre' },
+      { id: 'n', replyBy: null, quote: '' },
+    ])
+    expect(await judge.replyBy?.({ projectFolder: '/non/esiste', mails: [] })).toEqual([])
+  })
+
+  it('R7: reads in the mail of a colleague what closes an open point, and opens none', async () => {
+    mailFile('credenziali.md', 'Carla, le credenziali di prova sono in allegato.')
+    const points = [
+      { id: 'p-1', title: 'Credenziali di prova', owner: '', due: null },
+      { id: 'p-2', title: 'Elenco dei casi', owner: 'Anna', due: '2026-11-20' },
+    ]
+    const mails = [
+      { ...REPLY, id: 'c', path: 'credenziali.md', subject: 'R: Aurora: ambiente' },
+      { ...REPLY, id: 'g', path: 'ci-guardo.md', subject: 'R: Aurora: casi' },
+    ]
+    const asked = { projectFolder: folder, day: '2026-11-16', points, mails }
+    expect(await judge.pointsInMail?.(asked)).toEqual([
+      {
+        id: 'p-1',
+        outcome: 'resolved',
+        said: 'Chiuso da una mail di Mario Rossi.',
+        path: 'credenziali.md',
+        quote: 'Carla, le credenziali di prova sono in allegato.',
+      },
+    ])
+    // Without points or without mail Claude is not run at all.
+    expect(await judge.pointsInMail?.({ ...asked, points: [] })).toEqual([])
+    expect(await judge.pointsInMail?.({ ...asked, mails: [] })).toEqual([])
   })
 
   it('says why what comes first matters, a sentence for a signal, and nothing for nothing', async () => {

@@ -1,5 +1,7 @@
 # Demo 29 — La posta che tocca a me, e quella che seguo soltanto
 
+> Dal 01/12/2026 (demo 86) le mail «Da seguire» non stanno più in «Da tenere d'occhio»: si trovano fra le «Messe da parte» con il motivo, e una mail a molti che non nomina nessuno non è più del PM. I passi qui sotto descrivono la pagina di prima.
+
 Durata: 4 minuti.
 
 ## Prerequisiti

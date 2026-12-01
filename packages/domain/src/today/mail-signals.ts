@@ -3,15 +3,21 @@ import {
   conversationOfMail,
   type DayMeeting,
   type MailThreads,
+  WAITING_AFTER_WORKDAYS,
+  WAITING_STOPS_AFTER_DAYS,
   type WaitingMail,
 } from '../mail/thread.ts'
-import type {
-  Importance,
-  MailFollowWhy,
-  MailJudgement,
-  MailReplyWhy,
-  MailTurn,
-  TodayItem,
+import { romeDateString } from '../rome-time.ts'
+import { workdaysBetween } from '../workdays.ts'
+import {
+  daysBetweenDays,
+  type MailAside,
+  type MailFollowWhy,
+  type MailJudgement,
+  type MailReplyWhy,
+  type MailTurn,
+  type SentJudgement,
+  type TodayItem,
 } from './model.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -22,18 +28,15 @@ const wholeDays = (from: string, now: Date): number =>
 
 export const mailKey = (id: string): string => `mail:${id}`
 
-/** A mail that matters as much as a mail can floats above the others that are only followed. */
-const FOLLOW_WEIGHT: Readonly<Record<Importance, number>> = { alta: 2000, media: 1000, bassa: 0 }
-
 /** The key of the signal of a conversation: a word of the PM on it holds for its next mail too. */
 export const conversationKey = (conversation: string): string => `mail:c:${conversation}`
 
 type Placing = { reply: MailReplyWhy } | { follow: MailFollowWhy; who: string | null }
 
 /**
- * Whose turn a mail is. The PM's own word comes first; then what is certain from the headers and
- * the conversation; then what Claude read in the mail. A mail written to many that nobody has
- * read yet is followed, never asked an answer of: the code cannot tell whom it asks.
+ * Whose turn a mail is. The PM's own word comes first; then what is certain from the headers;
+ * then what Claude read in the mail. A mail written to many is asked an answer of only when
+ * Claude read that it asks the PM: in doubt it is followed, and what is followed is off the page.
  */
 function placingOf(
   waiting: WaitingMail,
@@ -43,9 +46,6 @@ function placingOf(
   if (turn === 'mine') return { reply: 'chosen' }
   if (turn === 'not_mine') return { follow: 'chosen', who: null }
   if (waiting.addressing === 'only_me') return { reply: 'only_me' }
-  if (waiting.addressing === 'answered_by_own') {
-    return { follow: 'answered_by_own', who: waiting.answeredBy }
-  }
   const addressee = judgement?.addressee
   if (addressee === undefined) return { follow: 'unjudged', who: null }
   if (addressee === 'me') return { reply: 'judged' }
@@ -53,18 +53,37 @@ function placingOf(
 }
 
 /**
- * Whether Claude's word keeps a mail away: it read that the mail asks nothing of the PM, the
- * code found the words it quoted in the mail, and the PM did not say the mail is theirs. On
- * words the code did not find nothing is taken off the page.
+ * What keeps a mail off the page, when something does. The PM saying it is theirs comes before
+ * anything. Then a colleague who answered with what was asked, and Claude reading that the mail
+ * asks nothing: each only on words the code found, in the answer or in the mail. On words it did
+ * not find nothing is taken off. A mail only followed is off the page whatever was read of it.
  */
-const askingNothing = (judgement: MailJudgement | null, turn: MailTurn | undefined): boolean =>
-  judgement?.asksAction === false && judgement.quoteVerified && turn !== 'mine'
+function asideOf(
+  placing: Placing,
+  judgement: MailJudgement | null,
+  turn: MailTurn | undefined,
+): MailAside | null {
+  if (turn === 'mine') return null
+  if (judgement?.resolution?.verified) return 'colleague'
+  if (judgement?.asksAction === false && judgement.quoteVerified) return 'claude'
+  return 'follow' in placing ? 'follow' : null
+}
+
+/**
+ * Whether a mail of the PM is said to wait today: from the day it asked an answer by, or after
+ * a few working days when it names none, and for two weeks from then.
+ */
+function waitsOn(today: string, sentOn: string, replyBy: string | null): boolean {
+  const started =
+    replyBy === null ? workdaysBetween(sentOn, today) >= WAITING_AFTER_WORKDAYS : today >= replyBy
+  return started && daysBetweenDays(replyBy ?? sentOn, today) <= WAITING_STOPS_AFTER_DAYS
+}
 
 /**
  * The mail that waits for the PM, the mail the PM is only written to with others, and the mail
- * the PM waits on. That a mail waits and whom its headers name is computed; how much it matters
- * and whom its words ask is the judgement given, when there is one. A mail that is the PM's and
- * whose judgement names a day near enough is due today.
+ * the PM waits on. That a mail waits and whom its headers name is computed; how much it matters,
+ * whom its words ask and whether a colleague answered it is the judgement given, when there is
+ * one. A mail that is the PM's and whose judgement names a day near enough is due today.
  */
 export function mailItems(
   threads: MailThreads,
@@ -74,6 +93,8 @@ export function mailItems(
   tomorrow: string,
   /** The PM's word on whose turn a conversation is. */
   turns: Readonly<Record<string, MailTurn>> = {},
+  /** What Claude read in the mail of the PM that waits for an answer, by the id of the mail. */
+  sent: Readonly<Record<string, SentJudgement>> = {},
 ): TodayItem[] {
   const reply = threads.awaitingMe.map((mail): TodayItem => {
     const judgement = judgements[mail.id] ?? null
@@ -82,11 +103,14 @@ export function mailItems(
       conversation: conversationOfMail(mail),
       mails: 1,
       recipients: 1,
-      answeredBy: null,
+      fromTeam: false,
+      lastAt: mail.date,
+      thread: [],
     }
     const turn = turns[waiting.conversation]
     const placing = placingOf(waiting, judgement, turn)
-    const aside = askingNothing(judgement, turn) ? { setAsideBy: 'claude' as const } : {}
+    const by = asideOf(placing, judgement, turn)
+    const aside = by === null ? {} : { setAsideBy: by }
     const days = wholeDays(mail.date, now)
     const shared = {
       id: mail.id,
@@ -97,6 +121,7 @@ export function mailItems(
       judgement,
       conversation: waiting.conversation,
       mails: waiting.mails,
+      lastAt: waiting.lastAt,
     }
     // A mail to the PM alone is its own signal: what was said of the conversation before it
     // came does not put it away.
@@ -115,7 +140,7 @@ export function mailItems(
           who: placing.who,
           recipients: waiting.recipients,
         },
-        weight: days + (judgement ? FOLLOW_WEIGHT[judgement.importance] : 0),
+        weight: days,
         target: 'mail',
         asOf: mail.date,
         ...aside,
@@ -133,23 +158,31 @@ export function mailItems(
       ...aside,
     }
   })
-  const waiting = threads.awaitingThem.map((mail): TodayItem => {
+  const today = romeDateString(now)
+  const waiting = threads.awaitingThem.flatMap((mail): TodayItem[] => {
+    const judged = sent[mail.id]
+    // A day counts only when the code found in the mail the words that name it.
+    const replyBy = judged?.quoteVerified ? judged.replyBy : null
+    if (!waitsOn(today, romeDateString(new Date(mail.date)), replyBy)) return []
     const days = wholeDays(mail.date, now)
-    return {
-      key: `waiting:${mail.id}`,
-      band: 'watch',
-      facts: {
-        kind: 'mail_waiting',
-        id: mail.id,
-        path: mail.path,
-        to: mail.to,
-        subject: mail.subject,
-        days,
+    return [
+      {
+        key: `waiting:${mail.id}`,
+        band: 'watch',
+        facts: {
+          kind: 'mail_waiting',
+          id: mail.id,
+          path: mail.path,
+          to: mail.to,
+          subject: mail.subject,
+          days,
+          replyBy,
+        },
+        weight: days,
+        target: 'mail',
+        asOf: mail.date,
       },
-      weight: days,
-      target: 'mail',
-      asOf: mail.date,
-    }
+    ]
   })
   return [...reply, ...waiting]
 }
