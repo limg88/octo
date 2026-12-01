@@ -457,11 +457,8 @@ describe('what the PM decided on a signal', () => {
     }
     // The day after it has waited one day more: it is not worse, it stays away.
     expect(applyDecisions([waiting(1)], settings, '2026-11-17').items).toEqual([])
-    // Still unanswered after the days of grace: told again, as still open.
-    expect(applyDecisions([waiting(3)], settings, '2026-11-19').items[0]?.returned).toEqual({
-      why: 'still',
-      since: '2026-11-16',
-    })
+    // Still there after the days of grace: a mail marked done stays done.
+    expect(applyDecisions([waiting(3)], settings, '2026-11-19').items).toEqual([])
   })
 
   it('tells what went away by itself, and forgets what was marked done about it', () => {
@@ -1154,7 +1151,16 @@ describe('whose turn a mail is', () => {
       conversation: 'aurora: recap uat',
       mails: 3,
       recipients: 3,
-      answeredBy: null,
+      fromTeam: false,
+      lastAt: '2026-11-14T09:00:00Z',
+      thread: [
+        { id: 'primo', date: '2026-11-12T09:00:00Z', team: false },
+        { id: 'secondo', date: '2026-11-13T09:00:00Z', team: false },
+      ].map((mail) => ({
+        ...mail,
+        path: `Posta/2026-11/${mail.id}.md`,
+        from: 'Carla Bianchi <carla@cliente.example>',
+      })),
     })
     expect(threads.waiting.diretta).toMatchObject({
       addressing: 'only_me',
@@ -1200,9 +1206,10 @@ describe('whose turn a mail is', () => {
       NOW,
       ownPeople,
     )
+    // A colleague who wrote after it is told, not taken for an answer: that is read in the mail.
     expect(followed.waiting.primo).toMatchObject({
-      addressing: 'answered_by_own',
-      answeredBy: 'Mario Rossi',
+      addressing: 'among_many',
+      thread: [{ id: 'nostra', team: true }],
     })
     expect(senderName('"Rossi, Mario" <m.rossi@fornitore.example>')).toBe('Rossi, Mario')
 
@@ -1268,11 +1275,13 @@ describe('whose turn a mail is', () => {
     })
     expect(of('a-tutti')).toMatchObject({
       band: 'watch',
+      setAsideBy: 'follow',
       facts: { kind: 'mail_follow', why: 'everyone', who: null, recipients: 3, mails: 1 },
     })
     // A day asked of somebody else is not a day of the PM.
     expect(of('a-luca')).toMatchObject({
       band: 'watch',
+      setAsideBy: 'follow',
       facts: { kind: 'mail_follow', why: 'someone_else', who: 'Luca Neri' },
     })
     expect(of('a-luca')?.dueBecause).toBeUndefined()
@@ -1281,9 +1290,11 @@ describe('whose turn a mail is', () => {
     expect(of('vecchio-giudizio')?.facts).toMatchObject({ kind: 'mail_follow', why: 'unjudged' })
     expect(conversationKey('aurora: piano')).toBe('mail:c:aurora: piano')
 
-    // What only is followed and matters much comes first among what is watched.
-    const watched = orderToday(items).filter((item) => item.band === 'watch')
-    expect(watched[0]?.facts).toMatchObject({ id: 'a-tutti' })
+    // Only what is the PM's is on the page: what is followed is listed among what is away.
+    const page = applyDecisions(items, NO_TODAY_SETTINGS, MID_MONTH)
+    expect(page.items.map((item) => 'id' in item.facts && item.facts.id)).toEqual(['a-me', 'sola'])
+    expect(page.hiddenItems.every((hidden) => hidden.state === 'followed')).toBe(true)
+    expect(page.hiddenItems).toHaveLength(5)
   })
 
   it('puts the PM’s own word before the headers and before Claude', () => {
@@ -1298,21 +1309,6 @@ describe('whose turn a mail is', () => {
       { id: 'sola', kind: 'mail_follow', why: 'chosen' },
       { id: 'a-tutti', kind: 'mail_reply', why: 'chosen' },
     ])
-    // A conversation one of the own people took up is followed whatever Claude read in it.
-    const taken = {
-      ...threads,
-      waiting: {
-        ...threads.waiting,
-        'a-tutti': {
-          ...(threads.waiting['a-tutti'] as WaitingMail),
-          addressing: 'answered_by_own' as const,
-          answeredBy: 'Mario Rossi',
-        },
-      },
-    }
-    expect(
-      mailItems(taken, { 'a-tutti': judged('me') }, NOW, '2026-11-17')[1]?.facts,
-    ).toMatchObject({ kind: 'mail_follow', why: 'answered_by_own', who: 'Mario Rossi' })
     // A mail the code knows nothing of is taken as one among many.
     expect(mailItems({ ...threads, waiting: {} }, {}, NOW, '2026-11-17')[0]?.facts).toMatchObject({
       kind: 'mail_follow',
@@ -1366,7 +1362,15 @@ describe('the mail Claude reads as asking nothing', () => {
     awaitingMe: [stored({ id: 'm' })],
     awaitingThem: [],
     waiting: {
-      m: { addressing, conversation: 'c', mails: 1, recipients: 2, answeredBy: null },
+      m: {
+        addressing,
+        conversation: 'c',
+        mails: 1,
+        recipients: 2,
+        fromTeam: false,
+        lastAt: '2026-11-15T09:00:00Z',
+        thread: [],
+      },
     },
   })
   const judgement = (overrides: Partial<MailJudgement>): MailJudgement => ({

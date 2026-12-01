@@ -1,7 +1,9 @@
 import type { MeetingChoice } from '../meetings/place.ts'
+import { romeDateString } from '../rome-time.ts'
 import { workdaysBetween } from '../workdays.ts'
 import {
   COUNTED_KINDS,
+  type MailAside,
   type MailTurn,
   orderToday,
   type TodayItem,
@@ -23,6 +25,11 @@ export type TodayDecision = {
   until: string | null
   /** How bad the signal was when it was put away: worse than this, it comes back. */
   weight: number
+  /**
+   * For a mail to answer: when the latest mail of its conversation was written, as the PM saw it.
+   * Absent in what was decided before this was kept, and for any other signal.
+   */
+  seen?: string | undefined
 }
 
 /** What the PM keeps about the page of a project. */
@@ -115,6 +122,17 @@ function latest(decisions: readonly TodayDecision[]): Map<string, TodayDecision>
   return byKey
 }
 
+/**
+ * Whether a mail arrived in the conversation of a mail to answer since the PM marked it done.
+ * A decision that does not say what it had seen is told by its day.
+ */
+function newMailSince(lastAt: string | undefined, decision: TodayDecision): boolean {
+  if (lastAt === undefined) return false
+  return decision.seen === undefined
+    ? romeDateString(new Date(lastAt)) > decision.at
+    : Date.parse(lastAt) > Date.parse(decision.seen)
+}
+
 /** Why a signal put away shows again, or that it stays away. */
 function comesBack(
   item: TodayItem,
@@ -124,6 +142,11 @@ function comesBack(
   if (decision.state === 'muted') return 'hidden'
   if (decision.state === 'later') {
     return decision.until !== null && today < decision.until ? 'hidden' : { why: 'later' }
+  }
+  // A mail answered some other way stays done: only a new mail of its conversation reopens it,
+  // also while nobody has read whom the new mail asks.
+  if (item.facts.kind === 'mail_reply' || item.facts.kind === 'mail_follow') {
+    return newMailSince(item.facts.lastAt, decision) ? { why: 'new_mail' } : 'hidden'
   }
   // Only a weight that counts what is wrong tells better from worse: days that pass do not.
   if (COUNTED_KINDS.includes(item.facts.kind)) {
@@ -147,11 +170,22 @@ function judgedDay(item: TodayItem): string | null {
   return judged === undefined ? null : judged.slice(0, DAY_LENGTH)
 }
 
+/** What keeps a signal away when the PM did not say so, as the list of what is away tells it. */
+export const ASIDE_STATES = {
+  claude: 'claude',
+  colleague: 'resolved',
+  follow: 'followed',
+} as const satisfies Record<MailAside, string>
+export type AsideState = (typeof ASIDE_STATES)[MailAside]
+
 /** A signal that stays away today, with the decision that keeps it there. */
 export type HiddenItem = {
   item: TodayItem
-  /** What the PM decided, or `claude` when Claude read that the signal asks nothing. */
-  state: DecisionState | 'claude'
+  /**
+   * What the PM decided; or `claude` when Claude read that the signal asks nothing, `resolved`
+   * when a colleague answered with what was asked, `followed` when the mail is only followed.
+   */
+  state: DecisionState | AsideState
   /** The day the decision was taken. */
   at: string
   /** For `later`: the day it comes back. */
@@ -187,21 +221,26 @@ export function applyDecisions(
       ofMutedKind += 1
       continue
     }
-    if (item.setAsideBy === 'claude') {
-      hiddenItems.push({ item, state: 'claude', at: judgedDay(item) ?? today, until: null })
+    const aside = (by: MailAside): void => {
+      hiddenItems.push({ item, state: ASIDE_STATES[by], at: judgedDay(item) ?? today, until: null })
+    }
+    // What was read in the mail, with words found, comes before what the PM said of the row.
+    if (item.setAsideBy !== undefined && item.setAsideBy !== 'follow') {
+      aside(item.setAsideBy)
       continue
     }
     // A decision taken when the signal had another key is the decision on this signal.
     const decision =
       byKey.get(item.key) ??
       (item.formerKeys ?? []).map((key) => byKey.get(key)).find((found) => found !== undefined)
-    if (!decision) {
-      shown.push(item)
-      continue
-    }
-    const back = comesBack(item, decision, today)
-    if (back === 'hidden') {
+    const back = decision ? comesBack(item, decision, today) : null
+    if (decision && back === 'hidden') {
       hiddenItems.push({ item, state: decision.state, at: decision.at, until: decision.until })
+    } else if (item.setAsideBy === 'follow') {
+      // A mail only followed is never on the page, whatever would bring it back.
+      aside('follow')
+    } else if (back === null || back === 'hidden') {
+      shown.push(item)
     } else {
       shown.push({ ...item, returned: back, ...(back.why === 'later' ? { band: 'due' } : {}) })
     }

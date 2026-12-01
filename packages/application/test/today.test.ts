@@ -948,6 +948,8 @@ describe('the page of the day', () => {
         at: '2026-11-16',
         until: null,
         weight: 0,
+        // What the PM saw of the conversation when they said so.
+        seen: '2026-11-16T08:00:00.000Z',
       },
     ])
     const open = await today.decide(project, { key: 'mail:budget', state: 'open' })
@@ -1392,12 +1394,16 @@ describe('whose turn a mail is, on the page of the day', () => {
   }
   const kindOf = (view: TodayView, id: string) =>
     view.items.find((item) => 'id' in item.facts && item.facts.id === id)?.facts.kind
+  /** The kind of a mail that is off the page, among what is away. */
+  const asideKind = (view: TodayView, id: string) =>
+    view.hiddenItems.find((hidden) => 'id' in hidden.item.facts && hidden.item.facts.id === id)
+      ?.item.facts.kind
 
   it('follows a mail written to many until Claude reads whom it asks, and tells Claude who the PM is', async () => {
     const { today, requests } = withRecap('everyone')
     const before = await today.view(project)
     expect(kindOf(before, 'budget')).toBe('mail_reply')
-    expect(kindOf(before, 'recap')).toBe('mail_follow')
+    expect(asideKind(before, 'recap')).toBe('mail_follow')
     // A mail nobody read yet is worth a run, though it asks no answer for now.
     expect(before.evaluationDue).toBe(true)
 
@@ -1409,9 +1415,11 @@ describe('whose turn a mail is, on the page of the day', () => {
       subject: 'Aurora: recap UAT',
       to: 'Paola Verdi <pm@example.test>, Mario Rossi <m.rossi@fornitore.example>',
       mails: 1,
+      thread: [],
     })
-    const followed = after.items.find((item) => item.facts.kind === 'mail_follow')
-    expect(followed).toMatchObject({
+    // Followed, and so off the page: listed among what is away, with why.
+    expect(after.items.some((item) => item.facts.kind === 'mail_follow')).toBe(false)
+    expect(after.hiddenItems.find((hidden) => hidden.state === 'followed')?.item).toMatchObject({
       key: 'mail:c:aurora: recap uat',
       band: 'watch',
       facts: { why: 'everyone', judgement: { addressee: 'everyone', addresseeName: null } },
@@ -1439,7 +1447,8 @@ describe('whose turn a mail is, on the page of the day', () => {
     const [hidden] = (await today.view(project)).hiddenItems
     expect(hidden).toMatchObject({ item: { key: 'mail:c:aurora: recap uat' }, state: 'muted' })
     const back = await today.decide(project, { key: 'mail:c:aurora: recap uat', state: 'open' })
-    expect(back.hiddenItems).toEqual([])
+    // The PM's word is taken back: the mail is still only followed, and says so.
+    expect(back.hiddenItems.map((kept) => kept.state)).toEqual(['followed'])
     expect(store.settings.decisions).toEqual([])
   })
 
@@ -1673,9 +1682,9 @@ describe('whose turn a mail is, on the page of the day', () => {
     ])
     // A mail to the PM alone can be said not theirs: the conversation is then only followed.
     const notMine = await today.mailTurn(project, 'mail:budget', 'not_mine')
-    expect(kindOf(notMine, 'budget')).toBe('mail_follow')
+    expect(asideKind(notMine, 'budget')).toBe('mail_follow')
     const back = await today.mailTurn(project, 'mail:c:aurora: recap uat', null)
-    expect(kindOf(back, 'recap')).toBe('mail_follow')
+    expect(asideKind(back, 'recap')).toBe('mail_follow')
     // Only a signal of the mail that is on the page has a turn.
     await expect(today.mailTurn(project, 'mail:non-c-e', 'mine')).rejects.toThrow(
       'today_decision_invalid',
@@ -1684,5 +1693,367 @@ describe('whose turn a mail is, on the page of the day', () => {
     await expect(today.mailTurn(project, meeting?.key ?? '', 'mine')).rejects.toThrow(
       'today_decision_invalid',
     )
+  })
+})
+
+describe('the triage of the mail', () => {
+  const PM = 'Paola Verdi <pm@example.test>'
+  const CLIENT = 'Carla Bianchi <carla@cliente.example>'
+  const MARIO = 'Mario Rossi <m.rossi@fornitore.example>'
+  const MANY = `${PM}, ${MARIO}`
+  const mario = {
+    name: 'Mario Rossi',
+    role: '',
+    side: 'supplier' as const,
+    from: '',
+    to: '',
+    allocation: null,
+    note: '',
+  }
+  type Written = {
+    id: string
+    subject?: string
+    from?: string
+    to?: string
+    at: string
+    body: string
+  }
+  const SUBJECT = 'Aurora: ambiente di prova'
+  const pathOf = (id: string): string => `Posta/2026-11/${id}.md`
+  const written = (mail: Written): string =>
+    [
+      '---',
+      'tipo: "email"',
+      `oggetto: ${JSON.stringify(mail.subject ?? SUBJECT)}`,
+      `da: ${JSON.stringify(mail.from ?? CLIENT)}`,
+      `a: ${JSON.stringify(mail.to ?? MANY)}`,
+      'cc: ""',
+      `data: ${JSON.stringify(mail.at)}`,
+      `id: ${JSON.stringify(mail.id)}`,
+      '---',
+      '',
+      mail.body,
+    ].join('\n')
+  const REQUEST: Written = {
+    id: 'richiesta',
+    at: '2026-11-13T09:00:00.000Z',
+    body: 'Paola, ci mandi le credenziali dell’ambiente di prova.',
+  }
+  const ANSWER: Written = {
+    id: 'risposta',
+    subject: `R: ${SUBJECT}`,
+    from: MARIO,
+    to: CLIENT,
+    at: '2026-11-14T09:00:00.000Z',
+    body: 'Carla, le credenziali sono in allegato a questa mail.',
+  }
+  const said = (id: string, part: Partial<ProposedJudgement> = {}): ProposedJudgement => ({
+    id,
+    importance: 'media',
+    reason: 'Chiede le credenziali.',
+    quote: 'ci mandi le credenziali',
+    deadline: null,
+    addressee: 'me',
+    addresseeName: null,
+    asksAction: true,
+    resolvedBy: null,
+    ...part,
+  })
+
+  /** A project whose mail is only what is written here, with Mario on the team. */
+  function triage(
+    mails: Written[],
+    judge: Partial<TodayJudge> & {
+      judgement?: (mail: Parameters<TodayJudge['mails']>[0]['mails'][number]) => ProposedJudgement
+    } = {},
+    more: Partial<TodayDeps> = {},
+  ) {
+    const files: Record<string, string> = {}
+    const add = (mail: Written): void => {
+      files[pathOf(mail.id)] = written(mail)
+    }
+    mails.forEach(add)
+    const requests: Array<Parameters<TodayJudge['mails']>[0]> = []
+    const { judgement, ...methods } = judge
+    const made = setup({
+      judge: {
+        mails: async (request) => {
+          requests.push(request)
+          return request.mails.map((mail) => judgement?.(mail) ?? said(mail.id))
+        },
+        risks: async () => [],
+        summary: async () => [],
+        ...methods,
+      },
+      files: {
+        under: async (_folder, folder) =>
+          Object.keys(files).filter((path) => path.startsWith(`${folder}/`)),
+        readText: async (_folder, path) => files[path] ?? null,
+      },
+      evidence: {
+        read: async (_folder, path) =>
+          files[path] === undefined
+            ? { kind: 'missing' }
+            : { kind: 'found', text: files[path], modifiedAt: '' },
+      },
+      team: { get: async () => ({ people: [mario], periods: [] }) },
+      ...more,
+    })
+    return { ...made, requests, add }
+  }
+  const mailRows = (view: TodayView) =>
+    view.items.filter((item) => item.target === 'mail' && 'id' in item.facts)
+  const asideOf = (view: TodayView) =>
+    view.hiddenItems.map((hidden) => [
+      'id' in hidden.item.facts ? hidden.item.facts.id : '',
+      hidden.state,
+    ])
+
+  it('R1, R2: keeps a mail to many off the page and out of the count until it clearly asks the PM', async () => {
+    const { today } = triage([REQUEST], {
+      judgement: (mail) => said(mail.id, { addressee: 'everyone' }),
+    })
+    const before = await today.view(project)
+    expect(mailRows(before)).toEqual([])
+    expect(before.count).toBe(0)
+    expect(asideOf(before)).toEqual([['richiesta', 'followed']])
+    expect(before.hiddenItems[0]?.item.facts).toMatchObject({
+      kind: 'mail_follow',
+      why: 'unjudged',
+    })
+    // Nobody read it yet: that is worth a run of Claude, though it is not on the page.
+    expect(before.evaluationDue).toBe(true)
+    const after = await today.evaluate(project)
+    expect(mailRows(after)).toEqual([])
+    expect(after.count).toBe(0)
+    expect(after.hiddenItems[0]?.item.facts).toMatchObject({ kind: 'mail_follow', why: 'everyone' })
+    // The PM takes it back by saying it is theirs.
+    const mine = await today.mailTurn(project, after.hiddenItems[0]?.item.key ?? '', 'mine')
+    expect(mailRows(mine)).toMatchObject([{ facts: { kind: 'mail_reply', why: 'chosen' } }])
+  })
+
+  it('R3: takes off the page a mail a colleague answered, on words found in the answer', async () => {
+    const { today, requests, store } = triage([REQUEST, ANSWER], {
+      judgement: (mail) =>
+        said(mail.id, { resolvedBy: { id: 'risposta', quote: 'le credenziali sono in allegato' } }),
+    })
+    const view = await today.evaluate(project)
+    // Claude is given the mail that asks and what was written after it in the conversation.
+    expect(requests[0]?.mails).toEqual([
+      {
+        id: 'richiesta',
+        path: pathOf('richiesta'),
+        subject: SUBJECT,
+        to: MANY,
+        mails: 1,
+        thread: [
+          { id: 'risposta', path: pathOf('risposta'), from: MARIO, date: ANSWER.at, team: true },
+        ],
+      },
+    ])
+    expect(mailRows(view)).toEqual([])
+    expect(asideOf(view)).toEqual([['richiesta', 'resolved']])
+    expect(store.evaluation.mails.richiesta).toMatchObject({
+      resolution: {
+        by: 'Mario Rossi',
+        path: pathOf('risposta'),
+        quote: 'le credenziali sono in allegato',
+        verified: true,
+      },
+      seenUntil: ANSWER.at,
+    })
+    // The PM's word comes before: the mail is theirs again.
+    const back = await today.mailTurn(project, view.hiddenItems[0]?.item.key ?? '', 'mine')
+    expect(mailRows(back)).toHaveLength(1)
+  })
+
+  it('R3: leaves the row when the answer is partial, the words are not found, or it is no answer of the team', async () => {
+    const outcome = async (resolvedBy: { id: string; quote: string } | null) => {
+      const { today, store } = triage([REQUEST, ANSWER], {
+        judgement: (mail) => said(mail.id, { resolvedBy }),
+      })
+      const view = await today.evaluate(project)
+      return {
+        rows: mailRows(view).length,
+        resolution: store.evaluation.mails.richiesta?.resolution,
+      }
+    }
+    // «Ci guardo»: Claude reads no answer that gives what was asked.
+    expect(await outcome(null)).toEqual({ rows: 1, resolution: null })
+    expect(
+      await outcome({ id: 'risposta', quote: 'parole che nella risposta non ci sono' }),
+    ).toEqual({
+      rows: 1,
+      resolution: {
+        by: 'Mario Rossi',
+        path: pathOf('risposta'),
+        quote: 'parole che nella risposta non ci sono',
+        verified: false,
+      },
+    })
+    // The words are of the mail that asks, not of an answer: no mail of the team is named.
+    expect(await outcome({ id: 'richiesta', quote: 'ci mandi le credenziali' })).toEqual({
+      rows: 1,
+      resolution: null,
+    })
+  })
+
+  it('R4: judges a mail again when a mail arrives in its conversation after what Claude saw', async () => {
+    const { today, requests, add, store, at } = triage([REQUEST])
+    await today.evaluate(project)
+    await today.evaluate(project)
+    expect(requests).toHaveLength(1)
+    expect(store.evaluation.mails.richiesta?.seenUntil).toBe(REQUEST.at)
+    at('2026-11-17T09:00:00.000Z')
+    expect((await today.view(project)).evaluationDue).toBe(false)
+    add({ ...ANSWER, at: '2026-11-16T15:00:00.000Z' })
+    expect((await today.view(project)).evaluationDue).toBe(true)
+    await today.evaluate(project)
+    expect(requests).toHaveLength(2)
+    expect(requests[1]?.mails.map((mail) => [mail.id, mail.thread.length])).toEqual([
+      ['richiesta', 1],
+    ])
+    expect(store.evaluation.mails.richiesta?.seenUntil).toBe('2026-11-16T15:00:00.000Z')
+  })
+
+  it('R4: reads again a judgement kept before the conversation was given to Claude', async () => {
+    const { today, requests, store } = triage([REQUEST])
+    store.evaluation = {
+      ...NO_EVALUATION,
+      at: '2026-11-15T09:00:00.000Z',
+      mails: {
+        richiesta: {
+          importance: 'media',
+          reason: 'r',
+          quote: 'q',
+          quoteVerified: false,
+          deadline: null,
+          addressee: 'me',
+          asksAction: true,
+          judgedAt: '2026-11-15T09:00:00.000Z',
+        },
+      },
+    }
+    await today.evaluate(project)
+    expect(requests.map((request) => request.mails.map((mail) => mail.id))).toEqual([['richiesta']])
+  })
+
+  it('R5: a mail to answer marked done comes back only with a new mail of its conversation', async () => {
+    const { today, add, store, at } = triage([{ ...REQUEST, to: PM }])
+    const [row] = mailRows(await today.view(project))
+    await today.decide(project, { key: row?.key ?? '', state: 'done' })
+    expect(store.settings.decisions).toMatchObject([{ state: 'done', seen: REQUEST.at }])
+    // A week later, well past the days of grace: still done.
+    at('2026-11-23T09:00:00.000Z')
+    const later = await today.view(project)
+    expect(mailRows(later)).toEqual([])
+    expect(asideOf(later)).toEqual([['richiesta', 'done']])
+    add({ ...ANSWER, at: '2026-11-23T08:00:00.000Z' })
+    expect(mailRows(await today.view(project))).toMatchObject([{ returned: { why: 'new_mail' } }])
+  })
+
+  const MINE: Written = {
+    id: 'mia',
+    subject: 'Aurora: data del collaudo',
+    from: PM,
+    to: CLIENT,
+    // A Thursday: on Monday two working days have passed.
+    at: '2026-11-12T09:00:00.000Z',
+    body: 'Carla, mi confermi la data del collaudo entro venerdì 13 novembre?',
+  }
+
+  it('R6: tells a mail of the PM that waits from the day it asks an answer by, as Claude read it', async () => {
+    const asked: Array<{ model: string | null | undefined; ids: string[] }> = []
+    const { today, store } = triage([MINE], {
+      replyBy: async (request) => {
+        asked.push({ model: request.model, ids: request.mails.map((mail) => mail.id) })
+        return [{ id: 'mia', replyBy: '2026-11-13', quote: 'entro venerdì 13 novembre' }]
+      },
+    })
+    const before = await today.view(project)
+    expect(mailRows(before)).toEqual([])
+    // A mail of the PM nobody read the day of is worth a run.
+    expect(before.evaluationDue).toBe(true)
+    const view = await today.evaluate(project)
+    expect(asked).toEqual([{ model: SMALL_MODEL, ids: ['mia'] }])
+    expect(mailRows(view)).toMatchObject([
+      { key: 'waiting:mia', facts: { kind: 'mail_waiting', replyBy: '2026-11-13' } },
+    ])
+    expect(store.evaluation.sent.mia).toEqual({
+      replyBy: '2026-11-13',
+      quote: 'entro venerdì 13 novembre',
+      quoteVerified: true,
+      judgedAt: NOW.toISOString(),
+    })
+    // Read once: the mail does not change.
+    await today.evaluate(project, { all: true })
+    expect(asked).toHaveLength(1)
+  })
+
+  it('R6: falls back on the three working days without a day found in the mail', async () => {
+    const shownWith = async (judge: Partial<TodayJudge>, now = NOW.toISOString()) => {
+      const { today, at, store } = triage([MINE], judge)
+      at(now)
+      const view = await today.evaluate(project)
+      return { rows: mailRows(view).length, sent: store.evaluation.sent.mia }
+    }
+    const reply = (replyBy: string | null, quote: string) => ({
+      replyBy: async () => [
+        { id: 'mia', replyBy, quote },
+        { id: 'altra', replyBy, quote },
+      ],
+    })
+    // Words that are not in the mail: the day does not count.
+    expect(await shownWith(reply('2026-11-13', 'entro giovedì'))).toMatchObject({
+      rows: 0,
+      sent: { replyBy: '2026-11-13', quoteVerified: false },
+    })
+    // A day before the mail was written, or that is no day, is none.
+    expect((await shownWith(reply('2026-11-01', 'entro venerdì 13 novembre'))).sent?.replyBy).toBe(
+      null,
+    )
+    expect((await shownWith(reply('venerdì', 'entro venerdì 13 novembre'))).sent?.replyBy).toBe(
+      null,
+    )
+    // No judge of the days, or one that fails: the rule of the code, on Tuesday.
+    expect(await shownWith({})).toEqual({ rows: 0, sent: undefined })
+    expect((await shownWith({}, '2026-11-17T09:00:00.000Z')).rows).toBe(1)
+    const failing = {
+      replyBy: async (): Promise<never> => {
+        throw new DomainError('agent_failed')
+      },
+    }
+    expect((await shownWith(failing, '2026-11-17T09:00:00.000Z')).rows).toBe(1)
+    const broken = {
+      replyBy: async (): Promise<never> => {
+        throw new Error('boom')
+      },
+    }
+    await expect(shownWith(broken)).rejects.toThrow('boom')
+  })
+
+  it('R7: gives the mail of the colleagues to who closes the open points, after the mail is judged', async () => {
+    const given: string[][] = []
+    let fails: Error | null = null
+    const { today } = triage(
+      [REQUEST, ANSWER, MINE],
+      {},
+      {
+        mailClosing: {
+          close: async (_project, input) => {
+            given.push(input.mails.map((mail) => mail.id))
+            if (fails) throw fails
+            return NO_OPEN_POINTS
+          },
+        },
+      },
+    )
+    await today.evaluate(project)
+    // Neither the mail of the client nor the PM's own: only what a colleague wrote.
+    expect(given).toEqual([['risposta']])
+    fails = new DomainError('agent_failed')
+    await expect(today.evaluate(project)).resolves.toBeDefined()
+    fails = new Error('boom')
+    await expect(today.evaluate(project)).rejects.toThrow('boom')
   })
 })

@@ -22,6 +22,7 @@ import {
   createGlossary,
   createHours,
   createKeepWork,
+  createMailClosing,
   createMeetings,
   createModels,
   createOpenPoints,
@@ -769,9 +770,18 @@ function start(seatEnv: Record<string, string | undefined>): void {
     liveSources,
     pm: () => identity()?.name ?? null,
   })
+  const mailClosing = createMailClosing({
+    points,
+    judge,
+    evidence,
+    clock,
+    models: chosenModels,
+    liveSources,
+  })
   const today = createToday({
     points,
     closing,
+    mailClosing,
     reader,
     hours,
     forecasts,

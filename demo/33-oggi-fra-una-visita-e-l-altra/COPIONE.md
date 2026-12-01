@@ -1,5 +1,7 @@
 # Demo 33 — Fra una visita e l'altra: novità, contatore, prossima lettura, notifica
 
+> Dal 01/12/2026 (demo 86) le mail «Da seguire» non stanno più in «Da tenere d'occhio»: al passo 4 l'etichetta «Nuovo» si vede solo sulle mail a cui rispondere.
+
 Durata: 5 minuti. Incremento D di `docs/oggi-revisione.md`.
 
 ## Prerequisiti
