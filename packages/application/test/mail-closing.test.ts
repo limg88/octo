@@ -23,7 +23,7 @@ const ANSWER_TEXT = 'Carla, le credenziali sono in allegato a questa mail.'
 const mail = (overrides: Partial<StoredMail> & Pick<StoredMail, 'id'>): StoredMail => ({
   path: `Posta/2026-11/${overrides.id}.md`,
   subject: 'R: Aurora: ambiente di prova',
-  from: 'Mario Rossi <m.rossi@fornitore.example>',
+  from: 'Mario Rossi <m.rossi@example.test>',
   to: 'Carla Bianchi <carla@cliente.example>',
   cc: '',
   date: '2026-11-14T09:00:00.000Z',

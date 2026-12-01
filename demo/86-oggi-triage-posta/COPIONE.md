@@ -7,7 +7,7 @@ Durata: 5 minuti. Progetto sintetico «Aurora», cartella di Mail finta, Claude 
 
 ## Prerequisiti
 - Node 24, pnpm 12, due terminali.
-- Nessun accesso a Claude né alla posta vera. Chi entra è già «Paola Verdi»; «Rossi Mario» è della squadra, Carla Bianchi e Luca Neri sono del cliente.
+- Nessun accesso a Claude né alla posta vera. Chi entra è già «Paola Verdi»; «Rossi Mario» è della squadra e scrive dallo stesso dominio di Paola (conta come collega solo chi è in elenco e scrive da un dominio del PM), Carla Bianchi e Luca Neri sono del cliente.
 - Il Claude finto legge la prima riga di ogni mail: un nome seguito da una virgola dice a chi è rivolta; una mail a molti che non nomina nessuno è «nel dubbio»; una risposta con «ecco» o «in allegato» dà quanto richiesto, «ci guardo» no; «entro martedì 1 dicembre» è una data.
 
 ## Che cosa c'è nella posta finta

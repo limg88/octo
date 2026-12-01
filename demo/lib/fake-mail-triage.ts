@@ -28,7 +28,7 @@ const hoursAgo = (hours: number): Date => new Date(Date.now() - hours * HOUR_MS)
 const PM = 'Paola Verdi <pm@example.test>'
 const CLIENT = 'Carla Bianchi <carla@cliente.example>'
 const TECH = 'Luca Neri <luca@cliente.example>'
-const OURS = 'Rossi Mario <m.rossi@fornitore.example>'
+const OURS = 'Rossi Mario <m.rossi@example.test>'
 const MANY = `${PM}, ${OURS}, ${TECH}`
 const INBOX = 'Posta in arrivo'
 const SENT = 'Posta inviata'

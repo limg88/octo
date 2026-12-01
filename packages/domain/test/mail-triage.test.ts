@@ -7,6 +7,7 @@ import {
   type MailJudgement,
   type MailThreads,
   mailItems,
+  mailOfTeam,
   mailThreads,
   NO_OPEN_POINTS,
   NO_TODAY_SETTINGS,
@@ -30,7 +31,7 @@ const TODAY = '2026-11-16'
 const TOMORROW = '2026-11-17'
 const OWN = ['pm@example.test']
 const TEAM = new Set([personKey('Mario Rossi')])
-const MANY = 'Paola Verdi <pm@example.test>, Mario Rossi <m.rossi@fornitore.example>'
+const MANY = 'Paola Verdi <pm@example.test>, Mario Rossi <m.rossi@example.test>'
 
 const stored = (overrides: Partial<StoredMail> & Pick<StoredMail, 'id'>): StoredMail => ({
   path: `Posta/2026-11/${overrides.id}.md`,
@@ -67,7 +68,7 @@ const request = stored({ id: 'richiesta' })
 const answer = stored({
   id: 'risposta',
   subject: 'R: Aurora: ambiente di prova',
-  from: 'Mario Rossi <m.rossi@fornitore.example>',
+  from: 'Mario Rossi <m.rossi@example.test>',
   to: 'Carla Bianchi <carla@cliente.example>',
   date: '2026-11-14T09:00:00Z',
 })
@@ -178,6 +179,30 @@ describe('R3: a mail a colleague answered with what was asked', () => {
     const client = { ...answer, from: 'Luca Neri <luca@cliente.example>' }
     const other = mailThreads([request, client], OWN, NOW, TEAM)
     expect(teamReply(request, other.waiting.richiesta as WaitingMail, 'risposta')).toBeNull()
+  })
+})
+
+describe('who counts as a colleague in the mail', () => {
+  const impostor = {
+    ...answer,
+    id: 'falsa',
+    from: 'Mario Rossi <mario.rossi@altrove.example>',
+  }
+
+  it('is one of the team who writes from a domain of the PM, not whoever bears the name', () => {
+    const threads = mailThreads([request, impostor], OWN, NOW, TEAM)
+    const waiting = threads.waiting.richiesta as WaitingMail
+    expect(waiting.thread).toMatchObject([{ id: 'falsa', team: false }])
+    expect(teamReply(request, waiting, 'falsa')).toBeNull()
+    expect(mailOfTeam([request, answer, impostor], OWN, TEAM).map((mail) => mail.id)).toEqual([
+      'risposta',
+    ])
+    // The domain is told whatever its case, and any address of the PM gives one.
+    const shouting = { ...answer, from: 'Mario Rossi <M.ROSSI@EXAMPLE.TEST>' }
+    expect(mailOfTeam([shouting], OWN, TEAM)).toHaveLength(1)
+    expect(mailOfTeam([impostor], [...OWN, 'paola@altrove.example'], TEAM)).toHaveLength(1)
+    // An invitation is not a mail a colleague wrote to say something.
+    expect(mailOfTeam([{ ...answer, invite: 'REQUEST' }], OWN, TEAM)).toEqual([])
   })
 })
 

@@ -1699,7 +1699,7 @@ describe('whose turn a mail is, on the page of the day', () => {
 describe('the triage of the mail', () => {
   const PM = 'Paola Verdi <pm@example.test>'
   const CLIENT = 'Carla Bianchi <carla@cliente.example>'
-  const MARIO = 'Mario Rossi <m.rossi@fornitore.example>'
+  const MARIO = 'Mario Rossi <m.rossi@example.test>'
   const MANY = `${PM}, ${MARIO}`
   const mario = {
     name: 'Mario Rossi',

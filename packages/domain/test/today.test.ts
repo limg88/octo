@@ -1197,7 +1197,7 @@ describe('whose turn a mail is', () => {
         stored({
           id: 'nostra',
           subject: 'R: Aurora: recap UAT',
-          from: 'Mario Rossi <m.rossi@fornitore.example>',
+          from: 'Mario Rossi <m.rossi@example.test>',
           to: 'Luca Neri <luca@cliente.example>',
           date: '2026-11-13T09:00:00Z',
         }),

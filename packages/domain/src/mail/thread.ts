@@ -62,7 +62,7 @@ export type ThreadMail = {
   path: string
   from: string
   date: string
-  /** Whether one of the supplier's own people wrote it, the PM aside. */
+  /** Whether one of the supplier's own people wrote it, from a domain of the PM, the PM aside. */
   team: boolean
 }
 
@@ -83,12 +83,22 @@ export type WaitingMail = {
   thread: ThreadMail[]
 }
 
-/** Whether one of the supplier's own people wrote a mail, the PM aside. */
-const writtenByTeam = (
+const domainOf = (address: string): string => address.slice(address.lastIndexOf('@') + 1)
+
+/**
+ * Whether one of the supplier's own people wrote a mail, the PM aside. The name alone is not
+ * enough, since anybody can write under a name: the mail has to come from a domain of the PM's
+ * own addresses.
+ */
+function writtenByTeam(
   mail: StoredMail,
   own: ReadonlySet<string>,
   ownPeople: ReadonlySet<string>,
-): boolean => !isFrom(mail, own) && ownPeople.has(personKey(senderName(mail.from)))
+): boolean {
+  if (isFrom(mail, own) || !ownPeople.has(personKey(senderName(mail.from)))) return false
+  const domains = new Set([...own].map(domainOf))
+  return addressesIn(mail.from).some((address) => domains.has(domainOf(address)))
+}
 
 /** The mail the supplier's own people wrote, the PM's aside: what a colleague said, to anybody. */
 export function mailOfTeam(
