@@ -194,11 +194,13 @@ export type TodayView = {
   /** When Claude last judged and with which model; the judgements sit on the mail signals. */
   evaluation: { at: string | null; model: string | null }
   /**
-   * True when nothing was judged today and there is something to ask Claude: a mail that waits
-   * and it has not read, or not since a mail arrived in its conversation; a mail of the PM it has
-   * not read the day of; or signals that come first and it has not said why.
+   * True when there is something to ask Claude. At any time of the day: a mail that waits and it
+   * has not read, or not since a mail arrived in its conversation. Once a day: a mail of the PM
+   * it has not read the day of, or signals that come first and it has not said why.
    */
   evaluationDue: boolean
+  /** What tells this wait from another: the mail Claude has not read. The page asks once for each. */
+  evaluationKey: string
   /**
    * The meetings of these days and the recordings nobody could tell as of the project: they are
    * not on the page, and wait here for the PM's word.
@@ -707,6 +709,12 @@ export function createToday(deps: TodayDeps): Today {
         .filter((hidden) => !byPm.includes(hidden.state))
         .flatMap((hidden) => mailIdOf(hidden.item)),
     ])
+    // A mail nobody read is off the page while it is in doubt: it is read at once, not the day
+    // after.
+    const toRead = computed.unjudged
+      .filter((mail) => worthReading.has(mail.id))
+      .map((mail) => mail.id)
+      .sort()
     const first = nowItems(computed.page.items, computed.now)
     const firstKeys = new Set(first.map((entry) => entry.item.key))
     return {
@@ -744,13 +752,14 @@ export function createToday(deps: TodayDeps): Today {
       freshness: computed.freshness,
       evaluation: { at: computed.evaluation.at, model: computed.evaluation.model },
       evaluationDue:
-        !computed.judgedToday &&
-        (first.length > 0 ||
-          computed.closing.unread > 0 ||
-          computed.toAssign.some(doubtful) ||
-          (deps.reader !== undefined && upcoming(computed).length > 0) ||
-          (deps.judge.replyBy !== undefined && computed.unjudgedSent.length > 0) ||
-          computed.unjudged.some((mail) => worthReading.has(mail.id))),
+        toRead.length > 0 ||
+        (!computed.judgedToday &&
+          (first.length > 0 ||
+            computed.closing.unread > 0 ||
+            computed.toAssign.some(doubtful) ||
+            (deps.reader !== undefined && upcoming(computed).length > 0) ||
+            (deps.judge.replyBy !== undefined && computed.unjudgedSent.length > 0))),
+      evaluationKey: toRead.join(' '),
       toAssign: computed.toAssign,
       ownAddresses: computed.own,
       addedAddresses: computed.settings.ownAddresses,

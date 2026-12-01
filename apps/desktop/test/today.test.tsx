@@ -131,6 +131,7 @@ const view = (overrides: Partial<View> = {}): View => ({
   ],
   evaluation: { at: '2026-11-16T09:02:00.000Z', model: 'claude-fake' },
   evaluationDue: false,
+  evaluationKey: '',
   toAssign: [],
   ownAddresses: ['pm@example.test'],
   addedAddresses: [],
@@ -1362,6 +1363,26 @@ describe('the page of the day', () => {
     expect(screen.getByText(`${text.judgement.title}: ${text.judgement.none}`)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: text.judgement.update }))
     expect(api.evaluateToday).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks Claude again in the day when a mail it has not read arrives, once for each', async () => {
+    const pages = [
+      view({ evaluationDue: true, evaluationKey: 'a' }),
+      view({ evaluationDue: true, evaluationKey: 'a' }),
+      view({ evaluationDue: true, evaluationKey: 'a b' }),
+    ]
+    let at = 0
+    const { api } = todayApi(view(), {
+      todayView: vi.fn(async () => ok(pages[Math.min(at++, pages.length - 1)] as View)),
+    })
+    render(<TodayView api={api} project={aurora} canJudge onOpenSection={() => {}} />)
+    await waitFor(() => expect(api.evaluateToday).toHaveBeenCalledTimes(1))
+    // The same mail still unread after the run: Claude is not asked in a loop.
+    fireEvent.click(await screen.findByRole('button', { name: text.readNow }))
+    await waitFor(() => expect(api.todayView).toHaveBeenCalledTimes(2))
+    expect(api.evaluateToday).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: text.readNow }))
+    await waitFor(() => expect(api.evaluateToday).toHaveBeenCalledTimes(2))
   })
 
   it('works without Claude, and says when Claude cannot judge', async () => {

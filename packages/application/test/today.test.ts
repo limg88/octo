@@ -1916,6 +1916,36 @@ describe('the triage of the mail', () => {
     expect(store.evaluation.mails.richiesta?.seenUntil).toBe('2026-11-16T15:00:00.000Z')
   })
 
+  it('asks Claude again the same day for a mail that arrived after it judged, once for that mail', async () => {
+    const { today, add } = triage([REQUEST])
+    const judged = await today.evaluate(project)
+    expect([judged.evaluationDue, judged.evaluationKey]).toEqual([false, ''])
+    add({
+      id: 'listino',
+      subject: 'Aurora: listino',
+      at: '2026-11-16T08:30:00.000Z',
+      body: 'Vi giro il listino aggiornato.',
+    })
+    // Off the page until it is read: so it is read at once, not the day after.
+    const view = await today.view(project)
+    expect([view.evaluationDue, view.evaluationKey]).toEqual([true, 'listino'])
+    const again = await today.evaluate(project)
+    expect([again.evaluationDue, again.evaluationKey]).toEqual([false, ''])
+    // A mail the PM put away is not worth a run, whenever it came.
+    add({
+      ...REQUEST,
+      id: 'diretta',
+      subject: 'Aurora: firma',
+      to: PM,
+      at: '2026-11-16T08:40:00.000Z',
+    })
+    const row = mailRows(await today.view(project)).find(
+      (item) => 'id' in item.facts && item.facts.id === 'diretta',
+    )
+    const muted = await today.decide(project, { key: row?.key ?? '', state: 'muted' })
+    expect([muted.evaluationDue, muted.evaluationKey]).toEqual([false, ''])
+  })
+
   it('R4: reads again a judgement kept before the conversation was given to Claude', async () => {
     const { today, requests, store } = triage([REQUEST])
     store.evaluation = {

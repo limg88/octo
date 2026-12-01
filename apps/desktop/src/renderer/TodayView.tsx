@@ -256,9 +256,9 @@ export function TodayView({
   )
 
   /**
-   * Reads the page again. Claude is asked by the page itself once a day for a project, the first
-   * time a mail it has not weighed waits there: at the opening, or after a reading brought it.
-   * Later in the day it is asked again only when a recorded meeting it has not read came in.
+   * Reads the page again. Claude is asked by the page itself once a day for a project, and again
+   * in the day each time a mail it has not weighed waits there: at the opening, or after a
+   * reading brought it. A recorded meeting it has not read asks it again too.
    */
   const load = useCallback(async () => {
     const projectId = project.id
@@ -268,7 +268,7 @@ export function TodayView({
     show(result.value)
     void askNextReading()
     if (!canJudge || busy.current) return
-    const mark = `${projectId}:${result.value.day}`
+    const mark = `${projectId}:${result.value.day}:${result.value.evaluationKey}`
     if (result.value.evaluationDue && asked.current !== mark) {
       asked.current = mark
       // The evaluation of the day reads the recorded meetings too.

@@ -54,9 +54,9 @@ Nel registro ci sono due open point: «Credenziali dell'ambiente di prova al cli
    ```bash
    bash demo/86-oggi-triage-posta/run.sh nuova
    ```
-   In Octo premi «Leggi ora», poi in fondo «Aggiorna la valutazione».
-   Atteso: torna «Rispondi a Carla Bianchi · «R: Aurora: elenco dei casi di prova»», con la nota «L'avevi segnata come fatta: nella conversazione è arrivata una mail nuova.». Fra «Leggi ora» e «Aggiorna la valutazione» la mail nuova è fra le messe da parte come «Non tocca a te — Claude non l'ha ancora letta».
-   Dimostra (R5, R4): una mail fatta torna solo per una mail nuova nella conversazione, e la mail viene giudicata di nuovo.
+   In Octo premi «Leggi ora» e aspetta qualche secondo: la pagina chiede da sola a Claude di leggere la mail appena arrivata.
+   Atteso: torna «Rispondi a Carla Bianchi · «R: Aurora: elenco dei casi di prova»», con la nota «L'avevi segnata come fatta: nella conversazione è arrivata una mail nuova.».
+   Dimostra (R5, R4): una mail fatta torna solo per una mail nuova nella conversazione; una mail che Claude non ha ancora letto viene letta subito, anche se la valutazione del giorno c'è già stata.
 
 ## Che cosa non si vede in cinque minuti
 - Che una mail segnata fatta **non** torni dopo i giorni di grazia, e che «in attesa di risposta» smetta dopo 14 giorni: servono giorni di calendario. Li provano i test:
