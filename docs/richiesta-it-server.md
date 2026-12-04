@@ -12,7 +12,7 @@ Octo è l'applicazione interna che aiuta i project manager a tenere il filo di u
 
 In breve: un servizio in container (API, un processo che fa le letture pianificate, un database PostgreSQL, un volume con le cartelle dei progetti), una web app servita dallo stesso servizio, e l'app desktop che diventa un client. Si entra solo con l'accesso aziendale (Entra ID); il servizio non conserva password.
 
-Ci servono cinque cose. Per ciascuna diciamo che cosa chiediamo e che cosa ci basta sapere se la risposta è no.
+Ci servono sei cose. Per ciascuna diciamo che cosa chiediamo e che cosa ci basta sapere se la risposta è no.
 
 **1. Registrazione in Entra ID**
 
@@ -55,6 +55,17 @@ Indirizzo e credenziale del provider sono configurazione del servizio: cambiarli
 **5. Posta su Windows**
 
 Resta valida la richiesta già mandata il [data] (`Mail.Read` delegato per il nuovo Outlook). Con il servizio cambierebbe solo dove finisce la posta scelta dal project manager; la corrispondenza personale continua a non lasciare il computer.
+
+**6. La sandbox dei calcoli**
+
+Alcune risposte e alcuni deliverable fanno calcoli (somme di ore, tabelle da un foglio Excel): li esegue uno script Python, scritto da Octo o dal modello, che deve girare isolato. Usiamo gVisor (`runsc`, licenza Apache-2.0): un contenitore per ogni calcolo, radice in sola lettura, una cartella di lavoro nuova buttata alla fine, utente non root, nessuna rete, limiti di tempo, memoria, uscita e file. Nessun segreto entra nel contenitore.
+
+Chiediamo:
+
+- `runsc` installato sull'host (pacchetto del repository ufficiale di gVisor) e il permesso, per il solo container *worker*, di avviarlo: secondo la documentazione di gVisor questo chiede al worker capacità in più (tipicamente `SYS_ADMIN`) e un profilo seccomp e AppArmor meno restrittivo. Sono privilegi del worker, non dei calcoli, che girano dentro gVisor senza capacità. [Da confermare con una prova sull'host: sul Mac di sviluppo `runsc` non è stato provato, vedi `docs/esiti-a14.md`.]
+- In alternativa, se preferite non dare quei privilegi al worker: il runtime `runsc` registrato in Docker sull'host, così che il worker chieda un contenitore per calcolo all'host. Ci dite voi quale delle due è accettabile.
+
+Finché la prova ostile (`packages/infrastructure/recinto/runsc.recinto.ts`) non è verde su quell'host, Octo rifiuta ogni calcolo: non ne esegue nessuno senza sandbox.
 
 **Che cosa non chiediamo**
 

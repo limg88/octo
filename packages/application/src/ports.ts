@@ -429,6 +429,34 @@ export interface ProjectRules {
   save(projectId: string, rules: string): Promise<void>
 }
 
+/** What a calculation may use at most: each limit has a name, and passing one ends the run. */
+export type CalculationLimits = {
+  timeoutMs: number
+  memoryMb: number
+  /** What the script may print, in bytes: the rest is cut. */
+  outputBytes: number
+  /** The files it may leave, each and all together, in bytes. */
+  fileBytes: number
+}
+
+/** How a calculation ended: `limit` names the limit it passed. */
+export type CalculationExit =
+  | { kind: 'done'; code: number }
+  | { kind: 'limit'; limit: 'time' | 'memory' | 'output' | 'files' }
+
+/**
+ * Runs a Python script of Octo or of the model on the files given, in a sandbox of its own: a
+ * new work folder thrown away at the end, no network, no secret, never the files of another run.
+ * Throws a DomainError `fence_unavailable` when the sandbox cannot start: it never runs without.
+ */
+export interface Calculator {
+  run(request: {
+    script: string
+    files: ReadonlyMap<string, Uint8Array>
+    limits: CalculationLimits
+  }): Promise<{ said: string; files: Map<string, Uint8Array>; exit: CalculationExit }>
+}
+
 /** One original kept for a project: a revision of a file, by its id. */
 export type StoredOriginal = { id: string; revision: number; size: number }
 

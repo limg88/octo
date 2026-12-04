@@ -484,3 +484,9 @@ Dati aziendali già in tabella: `company_timesheet`, `company_orders`. Le regole
 - `AskRequest.place` porta al motore il progetto e la portata della corsa (ruolo di chi chiede, destinazione): la cartella della vista non serve per sapere che cosa leggere.
 - `apps/server/src/openai-engine.ts` lo compone: modello e livello da `engine_settings` (pagina «Modello del server»), strumenti su Postgres, regole dal campo `shared_project.rules` (al più 60.000 caratteri). Il worker lo usa con `OCTO_ENGINE=openai`.
 - Le regole si leggono e si cambiano dal web: `GET`/`PUT /api/projects/:id/rules` (lettura con `project.work`, modifica con `project.configure`), riquadro «Regole del progetto» nelle impostazioni di un progetto condiviso.
+
+### La sandbox dei calcoli (A14.8)
+
+- Porta `Calculator` (`run({script, files, limits}) → {said, files, exit}`), limiti con nome: tempo, memoria, uscita, file; `exit` dice quale limite è stato passato.
+- Adattatore `packages/infrastructure/src/sandbox/runsc.ts`: un contenitore gVisor per calcolo (bundle OCI con radice in sola lettura, sola cartella scrivibile quella di lavoro, utente 65534, nessuna capacità, `no_new_privs`, namespace propri, `--network=none`, memoria e dimensione dei file limitate); a un limite superato e sempre alla fine il contenitore è rimosso con `runsc delete --force`, la cartella buttata.
+- Finché la prova ostile `packages/infrastructure/recinto/runsc.recinto.ts` non è verde sull'host del worker, il server rifiuta ogni calcolo (`createRefusingCalculator`, e `compute` del motore OpenAI risponde `fence_unavailable`). Privilegi chiesti all'IT: `docs/richiesta-it-server.md`, punto 6.
