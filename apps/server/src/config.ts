@@ -10,10 +10,6 @@ const DEFAULT_CONCURRENCY = 2
 const MAX_CONCURRENCY = 16
 const DEFAULT_READINGS_CRON = '*/15 * * * *'
 
-/** The engines a server can run the model with, until the CLI leaves it (A14.9). */
-export const ENGINES = ['cli', 'openai'] as const
-export type Engine = (typeof ENGINES)[number]
-
 const MAIN_KEY_BYTES = 32
 /** Shorter than this a key could be guessed. */
 const MIN_PUBLISHER_KEY_CHARS = 32
@@ -65,8 +61,6 @@ const commonSchema = z.object({
   OCTO_GALLEY_URL: z.url().optional(),
   /** The address of this server as a browser reaches it: where a sign-in to them comes back. */
   OCTO_PUBLIC_URL: z.url().optional(),
-  /** How the model is run: the claude CLI on a folder, or an OpenAI-compatible API with tools. */
-  OCTO_ENGINE: z.enum(ENGINES).default('cli'),
 })
 
 /** What the server reads from its environment; nothing here has a default that is a secret. */
@@ -151,7 +145,6 @@ export type OriginalsAccess = {
 } | null
 
 export type WorkerConfig = {
-  engine: Engine
   sandbox: SandboxAccess
   originals: OriginalsAccess
   databaseUrl: string
@@ -172,7 +165,6 @@ export type SourcesAccess = {
 
 /** How the server engine is chosen and reached. */
 export type EngineAccess = {
-  kind: Engine
   /** Null when the server has no address or no credential of a provider. */
   provider: { apiKey: string; baseUrl: string } | null
   admins: string[]
@@ -246,27 +238,10 @@ const budgetOf = (found: z.infer<typeof commonSchema>): UsageBudget => ({
   reservationUsd: found.OCTO_LLM_RESERVATION_USD,
 })
 
-/** What a run of the model is started with, of all the worker has in its environment. */
-const RUN_VARIABLES = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR'] as const
-
-/**
- * The environment a run of the model is given: where its programs are and how it speaks, and
- * nothing else. The address of the database and every other secret of the worker stay with it.
- */
-export function runEnvironmentOf(env: Record<string, string | undefined>): Record<string, string> {
-  const kept: Record<string, string> = {}
-  for (const name of RUN_VARIABLES) {
-    const value = env[name]
-    if (value) kept[name] = value
-  }
-  return kept
-}
-
 /** The configuration of the worker, or an error naming what is missing or wrong (never a value). */
 export function workerConfigOf(env: Record<string, string | undefined>): WorkerConfig {
   const found = read(workerSchema, env, 'worker')
   return {
-    engine: found.OCTO_ENGINE,
     originals: originalsOf(found),
     databaseUrl: found.OCTO_DATABASE_URL,
     dataFolder: found.OCTO_DATA_FOLDER,
@@ -292,7 +267,6 @@ export function serverConfigOf(env: Record<string, string | undefined>): ServerC
   const found = read(environmentSchema, env, 'server')
   return {
     engine: {
-      kind: found.OCTO_ENGINE,
       provider:
         found.OCTO_LLM_API_KEY && found.OCTO_LLM_BASE_URL
           ? { apiKey: found.OCTO_LLM_API_KEY, baseUrl: found.OCTO_LLM_BASE_URL }

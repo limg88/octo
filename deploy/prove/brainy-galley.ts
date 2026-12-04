@@ -4,8 +4,8 @@
 // keeps it running until Ctrl-C. What is real is only what the person links from «Fonti»: the
 // sign-in to Brainy and Galley, and what Octo then reads, creates and moves there.
 // With `--worker` the worker starts too, so that «Chiedi» answers: every question is then a run
-// of the model, paid to the provider (OCTO_LLM_API_KEY) or, without it, by the subscription of
-// who runs this (OCTO_LLM_OAUTH_TOKEN, from the environment or .env.local). Its scheduled
+// of the model, paid to the OpenAI-compatible provider of OCTO_LLM_API_KEY and OCTO_LLM_BASE_URL
+// (from the environment or .env.local), with the models chosen on «Modello del server». Its scheduled
 // readings stay off: here a reading, and the sorting it starts, happens only when asked.
 // Without `--worker` no model is called and «Chiedi» does not answer.
 // Needs `pnpm db:setup` and `pnpm --filter @octo/web build`.
@@ -47,34 +47,22 @@ const args = process.argv.slice(2)
 const withWorker = args.includes(WORKER_FLAG)
 const projectName = args.find((arg) => arg !== WORKER_FLAG) ?? 'Prova'
 
-/** Who pays the runs of the worker, as deploy/prove/run.sh decides it; null with no credential. */
+/** The provider the runs of the worker are paid to; null with no key or no address. */
 async function modelAccess(): Promise<{ paidBy: string; env: Record<string, string> } | null> {
   const local = await readFile(root('.env.local'), 'utf8').then(parseEnv, () => ({}))
   const found = (name: string): string | undefined => process.env[name] || local[name]
   const apiKey = found('OCTO_LLM_API_KEY')
-  if (apiKey) {
-    const baseUrl = found('OCTO_LLM_BASE_URL')
-    return {
-      paidBy: 'il provider, a consumo (OCTO_LLM_API_KEY)',
-      env: { OCTO_LLM_API_KEY: apiKey, ...(baseUrl ? { OCTO_LLM_BASE_URL: baseUrl } : {}) },
-    }
-  }
-  const token = found('OCTO_LLM_OAUTH_TOKEN')
-  if (!token) return null
+  const baseUrl = found('OCTO_LLM_BASE_URL')
+  if (!apiKey || !baseUrl) return null
   return {
-    paidBy: 'il tuo abbonamento (OCTO_LLM_OAUTH_TOKEN)',
-    // A run is given the key of the provider and nothing else of the worker: the token travels
-    // as that key, and the wrapper hands it to Claude Code as the sign-in of the subscription.
-    env: {
-      OCTO_LLM_API_KEY: token,
-      OCTO_CLAUDE_PATH: root('deploy/prove/claude-subscription-worker.sh'),
-    },
+    paidBy: 'il provider, a consumo (OCTO_LLM_API_KEY)',
+    env: { OCTO_LLM_API_KEY: apiKey, OCTO_LLM_BASE_URL: baseUrl },
   }
 }
 
 const model = withWorker ? await modelAccess() : null
 if (withWorker && model === null) {
-  throw new Error(`${WORKER_FLAG} needs OCTO_LLM_API_KEY or OCTO_LLM_OAUTH_TOKEN: neither is set`)
+  throw new Error(`${WORKER_FLAG} needs OCTO_LLM_API_KEY and OCTO_LLM_BASE_URL`)
 }
 
 const dataFolder = await mkdtemp(join(tmpdir(), 'octo-prova-brainy-galley-'))

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Demo 86: the stop tests of the server plan (docs/architettura-server.md §10), on synthetic
-# data only. S3 runs on this computer with a real browser and the fake sign-in; S1 and S2 run in
-# a Linux container and need a credential: OCTO_LLM_API_KEY (paid by use) or OCTO_LLM_OAUTH_TOKEN
-# (a subscription), in the environment or in .env.local. Without one they are skipped, saying so.
+# data only. S3 runs on this computer with a real browser and the fake sign-in; S2 runs in a
+# Linux container and needs OCTO_LLM_API_KEY (paid by use), in the environment or in .env.local.
+# Without it, it is skipped, saying so. S1 proved the CLI on the server, which left it with A14.9.
 set -uo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -14,7 +14,7 @@ pnpm exec vitest run --config vitest.recinto.config.ts s3 --reporter=verbose || 
 echo "== S2 (first half): does the sandbox start in the container?"
 bash deploy/prove/run.sh sandbox || failed=1
 
-echo "== S1 and S2: the runner and the fence in the container, paid by use"
-bash deploy/prove/run.sh s1 s2 || failed=1
+echo "== S2: the fence in the container, paid by use"
+bash deploy/prove/run.sh s2 || failed=1
 
 exit "$failed"

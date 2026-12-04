@@ -51,13 +51,13 @@ RUN mkdir /data && chown node:node /data
 VOLUME /data
 ENV NODE_ENV=production OCTO_DATA_FOLDER=/data
 
-# The worker: Claude Code and its search (ripgrep), and the sandbox of the calculations: gVisor's
-# runsc from its signed repository, with the root of the calculations beside it. The sandbox runs
-# only where deploy/compose.sandbox.yml gives the worker what runsc asks for; elsewhere every
-# calculation is refused.
+# The worker: no Claude Code since A14.9, the model is behind an OpenAI-compatible API. The
+# sandbox of the calculations: gVisor's runsc from its signed repository, with the root of the
+# calculations beside it. The sandbox runs only where deploy/compose.sandbox.yml gives the worker
+# what runsc asks for; elsewhere every calculation is refused.
 FROM runtime AS worker
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ripgrep ca-certificates curl gnupg \
+  && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
   && curl -fsSL https://gvisor.dev/archive.key | gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg \
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" > /etc/apt/sources.list.d/gvisor.list \
   && apt-get update \
@@ -67,9 +67,6 @@ RUN apt-get update \
 COPY --from=calculations / /opt/octo/rootfs
 COPY deploy/server/worker-sandbox.sh /usr/local/bin/octo-worker-sandbox
 RUN mkdir -p /var/lib/octo/calcoli
-# A version published at least 14 days before it was pinned here: the one of the stop tests.
-ARG CLAUDE_CODE_VERSION=2.1.319
-RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 # Never as root.
 USER node
 CMD ["node", "apps/server/src/worker.ts"]

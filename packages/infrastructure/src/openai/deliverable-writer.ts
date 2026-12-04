@@ -32,6 +32,7 @@ export function createOpenAiDeliverableWriter(deps: OpenAiEngineDeps): Deliverab
       const run = {
         task: 'write' as const,
         place: request.place,
+        consulting: { access: request.desk, folder: request.projectFolder },
         systemPrompt: deskWriterPrompt(request),
         input: writerInput(request),
         onModel: request.onModel,

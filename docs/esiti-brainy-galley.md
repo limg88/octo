@@ -27,7 +27,7 @@ Per provare anche «Chiedi», con il worker:
 node deploy/prove/brainy-galley.ts --worker "DEEM"
 ```
 
-Ogni domanda è allora una chiamata al modello: la paga il provider se `OCTO_LLM_API_KEY` è impostata, altrimenti il tuo abbonamento con `OCTO_LLM_OAUTH_TOKEN` (dall'ambiente o da `.env.local`, come in `deploy/prove/run.sh`). All'avvio lo script scrive chi paga. Le letture pianificate del worker restano spente: una lettura, e lo smistamento che avvia, parte solo da «Leggi ora».
+Ogni domanda è allora una chiamata al modello: la paga il provider OpenAI-compatibile di `OCTO_LLM_API_KEY` e `OCTO_LLM_BASE_URL` (dall'ambiente o da `.env.local`). Da A14.9 il pagamento con l'abbonamento (`OCTO_LLM_OAUTH_TOKEN`) non c'è più: il worker non usa Claude Code. All'avvio lo script scrive chi paga. Le letture pianificate del worker restano spente: una lettura, e lo smistamento che avvia, parte solo da «Leggi ora».
 
 Apri `http://localhost:8090`, entra, vai su «Fonti» del progetto. Ctrl-C chiude e butta il database: i collegamenti vanno rifatti a ogni avvio. `OCTO_PORT`, `OCTO_BRAINY_URL` e `OCTO_GALLEY_URL` cambiano porta e indirizzi.
 

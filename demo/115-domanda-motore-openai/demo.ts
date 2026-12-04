@@ -1,4 +1,4 @@
-// Demo 115: a question answered by the engine of the server with OCTO_ENGINE=openai: the worker
+// Demo 115: a question answered by the engine of the server, on an OpenAI-compatible API: the worker
 // configuration, the models of the page «Modello del server» and the rules of the project from
 // Postgres, the project read through the tools of the desk, the data folder empty. Fake provider,
 // database of its own, synthetic project «Aurora»: nothing real is read or sent.
@@ -47,16 +47,17 @@ const fake = await startFakeOpenAi({
 })
 const database = await createTestDatabase()
 try {
-  step('Il worker con OCTO_ENGINE=openai')
+  step('La configurazione del worker')
   const config = workerConfigOf({
-    OCTO_ENGINE: 'openai',
     OCTO_DATABASE_URL: database.url,
     OCTO_DATA_FOLDER: dataFolder,
     OCTO_LLM_API_KEY: 'chiave-di-prova',
     OCTO_LLM_BASE_URL: fake.url,
   })
-  say(`motore: ${config.engine}, cartella dei dati: ${(await readdir(dataFolder)).length} file`)
-  ok(config.engine === 'openai', 'il worker sceglie il motore nuovo')
+  say(
+    `provider: ${config.provider.baseUrl}, cartella dei dati: ${(await readdir(dataFolder)).length} file`,
+  )
+  ok(config.provider.baseUrl === fake.url, 'il worker parla con il provider OpenAI-compatibile')
 
   step('Progetto, regole e modello in Postgres')
   const { db } = database

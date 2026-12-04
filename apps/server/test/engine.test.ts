@@ -215,23 +215,20 @@ describe('the configuration of the engine', () => {
     OCTO_API_AUDIENCE: 'octo',
   }
 
-  it('runs the CLI by default, with no provider and no admin', () => {
-    expect(serverConfigOf(required).engine).toEqual({ kind: 'cli', provider: null, admins: [] })
+  it('has no provider and no admin until they are set', () => {
+    expect(serverConfigOf(required).engine).toEqual({ provider: null, admins: [] })
   })
 
-  it('reads the engine, the provider and the admins', () => {
+  it('reads the provider and the admins', () => {
     const { engine } = serverConfigOf({
       ...required,
-      OCTO_ENGINE: 'openai',
       OCTO_LLM_API_KEY: 'k',
       OCTO_LLM_BASE_URL: 'https://provider.example/v1',
       OCTO_ENGINE_ADMINS: ' 0a1b-oid, ,2c3d-oid ',
     })
     expect(engine).toEqual({
-      kind: 'openai',
       provider: { apiKey: 'k', baseUrl: 'https://provider.example/v1' },
       admins: ['0a1b-oid', '2c3d-oid'],
     })
-    expect(() => serverConfigOf({ ...required, OCTO_ENGINE: 'other' })).toThrow(/OCTO_ENGINE/)
   })
 })

@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  originalsConfigOf,
-  remoteConfigOf,
-  runEnvironmentOf,
-  serverConfigOf,
-  workerConfigOf,
-} from '../src/config.ts'
+import { originalsConfigOf, remoteConfigOf, serverConfigOf, workerConfigOf } from '../src/config.ts'
 
 const ENV = {
   OCTO_DATABASE_URL: 'postgres://octo:segreto@db:5432/octo',
@@ -18,7 +12,7 @@ const ENV = {
 describe('the configuration of the server', () => {
   it('is read from the environment, with the defaults that are not secrets', () => {
     expect(serverConfigOf(ENV)).toEqual({
-      engine: { kind: 'cli', provider: null, admins: [] },
+      engine: { provider: null, admins: [] },
       originals: null,
       databaseUrl: ENV.OCTO_DATABASE_URL,
       access: {
@@ -95,7 +89,6 @@ describe('the configuration of the worker', () => {
 
   it('is read from the environment: the provider is paid by use, few runs at a time', () => {
     expect(workerConfigOf(WORKER)).toEqual({
-      engine: 'cli',
       originals: null,
       databaseUrl: ENV.OCTO_DATABASE_URL,
       dataFolder: '/dati',
@@ -142,23 +135,6 @@ describe('the configuration of the worker', () => {
     expect(() => workerConfigOf({ ...WORKER, OCTO_LLM_API_KEY: '' })).toThrow(
       'The worker is not configured: check OCTO_LLM_API_KEY',
     )
-  })
-
-  it('gives a run of the model where its programs are, and none of its own secrets', () => {
-    const given = runEnvironmentOf({
-      ...WORKER,
-      PATH: '/usr/local/bin:/usr/bin',
-      HOME: '/home/node',
-      LANG: 'it_IT.UTF-8',
-      TZ: '',
-      ANTHROPIC_API_KEY: 'di-un-altro',
-    })
-
-    expect(given).toEqual({
-      PATH: '/usr/local/bin:/usr/bin',
-      HOME: '/home/node',
-      LANG: 'it_IT.UTF-8',
-    })
   })
 
   it('takes the main key of the credentials and the hours of the readings', () => {

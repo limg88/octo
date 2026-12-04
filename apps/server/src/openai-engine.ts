@@ -1,4 +1,4 @@
-// The engine of the server when OCTO_ENGINE=openai: a model behind an OpenAI-compatible API that
+// The engine of the server: a model behind an OpenAI-compatible API that
 // reads the projects through the tools of the desk, on Postgres, with the models chosen on the
 // page «Modello del server». Nothing here reads a folder.
 import {
@@ -17,7 +17,9 @@ import {
   createOpenAiMeetingReader,
   createOpenAiTodayJudge,
   createOpenAiTrackerAdvisor,
+  type LocalDesk,
   type OpenAiEngineDeps,
+  toolsOfRun,
 } from '@octo/infrastructure'
 import {
   createPgCompanyRecords,
@@ -37,7 +39,11 @@ export type EngineProvider = { apiKey: string; baseUrl: string | null }
  * of the desk for a run of a project, the rules of the project. What every port of the engine
  * reads through.
  */
-export function openAiEngineOf(db: OctoDatabase, provider: EngineProvider): OpenAiEngineDeps {
+export function openAiEngineOf(
+  db: OctoDatabase,
+  provider: EngineProvider,
+  localDesk?: LocalDesk,
+): OpenAiEngineDeps {
   const settings = createPgEngineSettings(db)
   const client =
     provider.baseUrl === null
@@ -51,6 +57,7 @@ export function openAiEngineOf(db: OctoDatabase, provider: EngineProvider): Open
   })
   const rules = createPgProjectRules(db)
   return {
+    localDesk,
     async engine(task: ModelTask) {
       const chosen = client === null ? null : await settings.load()
       if (client === null || chosen === null) return null
@@ -80,7 +87,10 @@ export function openAiRunnerOf(engine: OpenAiEngineDeps, calculator?: Calculator
     calculator,
     engine: () => engine.engine('ask'),
     async desk(request: AskRequest) {
-      return request.place === undefined ? { tools: [], register: [] } : engine.desk(request.place)
+      return toolsOfRun(engine, request.place, {
+        access: request.desk,
+        folder: request.projectFolder,
+      })
     },
     async rules(request: AskRequest) {
       return request.place === undefined ? '' : engine.rules(request.place.projectId)

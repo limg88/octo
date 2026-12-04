@@ -1,22 +1,14 @@
 // The composition root of the worker: the only process that runs the model. It takes the runs
 // the server put in line, few at a time, and answers each on a view of its project.
-import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { createTicketLedger } from '@octo/application'
 import {
-  createClaudeCliRunner,
-  createClaudeDeliverableWriter,
-  createClaudeMeetingReader,
-  createClaudeTodayJudge,
-  createClaudeTrackerAdvisor,
   createEnvelopeCipher,
   createFsProjectFiles,
   createFsRunViews,
   createFsWorkFolders,
+  createLocalDesk,
   createRunscCalculator,
   createS3OriginalStore,
-  locateClaude,
-  startDeskServer,
 } from '@octo/infrastructure'
 import {
   createPgSharedProjects,
@@ -31,7 +23,7 @@ import {
   sharedDeliverablesOf,
   viewsFolderOf,
 } from './asking.ts'
-import { runEnvironmentOf, workerConfigOf } from './config.ts'
+import { workerConfigOf } from './config.ts'
 import { openAiEngineOf, openAiPortsOf } from './openai-engine.ts'
 import { serverReadingsOf } from './readings.ts'
 import { projectFolderOf } from './today.ts'
@@ -41,34 +33,15 @@ const db = openDatabase(config.databaseUrl)
 const queue = await openRunQueue(config.databaseUrl)
 const ask = sharedAskOf(db, config.dataFolder, config.budget, queue)
 
-// «Con calcoli» runs in gVisor (A14.8), on the engine of the server alone and only where the
-// sandbox is set (OCTO_RUNSC, OCTO_RUNSC_ROOTFS). The CLI keeps no sandbox here: without a work
-// folder a question with calculations is refused, as on a computer with no sandbox.
-/** Claude Code as the worker starts it: paid by use, with the paths of the system and nothing else. */
-const claude = {
-  command: locateClaude({
-    platform: process.platform,
-    env: process.env,
-    home: homedir(),
-    exists: existsSync,
-  }),
-  env: runEnvironmentOf(process.env),
-  provider: config.provider,
-}
-// OCTO_ENGINE=openai: the model reads the projects through the tools of the desk, on Postgres.
-const engine =
-  config.engine === 'openai'
-    ? openAiPortsOf(
-        openAiEngineOf(db, config.provider),
-        config.sandbox === null ? undefined : createRunscCalculator(config.sandbox),
-      )
-    : {
-        agent: createClaudeCliRunner(claude),
-        judge: createClaudeTodayJudge(claude),
-        reader: createClaudeMeetingReader(claude),
-        advisor: createClaudeTrackerAdvisor(claude),
-        writer: createClaudeDeliverableWriter(claude),
-      }
+// The model runs behind an OpenAI-compatible API and reads the projects through the tools of the
+// desk, on Postgres; Brainy and Galley are tools of the same loop, in this process (A14.9).
+// «Con calcoli» runs in gVisor (A14.8), only where the sandbox is set (OCTO_RUNSC,
+// OCTO_RUNSC_ROOTFS): without it a question with calculations is refused.
+const localDesk = createLocalDesk()
+const engine = openAiPortsOf(
+  openAiEngineOf(db, config.provider, localDesk),
+  config.sandbox === null ? undefined : createRunscCalculator(config.sandbox),
+)
 const run = {
   agent: engine.agent,
   views: createFsRunViews(viewsFolderOf(config.dataFolder)),
@@ -116,16 +89,12 @@ const sources =
         config.sources.linked,
         config.originals === null ? null : createS3OriginalStore(config.originals),
       )
-// The desk a question asks Brainy and Galley through: on this computer alone, opened to each
-// question with the tools of who asked and closed with it.
-const desk = sources === null ? null : await startDeskServer({ report: console.error })
-const consulting =
-  sources === null || desk === null ? {} : { desk, tools: sources.questionTools.for }
+// The desk a run asks Brainy and Galley through: in this process, opened to each run with the
+// tools of who asked and closed with it.
+const consulting = sources === null ? {} : { desk: localDesk, tools: sources.questionTools.for }
 // The files a calculation leaves wait beside the calculations, never inside a project.
 const computing =
-  config.engine === 'openai' && config.sandbox !== null
-    ? { work: createFsWorkFolders(config.sandbox.workRoot) }
-    : {}
+  config.sandbox === null ? {} : { work: createFsWorkFolders(config.sandbox.workRoot) }
 const asking = { ...run, ...consulting, ...computing }
 const writing = { writer: engine.writer, views: run.views, ...consulting }
 await queue.work(config.concurrency, (job) => {
@@ -155,7 +124,6 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void queue
       .stop()
-      .then(() => desk?.close())
       .then(() => db.destroy())
       .then(() => process.exit(0))
   })

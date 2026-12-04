@@ -1,7 +1,7 @@
 // One structured run of the server engine on the desk: the model reads the project through the
 // tools of the desk, gives back the shape asked, and what it cites is checked on what the tools
 // gave it in that run. The engines of «Oggi», meetings, tracker, glossary and deliverables share it.
-import type { AgentProgress, AgentUsage, DeskPlace, DeskTool } from '@octo/application'
+import type { AgentProgress, AgentUsage, DeskAccess, DeskPlace, DeskTool } from '@octo/application'
 import {
   checkDocumentCitation,
   DomainError,
@@ -10,6 +10,7 @@ import {
   type ReadPassage,
 } from '@octo/domain'
 import type { z } from 'zod'
+import { consultingOnDesk, type LocalDesk } from './local-desk.ts'
 import { type EngineConfig, runTools } from './tool-loop.ts'
 
 export type OpenAiEngineDeps = {
@@ -19,6 +20,24 @@ export type OpenAiEngineDeps = {
   desk: (place: DeskPlace) => DeskOf
   /** The rules of the project, as its row keeps them, cut to what a prompt may hold. */
   rules: (projectId: string) => Promise<string>
+  /** Where Brainy and Galley wait for a run, in this process; absent: they are not consulted. */
+  localDesk?: LocalDesk | undefined
+}
+
+/** The tools of the desk of the worker a run was opened with, and the view they write in. */
+export type Consulting = { access: DeskAccess | undefined; folder: string }
+
+/** The tools of one run: those on Postgres for its place, and Brainy and Galley when opened. */
+export function toolsOfRun(
+  deps: OpenAiEngineDeps,
+  place: DeskPlace | undefined,
+  consulting?: Consulting,
+): DeskOf {
+  const own = place ? deps.desk(place) : { tools: [], register: [] }
+  const consulted = (deps.localDesk?.toolsOf(consulting?.access) ?? []).map((tool) =>
+    consultingOnDesk(tool, consulting?.folder ?? '', own.register),
+  )
+  return { tools: [...own.tools, ...consulted], register: own.register }
 }
 
 /** The tools of one run and the register of what they gave it. */
@@ -33,6 +52,7 @@ export type DeskRunAsk<Output> = {
   schema: z.ZodType<Output>
   /** False for a run that judges only what it is told: it gets no tool. */
   reads?: boolean
+  consulting?: Consulting | undefined
   onModel?: ((model: string) => void) | undefined
   onUsage?: ((usage: AgentUsage) => void) | undefined
   onProgress?: ((progress: AgentProgress) => void) | undefined
@@ -51,8 +71,9 @@ export async function runOnDesk<Output>(
   if (engine === null) throw new DomainError('engine_not_configured')
   const reads = ask.reads ?? true
   if (reads && ask.place === undefined) throw new DomainError('not_served')
-  const { tools, register } =
-    reads && ask.place ? deps.desk(ask.place) : { tools: [], register: [] }
+  const { tools, register } = reads
+    ? toolsOfRun(deps, ask.place, ask.consulting)
+    : { tools: [], register: [] }
   const rules = ask.place ? await deps.rules(ask.place.projectId) : ''
   const result = await runTools(engine.config, {
     input: ask.input,

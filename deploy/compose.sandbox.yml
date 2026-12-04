@@ -11,7 +11,6 @@ services:
     cgroup: private
     command: ['/usr/local/bin/octo-worker-sandbox']
     environment:
-      OCTO_ENGINE: openai
       OCTO_RUNSC: /usr/bin/runsc
       OCTO_RUNSC_ROOTFS: /opt/octo/rootfs
       OCTO_RUNSC_PYTHON: /usr/local/bin/python3

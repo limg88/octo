@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Demo 115 (A14.7, docs/architettura-server.md §20): a question answered by the engine of the
-# server with OCTO_ENGINE=openai, the data folder empty. Needs Docker for the test Postgres.
+# server on an OpenAI-compatible API, the data folder empty. Needs Docker for the test Postgres.
 set -euo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DATA="${TMPDIR:-/tmp}/octo-demo-115"

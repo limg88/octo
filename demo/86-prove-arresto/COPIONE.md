@@ -7,8 +7,9 @@ Prima di costruire il server (`docs/architettura-server.md`) vanno provate le tr
 
 ## Prerequisiti
 - `pnpm install` fatto; Docker acceso.
-- Per S1 e S2: la credenziale a consumo del provider nella variabile `OCTO_LLM_API_KEY` (nell'ambiente, o in `.env.local`, che git ignora). Facoltativo `OCTO_LLM_BASE_URL`. In mancanza, `OCTO_LLM_OAUTH_TOKEN` con il token di `claude setup-token`: paga un abbonamento, e vale solo per le prove. Senza né l'una né l'altro, i due passi vengono saltati e lo script lo dice (ed esce con errore: le prove non sono complete).
-- S1 e S2 spendono pochi centesimi di credito.
+- Per S2: la credenziale a consumo del provider nella variabile `OCTO_LLM_API_KEY` (nell'ambiente, o in `.env.local`, che git ignora). Facoltativo `OCTO_LLM_BASE_URL`. Senza, il passo viene saltato e lo script lo dice (ed esce con errore: le prove non sono complete).
+- S2 spende pochi centesimi di credito.
+- S1 non c'è più: provava Claude Code sul server, che il server non usa da A14.9 (`docs/prove-arresto.md`). Va rifatta sul motore OpenAI del worker.
 
 ## Passi
 1. Lancia tutto:
@@ -27,14 +28,12 @@ Prima di costruire il server (`docs/architettura-server.md`) vanno provate le tr
    starts
    ```
    Con le opzioni predefinite di Docker il recinto non parte; il profilo del recinto (`deploy/prove/seccomp-recinto.json`) da solo non basta, perché il kernel rifiuta un `/proc` nuovo finché Docker ne maschera parti.
-5. **S1** — atteso: 2 test verdi e, nell'uscita, il blocco `S1 { … }` con `credential` (chi paga: `provider` o `subscription`), `system: linux-…`, il modello, `usage` con i token letti dal risultato e le citazioni tutte `verified`.
-6. **S2** — atteso: 2 test verdi in `hostile.recinto.ts`: lo script ostile non scrive nulla fuori dalla cartella di lavoro, della home vera non vede nulla, e il calcolo legittimo riesce.
+5. **S2** — atteso: 2 test verdi in `hostile.recinto.ts`: lo script ostile non scrive nulla fuori dalla cartella di lavoro, della home vera non vede nulla, e il calcolo legittimo riesce.
 
 Per rifare un solo passo:
 ```bash
 pnpm test:recinto s3
 bash deploy/prove/run.sh sandbox
-bash deploy/prove/run.sh s1
 bash deploy/prove/run.sh s2
 ```
 
