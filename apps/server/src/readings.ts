@@ -3,19 +3,24 @@ import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import {
   createFeeds,
+  createGalleyDocuments,
   createHours,
   createIngestion,
+  createLinkedSources,
+  createMeetings,
   createReadings,
   createServerReadings,
+  createTeam,
   createTicketChanges,
   createTrackerSnapshots,
+  type LinkedSources,
   type SecretVault,
   type ServerReadings,
   type SourceSettings,
   type TicketChanges,
   trackerSource,
 } from '@octo/application'
-import { type Identity, isServerFeed } from '@octo/domain'
+import { type Identity, isServerFeed, type LinkedService } from '@octo/domain'
 import {
   createConnectorFeedReader,
   createFsDashboardSettings,
@@ -26,15 +31,18 @@ import {
   createFsProjectFiles,
   createFsSharedReadings,
   createFsSourceSettings,
+  createFsTeamStore,
   createJiraHoursReader,
   createJiraTicketStates,
   createJsonSourceStates,
+  createLinkedAccess,
   createTrackerReader,
 } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
   createPgMemberships,
   createPgReadingLog,
+  createPgServiceLinks,
   createPgSharedProjects,
   createPgSourceCredentials,
   createPgTicketChangeLog,
@@ -47,7 +55,22 @@ import { contentsFolderOf, projectFolderOf, projectOnServer } from './today.ts'
 /** A day as it is written: `YYYY-MM-DD`. */
 const DAY_CHARS = 10
 
-export type ServerSources = { readings: ServerReadings; tickets: TicketChanges }
+export type ServerSources = {
+  readings: ServerReadings
+  tickets: TicketChanges
+  /** Brainy and Galley: the meetings and the documents of the projects. */
+  linked: LinkedSources
+}
+
+/**
+ * Where Brainy and Galley are, and the address of this server as a browser reaches it: a
+ * sign-in comes back there. A service with no address, or a server with no public address,
+ * links nothing.
+ */
+export type LinkedEndpoints = { brainy?: string; galley?: string; publicUrl?: string }
+
+/** Where a service sends a person back after the sign-in, under the address of the server. */
+export const linkReturnPath = (service: string): string => `/links/${service}/callback`
 
 /** Demos and tests only: fake systems on this computer in place of the real ones. */
 export type DevEndpoints = { jira?: string; ado?: string; confluence?: string }
@@ -70,6 +93,7 @@ export function serverReadingsOf(
   dataFolder: string,
   cipher: SecretCipher,
   devEndpoints: DevEndpoints = {},
+  linkedEndpoints: LinkedEndpoints = {},
 ): ServerSources {
   const clock = { now: () => new Date() }
   const credentials = createPgSourceCredentials(db, cipher)
@@ -123,6 +147,54 @@ export function serverReadingsOf(
     }
   }
 
+  const ingestion = createIngestion({
+    acquisitions: createPgAcquisitions(db),
+    contents,
+    ids: { next: () => randomUUID() },
+    clock,
+  })
+  /** The turns of the readings of the server, taken as one person. */
+  const turnsOf = (person: Identity) =>
+    createReadings({
+      shared,
+      states,
+      clock,
+      me: () => ({ name: person.name, computer: `server ${hostname()}` }),
+    })
+  const report = (error: unknown) => console.error(error)
+  const team = createTeam({ store: createFsTeamStore(), writer })
+  const { publicUrl, ...services } = linkedEndpoints
+  const linked = createLinkedSources({
+    access: createLinkedAccess({
+      links: createPgServiceLinks(db, cipher),
+      // Without the address a sign-in comes back to, no service can be linked.
+      endpoints: publicUrl ? services : {},
+      returnUrl: (service: LinkedService) => `${publicUrl ?? ''}${linkReturnPath(service)}`,
+    }),
+    projects: createPgSharedProjects(db),
+    memberships: createPgMemberships(db),
+    projectOf: (project) => projectOnServer(dataFolder, project),
+    settings: stored,
+    meetingsOf: (person, source) =>
+      createMeetings({
+        settings: stored,
+        readings: turnsOf(person),
+        source,
+        files,
+        writer,
+        clock,
+        team: (project) => team.get(project),
+      }),
+    documentsOf: (person, source) =>
+      createGalleyDocuments({ settings: stored, readings: turnsOf(person), source, files, writer }),
+    log: createPgReadingLog(db),
+    files,
+    contents,
+    ingestion,
+    clock,
+    report,
+  })
+
   const readings = createServerReadings({
     projects: createPgSharedProjects(db),
     credentials,
@@ -130,12 +202,7 @@ export function serverReadingsOf(
     feedsOf: (person) =>
       createFeeds({
         settings: settingsOf(person),
-        readings: createReadings({
-          shared,
-          states,
-          clock,
-          me: () => ({ name: person.name, computer: `server ${hostname()}` }),
-        }),
+        readings: turnsOf(person),
         indexes,
         secrets: vaultOf(person),
         reader,
@@ -149,14 +216,9 @@ export function serverReadingsOf(
     reader,
     files,
     contents,
-    ingestion: createIngestion({
-      acquisitions: createPgAcquisitions(db),
-      contents,
-      ids: { next: () => randomUUID() },
-      clock,
-    }),
+    ingestion,
     clock,
-    report: (error) => console.error(error),
+    report,
     // The dashboard of a shared project is computed from the tracker as the server last read it:
     // after the feed of a tracker, the tracker itself, as the same person.
     async afterReading(project, person, feed) {
@@ -205,5 +267,5 @@ export function serverReadingsOf(
     },
     clock,
   })
-  return { readings, tickets }
+  return { readings, tickets, linked }
 }

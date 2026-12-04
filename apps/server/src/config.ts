@@ -42,6 +42,11 @@ const commonSchema = z.object({
   OCTO_DEV_JIRA_URL: onThisComputer.optional(),
   OCTO_DEV_ADO_URL: onThisComputer.optional(),
   OCTO_DEV_CONFLUENCE_URL: onThisComputer.optional(),
+  /** The MCP endpoints of Brainy and Galley: of the server, never typed by a person. */
+  OCTO_BRAINY_URL: z.url().optional(),
+  OCTO_GALLEY_URL: z.url().optional(),
+  /** The address of this server as a browser reaches it: where a sign-in to them comes back. */
+  OCTO_PUBLIC_URL: z.url().optional(),
 })
 
 /** What the server reads from its environment; nothing here has a default that is a secret. */
@@ -101,6 +106,7 @@ export type WorkerConfig = {
 export type SourcesAccess = {
   mainKey: Uint8Array | null
   devEndpoints: { jira?: string; ado?: string; confluence?: string }
+  linked: { brainy?: string; galley?: string; publicUrl?: string }
 }
 
 export type ServerConfig = {
@@ -141,6 +147,11 @@ const sourcesOf = (found: z.infer<typeof commonSchema>): SourcesAccess => ({
     ...(found.OCTO_DEV_JIRA_URL ? { jira: found.OCTO_DEV_JIRA_URL } : {}),
     ...(found.OCTO_DEV_ADO_URL ? { ado: found.OCTO_DEV_ADO_URL } : {}),
     ...(found.OCTO_DEV_CONFLUENCE_URL ? { confluence: found.OCTO_DEV_CONFLUENCE_URL } : {}),
+  },
+  linked: {
+    ...(found.OCTO_BRAINY_URL ? { brainy: found.OCTO_BRAINY_URL } : {}),
+    ...(found.OCTO_GALLEY_URL ? { galley: found.OCTO_GALLEY_URL } : {}),
+    ...(found.OCTO_PUBLIC_URL ? { publicUrl: found.OCTO_PUBLIC_URL.replace(/\/$/, '') } : {}),
   },
 })
 

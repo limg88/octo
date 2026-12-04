@@ -15,8 +15,11 @@ import type {
   HoursCandidates,
   HoursView,
   KindCorrection,
+  LinkedChoiceAsk,
+  LinkedSourcesView,
   MailSourceView,
   MeetingsSourceView,
+  NewClientSpace,
   ProjectOverview,
   Published,
   ReadingView,
@@ -29,6 +32,8 @@ import type {
   SessionView,
   SharingView,
   SheetStep,
+  Sorting,
+  SourceChoice,
   SourcePassage,
   TicketOutcome,
   TicketsToCreate,
@@ -38,6 +43,7 @@ import type {
 } from '@octo/application'
 import type {
   Assignment,
+  BrainySourceConfig,
   ChatAttachment,
   Conflict,
   DashboardSettings,
@@ -52,6 +58,7 @@ import type {
   FeedConfig,
   FeedName,
   ForecastSettings,
+  GalleySourceConfig,
   Glossary,
   HistoryEntry,
   HoursPeriod,
@@ -626,6 +633,27 @@ export type OctoApi = {
     account: string | null,
   ): Promise<Result<ServerFeedView[]>>
   forgetFeedCredential?(projectId: string, feed: string): Promise<Result<ServerFeedView[]>>
+  /** Only on a shared project: Brainy and Galley, who signed in and what the project reads. */
+  linkedSources?(projectId: string): Promise<Result<LinkedSourcesView>>
+  /** Starts one's own sign-in to a service: the address to open in the browser. */
+  linkService?(projectId: string, service: string): Promise<Result<{ url: string }>>
+  unlinkService?(projectId: string, service: string): Promise<Result<LinkedSourcesView>>
+  /** What there is to choose from in a service, as who asks sees it. */
+  linkedChoices?(projectId: string, ask: LinkedChoiceAsk): Promise<Result<SourceChoice[]>>
+  saveBrainySource?(
+    projectId: string,
+    config: BrainySourceConfig | null,
+  ): Promise<Result<LinkedSourcesView>>
+  saveGalleySource?(
+    projectId: string,
+    config: GalleySourceConfig | null,
+  ): Promise<Result<LinkedSourcesView>>
+  /** Makes the space of the client in Brainy, with its collection, and reads from it. */
+  createClientSpace?(projectId: string, space: NewClientSpace): Promise<Result<LinkedSourcesView>>
+  /** Moves the meetings of the project from the archive to its space; a dry run only lists them. */
+  sortMeetings?(projectId: string, dryRun: boolean): Promise<Result<Sorting>>
+  /** Reads Brainy and Galley for the project now, without waiting for the next round. */
+  readLinkedSources?(projectId: string): Promise<Result<LinkedSourcesView>>
   /** Only on a shared project: its tickets as everything said of them is reconciled. */
   tickets?(projectId: string): Promise<Result<ReconciledTicket[]>>
   /** Reads an export of the tracker without keeping it; with no mapping, only its columns. */

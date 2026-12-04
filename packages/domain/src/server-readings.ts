@@ -9,6 +9,15 @@ export type ServerFeed = (typeof SERVER_FEEDS)[number]
 export const isServerFeed = (name: string): name is ServerFeed =>
   SERVER_FEEDS.includes(name as ServerFeed)
 
+/** The services a person links to with a sign-in of their own, and the server reads as them. */
+export const LINKED_SERVICES = ['brainy', 'galley'] as const
+export type LinkedService = (typeof LINKED_SERVICES)[number]
+export const isLinkedService = (name: string): name is LinkedService =>
+  LINKED_SERVICES.includes(name as LinkedService)
+
+/** What the server reads of a project by itself: its feeds, its meetings, its documents. */
+export type ServerSource = ServerFeed | LinkedService
+
 /**
  * How the last reading of a feed went on the server. A reading that found nothing new and one
  * that was refused its credential are different facts: the second names who must renew it.
@@ -17,7 +26,7 @@ export const READING_OUTCOMES = ['read', 'no_news', 'credential_expired', 'faile
 export type ReadingOutcome = (typeof READING_OUTCOMES)[number]
 
 export type ServerReading = {
-  feed: ServerFeed
+  feed: ServerSource
   at: string
   outcome: ReadingOutcome
   written: number

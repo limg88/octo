@@ -350,6 +350,21 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0010_service_links': {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('service_link')
+        .addColumn('service', 'text', (column) => column.notNull())
+        .addColumn('person_id', 'text', (column) => column.notNull())
+        .addColumn('person', 'jsonb', (column) => column.notNull())
+        .addColumn('sealed', 'text', (column) => column.notNull())
+        .addColumn('linked', 'boolean', (column) => column.notNull().defaultTo(false))
+        .addColumn('pending_state', 'text')
+        .addColumn('at', 'timestamptz', (column) => column.notNull())
+        .addPrimaryKeyConstraint('service_link_pk', ['service', 'person_id'])
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

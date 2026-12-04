@@ -1,5 +1,5 @@
-import type { MeetingSource } from '@octo/application'
-import { type Brainy, type BrainyRow, McpToolError } from '@octo/connectors'
+import type { DocumentSource, MeetingSource, MeetingWorkspace } from '@octo/application'
+import { type Brainy, type BrainyRow, type Galley, McpToolError } from '@octo/connectors'
 import type { MeetingRow } from '@octo/domain'
 import { feedFailure } from './connector-feed-reader.ts'
 
@@ -78,5 +78,87 @@ export function createBrainyMeetingSource(brainy: Brainy): MeetingSource {
           throw error
         }
       }),
+  }
+}
+
+/** The types of page of Brainy that are a collection. */
+const COLLECTION_TYPES: readonly string[] = ['collection', 'inline_collection']
+
+/** Brainy as who sets a project up uses it, as one person. */
+export function createBrainyWorkspace(brainy: Brainy): MeetingWorkspace {
+  const collectionsUnder = async (parentId: string) =>
+    (await brainy.pages({ parentId }))
+      .filter((page) => COLLECTION_TYPES.includes(page.type))
+      .map((page) => ({ id: page.id, name: page.title }))
+
+  return {
+    workspaces: () =>
+      told(async () => (await brainy.workspaces()).map(({ id, name }) => ({ id, name }))),
+
+    spaces: (workspaceId) =>
+      told(async () =>
+        (await brainy.spaces(workspaceId)).map(({ id, title }) => ({ id, name: title })),
+      ),
+
+    collections: (parentId) => told(() => collectionsUnder(parentId)),
+
+    archives: (workspaceId) =>
+      told(async () => {
+        const found = []
+        for (const page of await brainy.pages({ workspaceId })) {
+          if (page.space) continue
+          if (COLLECTION_TYPES.includes(page.type)) found.push({ id: page.id, name: page.title })
+          else found.push(...(await collectionsUnder(page.id)))
+        }
+        return found
+      }),
+
+    projects: (collectionId) =>
+      told(async () => {
+        const { properties } = await brainy.collection(collectionId)
+        return properties.find(({ name }) => name === PROPERTY.project)?.options ?? []
+      }),
+
+    createSpace: (space) =>
+      told(async () => {
+        const made = await brainy.createSpace(space)
+        return { id: made.id, name: made.title }
+      }),
+
+    createCollection: (made) =>
+      told(async () => ({ id: (await brainy.createCollection(made)).id, name: made.title })),
+
+    move: (meetingId, collectionId) => told(() => brainy.moveToCollection(meetingId, collectionId)),
+  }
+}
+
+/** The documents of a project read from a collection of Galley, as one person. */
+export function createGalleyDocumentSource(galley: Galley): DocumentSource {
+  return {
+    collections: () =>
+      told(async () => (await galley.collections()).map(({ id, name }) => ({ id, name }))),
+
+    documents: (collectionId) =>
+      told(async () =>
+        (await galley.documents(collectionId)).map((document) => ({
+          id: document.id,
+          path: document.path,
+          kind: document.kind,
+          size: document.size,
+          status: document.status,
+          contentAt: document.contentAt,
+          sha256: document.sha256,
+          version: document.version,
+          warnings: document.warnings,
+        })),
+      ),
+
+    changes: (collectionId, after) =>
+      told(async () => {
+        const { changes, cursor, reset } = await galley.changes(collectionId, after)
+        return { changed: changes.length, cursor, reset }
+      }),
+
+    parts: (documentId) => told(() => galley.text(documentId)),
   }
 }

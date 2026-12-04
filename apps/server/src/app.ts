@@ -6,6 +6,7 @@ import {
   type Caller,
   type Company,
   type Ingestion,
+  type LinkedSources,
   type ProjectOrder,
   type Risks,
   type ServerReadings,
@@ -80,6 +81,8 @@ export type AppDeps = {
   readings: ServerReadings | null
   /** The changes of state of the tickets; null as the readings, for the same reason. */
   tickets: TicketChanges | null
+  /** Brainy and Galley for the projects; null as the readings, for the same reason. */
+  linked?: LinkedSources | null
   company: Company
   ledger: TicketLedger
   deliverables: SharedDeliverables
@@ -143,6 +146,46 @@ const questionSchema = z.object({
 })
 /** The longest credential taken: more than any token of the systems read. */
 const MAX_SECRET_CHARS = 4096
+const UUID_CHARS = 36
+const id = z.string().length(UUID_CHARS)
+const brainySchema = z
+  .object({
+    workspaceId: id,
+    spaceId: id,
+    collectionId: id,
+    archiveCollectionId: id.nullable(),
+    project: z.string().min(1).max(MAX_PATH_CHARS),
+    since: z.string().max(MAX_PATH_CHARS).nullable(),
+  })
+  .nullable()
+const galleySchema = z.object({ collectionId: id }).nullable()
+const spaceSchema = z.object({
+  workspaceId: id,
+  title: z.string().min(1).max(MAX_PATH_CHARS),
+  group: z.string().min(1).max(MAX_PATH_CHARS),
+  archiveCollectionId: id,
+  project: z.string().min(1).max(MAX_PATH_CHARS),
+  since: z.string().max(MAX_PATH_CHARS).nullable(),
+})
+const sortSchema = z.object({ dryRun: z.boolean() })
+const choiceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('workspaces') }),
+  z.object({ kind: z.literal('spaces'), workspaceId: id }),
+  z.object({ kind: z.literal('collections'), parentId: id }),
+  z.object({ kind: z.literal('archives'), workspaceId: id }),
+  z.object({ kind: z.literal('projects'), collectionId: id }),
+  z.object({ kind: z.literal('galley') }),
+])
+const returnSchema = z.object({
+  code: z.string().min(1).max(MAX_PATH_CHARS),
+  state: z.string().min(1).max(MAX_PATH_CHARS),
+})
+/** What a person reads in the browser when a sign-in to a service comes back. */
+const returnPage = (words: string): string =>
+  `<!doctype html><html lang="it"><meta charset="utf-8"><title>Octo</title><body style="font-family:system-ui;margin:3rem"><p>${words}</p></body></html>`
+const LINK_DONE = 'Collegamento riuscito. Puoi chiudere questa scheda e tornare a Octo.'
+const LINK_FAILED = 'Il collegamento non è riuscito. Torna a Octo e riprova da «Fonti».'
+
 const credentialSchema = z.object({
   secret: z.string().min(1).max(MAX_SECRET_CHARS),
   account: z.string().max(MAX_PATH_CHARS).nullish(),
@@ -710,6 +753,83 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return readings().view(project, id)
     },
   )
+
+  // Brainy and Galley: each person signs in once, for every project; a project names what it
+  // reads from them. Nothing is chosen by typing an id: every choice comes from a list.
+  const LINKED = `${API}projects/:projectId/linked`
+  const INVALID_SOURCE = 'source_config_invalid'
+  const linked = (): LinkedSources => {
+    if (!deps.linked) throw new DomainError('secret_store_unavailable')
+    return deps.linked
+  }
+  const serviceOf = (request: FastifyRequest) => (request.params as { service: string }).service
+  const linkedView = async (request: FastifyRequest) =>
+    linked().view(await grantedProject(request), callerOf(request).identity.id)
+
+  app.get(LINKED, { config: { action: 'project.work' } }, linkedView)
+
+  app.post(`${LINKED}/:service/link`, { config: { action: 'project.work' } }, async (request) => ({
+    url: await linked().begin(serviceOf(request), callerOf(request).identity),
+  }))
+
+  app.delete(`${LINKED}/:service/link`, { config: { action: 'project.work' } }, async (request) => {
+    await linked().forget(serviceOf(request), callerOf(request).identity.id)
+    return linkedView(request)
+  })
+
+  app.get(`${LINKED}/choices`, { config: { action: 'project.work' } }, (request) =>
+    linked().choices(callerOf(request).identity, sent(choiceSchema, request.query, INVALID_SOURCE)),
+  )
+
+  app.put(`${LINKED}/brainy`, { config: { action: 'project.work' } }, async (request) => {
+    const { config } = sent(z.object({ config: brainySchema }), request.body, INVALID_SOURCE)
+    await linked().saveBrainy(await grantedProject(request), config)
+    return linkedView(request)
+  })
+
+  app.put(`${LINKED}/galley`, { config: { action: 'project.work' } }, async (request) => {
+    const { config } = sent(z.object({ config: galleySchema }), request.body, INVALID_SOURCE)
+    await linked().saveGalley(await grantedProject(request), config)
+    return linkedView(request)
+  })
+
+  app.post(`${LINKED}/brainy/space`, { config: { action: 'project.work' } }, async (request) => {
+    const space = sent(spaceSchema, request.body, INVALID_SOURCE)
+    await linked().createSpace(await grantedProject(request), callerOf(request).identity, space)
+    return linkedView(request)
+  })
+
+  app.post(`${LINKED}/brainy/sort`, { config: { action: 'project.work' } }, async (request) =>
+    linked().sort(
+      await grantedProject(request),
+      callerOf(request).identity,
+      sent(sortSchema, request.body, INVALID_SOURCE),
+    ),
+  )
+
+  app.post(`${LINKED}/read`, { config: { action: 'project.work' } }, async (request) => {
+    await linked().read(await grantedProject(request))
+    return linkedView(request)
+  })
+
+  // Where a service sends a person back after the sign-in. The browser comes here with no token
+  // of Octo: whose sign-in it is, is told by the state the server gave when it started.
+  app.get('/links/:service/callback', async (request, reply) => {
+    const back = returnSchema.safeParse(request.query)
+    const done = back.success
+      ? await linked()
+          .finish(serviceOf(request), back.data.state, back.data.code)
+          .then(() => true)
+          .catch((error: unknown) => {
+            request.log.warn(error)
+            return false
+          })
+      : false
+    return reply
+      .status(done ? OK : BAD_REQUEST)
+      .type('text/html; charset=utf-8')
+      .send(returnPage(done ? LINK_DONE : LINK_FAILED))
+  })
 
   // The one thing Octo changes in a tracker beside creating tickets: the state of a ticket of the
   // internal Jira. Proposed first, changed only when who asks confirms what they were shown.

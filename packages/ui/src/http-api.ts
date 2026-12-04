@@ -97,6 +97,15 @@ export type ServerApi = Pick<
   | 'serverFeeds'
   | 'keepFeedCredential'
   | 'forgetFeedCredential'
+  | 'linkedSources'
+  | 'linkService'
+  | 'unlinkService'
+  | 'linkedChoices'
+  | 'saveBrainySource'
+  | 'saveGalleySource'
+  | 'createClientSpace'
+  | 'sortMeetings'
+  | 'readLinkedSources'
   | 'delegations'
   | 'delegate'
   | 'takeBackDelegation'
@@ -472,6 +481,22 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       }),
     forgetFeedCredential: (projectId, feed) =>
       call('DELETE', `${of(projectId)}/feeds/${encodeURIComponent(feed)}/credential`),
+    linkedSources: (projectId) => get(`${of(projectId)}/linked`),
+    linkService: (projectId, service) =>
+      call('POST', `${of(projectId)}/linked/${encodeURIComponent(service)}/link`),
+    unlinkService: (projectId, service) =>
+      call('DELETE', `${of(projectId)}/linked/${encodeURIComponent(service)}/link`),
+    linkedChoices: (projectId, ask) =>
+      get(`${of(projectId)}/linked/choices?${new URLSearchParams(ask).toString()}`),
+    saveBrainySource: (projectId, config) =>
+      call('PUT', `${of(projectId)}/linked/brainy`, { config }),
+    saveGalleySource: (projectId, config) =>
+      call('PUT', `${of(projectId)}/linked/galley`, { config }),
+    createClientSpace: (projectId, space) =>
+      call('POST', `${of(projectId)}/linked/brainy/space`, space),
+    sortMeetings: (projectId, dryRun) =>
+      call('POST', `${of(projectId)}/linked/brainy/sort`, { dryRun }),
+    readLinkedSources: (projectId) => call('POST', `${of(projectId)}/linked/read`),
     delegations: (projectId) => get(`${of(projectId)}/delegations`),
     delegate: (projectId, address) =>
       call('POST', `${of(projectId)}/delegations`, { delegate: address }),

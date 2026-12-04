@@ -3,6 +3,7 @@ import type { Delegation, Project } from '@octo/domain'
 import { type FormEvent, useEffect, useState } from 'react'
 import type { ErrorCode, OctoApi, Result } from './api.ts'
 import { Failure } from './Failure.tsx'
+import { LinkedSourcesSection } from './LinkedSourcesSection.tsx'
 import { messages } from './messages.ts'
 
 const text = messages.serverSources
@@ -129,6 +130,7 @@ export function ServerSourcesView({ api, project }: Props) {
           ))}
         </ul>
       </div>
+      <LinkedSourcesSection api={api} project={project} />
       <div className="panel">
         <h3>{text.delegations}</h3>
         <p className="hint">{text.delegationsHint}</p>

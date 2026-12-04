@@ -1244,6 +1244,88 @@ export interface SourceCredentials {
   holders(projectId: string, source: string): Promise<Identity[]>
 }
 
+/** Something a person picks from a list: an id is never typed by hand. */
+export type SourceChoice = { id: string; name: string }
+
+/**
+ * Brainy as who sets a project up uses it, as one person: what there is to choose from, and the
+ * three things Octo writes there. Nothing is ever edited, trashed or deleted.
+ */
+export interface MeetingWorkspace {
+  workspaces(): Promise<SourceChoice[]>
+  spaces(workspaceId: string): Promise<SourceChoice[]>
+  /** The collections right under a page: a space, or a private page. */
+  collections(parentId: string): Promise<SourceChoice[]>
+  /** The collections of the private pages of a workspace: where a recorder publishes. */
+  archives(workspaceId: string): Promise<SourceChoice[]>
+  /** The options of the property «Project» of a collection. */
+  projects(collectionId: string): Promise<string[]>
+  /** A space only the people of a group see; refused when the group does not exist. */
+  createSpace(space: { workspaceId: string; title: string; group: string }): Promise<SourceChoice>
+  /** A collection with the properties of another one, and no rows. */
+  createCollection(made: { parentId: string; title: string; like: string }): Promise<SourceChoice>
+  /** Moves a meeting into a collection, with what it holds. */
+  move(meetingId: string, collectionId: string): Promise<void>
+}
+
+/** A document of a collection of Galley, as its list tells it. */
+export type SourceDocument = {
+  id: string
+  /** Where it is in the collection: it changes when the document is moved or renamed. */
+  path: string
+  /** `pdf`, `docx`, `pptx`… */
+  kind: string
+  size: number
+  /** Only an `indexed` document has a text. */
+  status: string
+  /** When its content arrived. */
+  contentAt: string | null
+  sha256: string
+  version: number
+  warnings: string[]
+}
+
+/** Galley as the documents of a project are read from it, as one person. */
+export interface DocumentSource {
+  collections(): Promise<SourceChoice[]>
+  documents(collectionId: string): Promise<SourceDocument[]>
+  /**
+   * Whether anything changed after a cursor, and the cursor to go on from. `reset`: what changed
+   * is no longer known, and the documents are to be listed whole.
+   */
+  changes(
+    collectionId: string,
+    after: string | null,
+  ): Promise<{ changed: number; cursor: string | null; reset: boolean }>
+  /** The text of a document, divided where its pages start; `page` null where it has none. */
+  parts(documentId: string): Promise<Array<{ page: number | null; text: string }>>
+}
+
+/**
+ * The links of the people to the services they sign in to (Brainy, Galley): one per person and
+ * service, whatever the project. What a link keeps is a text only its adapter understands,
+ * sealed wherever it is written.
+ */
+export interface ServiceLinks {
+  load(service: string, personId: string): Promise<string | null>
+  save(
+    service: string,
+    person: Identity,
+    kept: {
+      state: string
+      /** True once the person signed in. */
+      linked: boolean
+      /** What comes back with a sign-in under way; null when there is none. */
+      pending: string | null
+    },
+  ): Promise<void>
+  remove(service: string, personId: string): Promise<void>
+  /** Who signed in to the service, the first who did first. */
+  holders(service: string): Promise<Identity[]>
+  /** Whose sign-in a state that came back is; null when it is nobody's. */
+  signingIn(service: string, state: string): Promise<Identity | null>
+}
+
 /** How the last reading of each feed of a project went on the server. */
 export interface ReadingLog {
   record(projectId: string, reading: ServerReading): Promise<void>

@@ -245,4 +245,20 @@ describe('the closing of the day', () => {
     expect(closed.readMeetings).toEqual(['m-1'])
     expect(closed.points[0]).toMatchObject({ state: 'open', history: [] })
   })
+
+  it('reads again a meeting whose report was written again', async () => {
+    const { closing, asked, record } = setup(nothing)
+    const first = { ...recorded('m-1', '2026-11-16T09:02:00.000Z'), revision: '0001' }
+    record([first])
+    expect((await closing.close(project, { held: [] })).readMeetings).toEqual(['m-1@0001'])
+    // The same report: nothing to read.
+    await closing.close(project, { held: [] })
+    expect(asked).toHaveLength(1)
+
+    record([{ ...first, revision: '0002' }])
+    expect((await closing.look(project, [])).unread).toEqual(['m-1'])
+    const again = await closing.close(project, { held: [] })
+    expect(asked).toHaveLength(2)
+    expect(again.readMeetings).toEqual(['m-1@0001', 'm-1@0002'])
+  })
 })
