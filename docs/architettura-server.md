@@ -30,7 +30,7 @@ La prima stesura del piano reggeva su separazione server/worker/Electron, riconc
 | Electron | Client del server per i progetti condivisi, più acquisizione delle fonti locali (posta, Verbale, documenti) |
 | Hosting | Container portabili (Docker Compose), prima installazione su una VM; host definitivo quando risponde l'IT |
 | Gateway LLM | Nel pilota nessun gateway: indirizzo e credenziale del provider sono configurazione. **llm-gateway** diventa un progetto completo e multi-provider, con un piano suo, nel suo repository; Octo lo adotta quando supera la prova d'arresto. Scartati: Claude apps gateway (nessun token di servizio), LiteLLM (due compromissioni della catena di rilascio nel 2026), Bifrost e Portkey (non necessari) |
-| Brainy | **Fuori dal piano.** Verificato dal vivo: le pagine non hanno data né versione, quindi la revisione citata non sarebbe rintracciabile |
+| Brainy | **Nel piano dal 4/12/2026** (§18). Il 21/11 era fuori perché le pagine non avevano data né versione; dal 3/12 le hanno (`edited_at` per riga, `revision` per pagina) |
 | Credenziali delle fonti | Personali di ogni PM, custodite cifrate sul server |
 | API | Fastify; le operazioni di `OctoApi` esposte in HTTP con gli stessi schemi zod, più eventi (SSE) |
 | Dati e code | PostgreSQL con Kysely; code e pianificazione con pg-boss (nessun Redis) |
@@ -161,6 +161,8 @@ Regole di dipendenza da aggiungere a `.dependency-cruiser.cjs`: `packages/ui` no
 - **Deciso in autonomia il 21/11/2026 (A9): chi crea un progetto condiviso.** Il piano non lo diceva. Lo crea chi lo condivide dal proprio computer, indicando le commesse: ne è il primo titolare finché il lettore remoto non dice chi è project manager di quelle commesse in NetSuite; da allora i titolari sono quelli, chiunque l'abbia creato. Una commessa è di un solo progetto condiviso. *Rischio accettato:* il server non può verificare alla creazione che chi crea gestisca davvero quelle commesse (NetSuite lo sa solo il lettore remoto). Chi indica una commessa non sua non vede nulla di altrui: il progetto nasce vuoto, e alla lettura successiva il lettore remoto scrive i titolari veri prima di pubblicare qualunque dato, togliendo lui. Resta che la commessa risulta presa finché qualcuno non la libera a mano; ogni creazione è nel registro di audit con chi l'ha fatta.
 - **Deciso il 21/11/2026, alla chiusura di A7: i tetti provvisori salgono a 53.000 (condiviso e desktop) e 22.000 (interfaccia) fino ad A12.** Alla chiusura di A12 tornano a 50.000 e 20.000 e la misura finale li deve rispettare.
 - **Deciso il 21/11/2026: tetto provvisorio dell'interfaccia a 21.000 righe fino ad A12.** Con la misura vera l'interfaccia arriva a circa 20.800, non a 20.150, e il rimedio previsto (A9 prima di A10, perché A9 toglie gran parte di `ipc.ts` e `main.ts`) non regge insieme alla regola della transizione di §9: fino ad A12 il desktop tiene il modo locale, quindi quel codice esce in A12. Alla chiusura di A12, tolto il modo locale, il tetto torna a 20.000 e la misura finale lo deve rispettare. `scripts/measure-lines.sh` stampa il tetto provvisorio.
+
+- **Deciso il 4/12/2026: il tetto delle righe è sospeso.** Con Brainy e Galley (§18) il conto condiviso supera i 53.000 provvisori. `scripts/measure-lines.sh` continua a stampare i tre conti, senza tetto; un tetto nuovo si decide alla chiusura di A13.
 
 ## 9. Incrementi
 
@@ -319,3 +321,35 @@ Correzione a quanto scritto in roadmap per A12.10: non è vero che al server man
 - La risposta a una domanda su un punto non era una modifica che il server accettasse: è stata aggiunta (`SharedPoints.confirm`, rotta `…/open-points/:id/confirmation`).
 - Che trascrizioni e verbali possano stare sul server per tutti i delegati resta una decisione sui dati: il codice non la impone, li legge se ci sono.
 - Rispetto al progetto: il caso d'uso del desktop (`createDayClosing`) è riusato intero, con i punti condivisi al posto del registro locale; non è servito scriverne uno nuovo.
+
+## 18. Brainy e Galley (4/12/2026)
+
+Stato: **approvato il 4/12/2026**; lo stato di ogni incremento è in `roadmap.md` (righe A13.x). L'analisi è in [spike-brainy-galley.md](spike-brainy-galley.md); le decisioni sono nel «Registro decisioni» dello spazio «Progetti AI» di Brainy.
+
+### Decisioni
+
+| Tema | Decisione |
+|---|---|
+| Riunioni | Solo da Brainy. Verbale esce: il codice che leggeva le sue cartelle si toglie, senza convivenza |
+| Documenti | Solo da Galley, come testo estratto (`fetch_document`); Galley non dà i file |
+| Dove gira | Sul server: login, letture e aggiornamenti. Né l'app Mac né quella Windows parlano con Brainy o Galley |
+| Progetti esistenti | DEEM e Petrolvalves si reimportano da zero sul web: nessuna migrazione delle riunioni lette da Verbale |
+| Segregazione | **Uno spazio di Brainy per cliente**, condiviso con un gruppo suo, con una collection sua. Una vista è un filtro, non un permesso: le viste per progetto (decise la mattina del 4/12) sono superate |
+| Smistamento | Lo fa Octo: sposta dall'archivio di Logbook alla collection dello spazio le righe il cui `Project` è l'opzione del progetto. Lo può fare solo chi vede l'archivio |
+| Scritture | Octo non è più in sola lettura su Brainy: il token è `read` e `write`. Il limite è nel codice: un elenco chiuso di strumenti (lettura, più `create_space`, `create_collection`, `move_page`). Su Galley resta la sola lettura, garantita dal server (`read` è l'unico scope) |
+| Trascrizioni | Si leggono da Brainy quando servono e non si copiano nella cartella del progetto |
+| Tetto delle righe | Sospeso (§8) |
+
+### Com'è fatto
+
+- **Client MCP** (`packages/connectors/src/mcp/`): Streamable HTTP, OAuth 2.1 con registrazione dinamica e PKCE. Il token di accesso dura un'ora, quello di rinnovo 90 giorni e ruota a ogni uso: il rinnovo si fa uno alla volta per persona e il token nuovo si scrive prima di usarlo.
+- **Login dal server.** L'indirizzo di ritorno è `OCTO_PUBLIC_URL` + `/api/links/<servizio>/callback`. Gli indirizzi di Brainy e Galley sono configurazione del server (`OCTO_BRAINY_URL`, `OCTO_GALLEY_URL`): nessuna persona scrive un indirizzo che il server poi chiama, quindi la riserva di A12.12 non si applica.
+- **Il token è della persona, non del progetto**: un accesso vale per tutti i progetti di quella persona. Sta cifrato come le altre credenziali (§5).
+- **Configurazione per progetto** (`sources.json`): per Brainy workspace, spazio, collection dello spazio, collection d'archivio e opzione `Project`; per Galley la collection. Scelti da elenchi, mai digitati.
+- **Le riunioni** entrano in `_octo/riunioni/<cartella>/` con `_meta.md` e `report.md`, come prima: «Oggi», la chiusura del giorno, Chiedi e i deliverable leggono quei file e non cambiano. Entra solo ciò che sta nella collection dello spazio **e** porta l'opzione del progetto: le regole per persone non valgono per ciò che arriva da Brainy.
+- **I documenti** entrano in `_octo/testo/galley/` con i localizzatori di pagina o diapositiva che Galley dà. La chiave è l'id del documento: uno spostamento o una rinomina sposta il testo, non lo riscarica.
+- **Server non raggiungibile**: ciò che è nella cartella è l'ultima lettura riuscita. Gli stati «non raggiungibile», «accesso scaduto» e «niente di nuovo» sono distinti, come per le altre fonti.
+
+### Che cosa resta da verificare
+
+Sta in `verifiche-da-fare.md` (A13): il login vero, i gruppi di Brainy, che cosa vede un altro PM, lo spostamento di una riga fra collection, l'effetto dello smistamento sugli esempi che Logbook prende dall'archivio.
