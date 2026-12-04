@@ -51,7 +51,7 @@ export const OLGA = person('olga', 'Olga Altri')
 export const SHARED: SharedProject = { id: 'aurora', name: 'Aurora', codes: [] }
 /** A fixed id, so that the folder of the kickoff has the same name at every run. */
 export const KICKOFF_ID = '0a1b2c3d-0000-7000-8000-000000000001'
-export const KICKOFF_FOLDER = '_octo/riunioni/2026-11-10_kickoff-aurora_0a1b2c3d'
+export const KICKOFF_FOLDER = '_octo/riunioni/2026-11-10_kickoff-aurora_00000001'
 
 export type Stage = {
   brainy: FakeBrainy

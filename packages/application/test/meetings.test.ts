@@ -32,7 +32,7 @@ const CONFIG: BrainySourceConfig = {
   project: 'Aurora',
   since: null,
 }
-const idOf = (n: number): string => `0000000${n}-0000-7000-8000-000000000000`
+const idOf = (n: number): string => `00000000-0000-7000-8000-00000000000${n}`
 const FOLDER = (n: number, slug: string) => `${MEETINGS_FOLDER}/2026-11-1${n}_${slug}_0000000${n}`
 
 type Held = { row: MeetingRow; report: string; revision: string; transcriptId: string | null }

@@ -41,7 +41,7 @@ const LUCA = person('luca', 'Luca Bassi')
 /** Signed in to Brainy, with no role in Aurora. */
 const OTHER = person('other', 'Olga Altri')
 const KICKOFF_ID = '0a1b2c3d-0000-7000-8000-000000000001'
-const KICKOFF = '2026-11-10_kickoff-aurora_0a1b2c3d'
+const KICKOFF = '2026-11-10_kickoff-aurora_00000001'
 const RETURN = 'http://127.0.0.1:1/links'
 const shared: SharedProject = { id: 'p-aurora', name: 'Aurora', codes: [] }
 const clock = { now: () => new Date('2026-11-14T10:00:00.000Z') }
@@ -286,6 +286,10 @@ describe('Brainy and Galley for a shared project', () => {
     const inView = join(view.folder, MEETINGS_FOLDER, KICKOFF, 'transcript.md')
 
     expect(await readFile(inView, 'utf8')).toContain('Partiamo il 24.')
+    // Where the transcript is in Brainy is told by Brainy, for who then cites it.
+    const origin = view.outside?.get(`${MEETINGS_FOLDER}/${KICKOFF}/transcript.md`)
+    expect(origin?.name).toBe('Brainy')
+    expect(origin?.url).toMatch(/^https:\/\/brainy\.example\/w\//)
     expect((await under(MEETINGS_FOLDER)).join('\n')).not.toContain('transcript.md')
     await view.close()
     await expect(readFile(inView, 'utf8')).rejects.toThrow()

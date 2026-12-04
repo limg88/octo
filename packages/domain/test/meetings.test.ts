@@ -208,11 +208,18 @@ describe('where a project reads its meetings and its documents from', () => {
 })
 
 describe('a meeting in the memory of a project', () => {
-  it('has a folder named by its day in Italy, its title and the start of its id', () => {
-    expect(meetingFolderName(kickoff)).toBe('2026-11-10_kickoff-aurora_01a23640')
+  it('has a folder named by its day in Italy, its title and the end of its id', () => {
+    expect(meetingFolderName(kickoff)).toBe('2026-11-10_kickoff-aurora_f65e261b')
     // 23:30 in universal time is already the next day in Italy.
     const late = { ...kickoff, started: '2026-11-10T23:30:00.000Z', title: '—' }
-    expect(meetingFolderName(late)).toBe('2026-11-11_riunione_01a23640')
+    expect(meetingFolderName(late)).toBe('2026-11-11_riunione_f65e261b')
+  })
+
+  it('gives two meetings of the same day and title, written seconds apart, two folders', () => {
+    // Ids of Brainy begin with the time they were made at: these two share their first half.
+    const first = { ...kickoff, id: '01a237e4-a0f0-781c-bc80-2117d11b67d8' }
+    const second = { ...kickoff, id: '01a237e4-a825-7d19-9176-8931d904fa3b' }
+    expect(meetingFolderName(first)).not.toBe(meetingFolderName(second))
   })
 
   it('is described by a file that is read back as the same meeting', () => {

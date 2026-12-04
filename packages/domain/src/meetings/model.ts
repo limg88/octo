@@ -96,7 +96,8 @@ export type MeetingReading = { id: string; title: string } & (
 )
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const ID_PREFIX_LENGTH = 8
+/** How much of the end of its id names the folder of a meeting. */
+const ID_SUFFIX_LENGTH = 8
 const SECONDS_PER_MINUTE = 60
 const FALLBACK_SLUG = 'riunione'
 
@@ -178,11 +179,15 @@ export function beforeFirstDay(meeting: RecordedMeeting, since: string | null): 
 export const meetingMinutes = (meeting: Pick<RecordedMeeting, 'durationSeconds'>): number =>
   Math.round(meeting.durationSeconds / SECONDS_PER_MINUTE)
 
-/** The folder of a meeting in the project: its day, its title, the start of its id. */
+/**
+ * The folder of a meeting in the project: its day, its title, the end of its id. The end, because
+ * the ids of Brainy begin with the time they were made at: two meetings written seconds apart
+ * share their start, and with the same day and title they would share the folder.
+ */
 export function meetingFolderName(meeting: RecordedMeeting): string {
   const slug = /[\p{L}\p{N}]/u.test(meeting.title) ? slugOf(meeting.title) : FALLBACK_SLUG
   const day = romeDateString(new Date(meeting.started))
-  return `${day}_${slug}_${meeting.id.slice(0, ID_PREFIX_LENGTH)}`
+  return `${day}_${slug}_${meeting.id.replaceAll('-', '').slice(-ID_SUFFIX_LENGTH)}`
 }
 
 const WHEN = new Intl.DateTimeFormat('it-IT', {
