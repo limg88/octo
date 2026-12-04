@@ -28,6 +28,10 @@ type Row = {
 type Collection = { id: string; parentId: string; name: string; options: string[] }
 type Space = { id: string; workspaceId: string; title: string; group: string }
 
+/** Shorter words (articles, prepositions) match almost any text. */
+const MIN_WORD_CHARS = 4
+const SNIPPET_CHARS = 80
+
 export type FakeBrainy = FakeMcp & {
   workspaceId: string
   /** A private page with the collection the recorder publishes to: its id. */
@@ -195,6 +199,44 @@ export async function startFakeBrainy(
           return `${head}\n# Transcript: ${parent.properties.Name}\n\n${parent.transcript.text}\n`
         }
         throw new FakeToolRefusal('Page not found')
+      },
+      // By words alone, under a space: rows of every collection there, and the transcripts as
+      // pages of their own, which are rows of nothing.
+      search: ({ query, space_id }) => {
+        const words = String(query)
+          .toLowerCase()
+          .split(/\W+/)
+          .filter((word) => word.length >= MIN_WORD_CHARS)
+        const holds = (value: string): boolean =>
+          words.some((word) => value.toLowerCase().includes(word))
+        const under = collections.filter(
+          (candidate) => candidate.parentId === space_id && !hidden.has(candidate.id),
+        )
+        const results = rows.flatMap((row) => {
+          const of = under.find((candidate) => candidate.id === row.collectionId)
+          if (!of) return []
+          const title = row.properties.Name ?? ''
+          const found = []
+          if (holds(`${title} ${row.body}`)) {
+            found.push({
+              page_id: row.id,
+              title,
+              row_of: { collection_id: of.id, name: of.name },
+              url: urlOf(row.id),
+              snippet: row.body.slice(0, SNIPPET_CHARS),
+            })
+          }
+          if (row.transcript && holds(row.transcript.text)) {
+            found.push({
+              page_id: row.transcript.id,
+              title: `Transcript: ${title}`,
+              url: urlOf(row.transcript.id),
+              snippet: row.transcript.text.slice(0, SNIPPET_CHARS),
+            })
+          }
+          return found
+        })
+        return { search: 'words', results }
       },
       create_space: ({ title, group }) => {
         if (!groups.has(text(group))) throw new FakeToolRefusal(`Unknown group "${text(group)}"`)

@@ -1,10 +1,18 @@
-import type { Identity, PassageOrigin, SourcesConfig } from '@octo/domain'
+import type {
+  BrainySourceConfig,
+  Identity,
+  MeetingRow,
+  PassageOrigin,
+  SourcesConfig,
+} from '@octo/domain'
 import { describe, expect, it } from 'vitest'
 import {
   CONSULTATIONS_FOLDER,
   createQuestionTools,
   type DocumentPassage,
   type DocumentSource,
+  type MeetingFound,
+  type MeetingSource,
 } from '../src/index.ts'
 
 const COLLECTION = '11111111-1111-7111-8111-111111111111'
@@ -24,11 +32,80 @@ const passage = (change: Partial<DocumentPassage> = {}): DocumentPassage => ({
   ...change,
 })
 
-function setup(
-  options: { galley?: string | null; holders?: Identity[]; found?: DocumentPassage[] } = {},
-) {
+const BRAINY: BrainySourceConfig = {
+  workspaceId: 'w',
+  spaceId: 's',
+  collectionId: '33333333-3333-7333-8333-333333333333',
+  archiveCollectionId: null,
+  project: 'Aurora',
+  since: null,
+}
+const KICKOFF = '00000000-0000-7000-8000-000000000001'
+const REVIEW = '00000000-0000-7000-8000-000000000002'
+const KICKOFF_FOLDER = '_octo/riunioni/2026-11-10_kickoff_00000001'
+const REVIEW_FOLDER = '_octo/riunioni/2026-11-12_review_00000002'
+const meta = (id: string, title: string, day: string, transcript = 'page-in-the-file'): string =>
+  [
+    '---',
+    'tipo: "riunione"',
+    `id: "${id}"`,
+    `titolo: "${title}"`,
+    `data: "${day}T09:00:00.000Z"`,
+    `trascrizione: "${transcript}"`,
+    '---',
+    '',
+  ].join('\n')
+const row = (id: string, project = 'Aurora'): MeetingRow => ({
+  id,
+  url: `https://brainy.example/${id}`,
+  title: 'Riunione',
+  day: '2026-11-10',
+  time: '10:00',
+  minutes: '30',
+  project,
+  people: '',
+  summary: '',
+  editedAt: '2026-11-10T10:00:00.000Z',
+})
+
+type Options = {
+  galley?: string | null
+  brainy?: BrainySourceConfig | null
+  holders?: Identity[]
+  found?: DocumentPassage[]
+  rows?: MeetingRow[]
+  meetings?: MeetingFound[]
+  /** The page of the transcript of each meeting, as Brainy says it now. */
+  transcripts?: Record<string, string | null>
+}
+
+function setup(options: Options = {}) {
   const written = new Map<string, string>()
   const searched: Array<{ as: string; collectionId: string; question: string }> = []
+  const brainyCalls: string[] = []
+  const view = new Map<string, string>([
+    [`${KICKOFF_FOLDER}/_meta.md`, meta(KICKOFF, 'Kickoff', '2026-11-10')],
+    [`${REVIEW_FOLDER}/_meta.md`, meta(REVIEW, 'Review', '2026-11-12')],
+  ])
+  const transcripts = options.transcripts ?? { [KICKOFF]: 't-kickoff', [REVIEW]: null }
+  const source: MeetingSource = {
+    list: async () => {
+      brainyCalls.push('list')
+      return { collection: 'Aurora', rows: options.rows ?? [row(KICKOFF), row(REVIEW)] }
+    },
+    report: async (id) => {
+      brainyCalls.push(`report ${id}`)
+      return { text: '', revision: null, transcriptId: transcripts[id] ?? null }
+    },
+    transcript: async (id) => {
+      brainyCalls.push(`transcript ${id}`)
+      return { text: 'Anna · 00:10\nPartiamo il 24.\n', url: `https://brainy.example/w/1/${id}` }
+    },
+    search: async (_config, question) => {
+      brainyCalls.push(`search ${question}`)
+      return options.meetings ?? []
+    },
+  }
   const collectionId = options.galley === undefined ? COLLECTION : options.galley
   const tools = createQuestionTools({
     access: {
@@ -41,12 +118,23 @@ function setup(
             return options.found ?? [passage()]
           },
         } as DocumentSource),
+      brainy: (person, work) => {
+        brainyCalls.push(`as ${person.id}`)
+        return work({ source, workspace: {} as never })
+      },
     },
     projects: { all: async () => [{ id: 'aurora', name: 'Aurora' } as never] },
     projectOf: () => ({ id: 'aurora', name: 'Aurora', folder: '/progetti/aurora', addedAt: '' }),
     settings: {
       load: async () =>
-        ({ galley: collectionId === null ? null : { collectionId } }) as SourcesConfig,
+        ({
+          galley: collectionId === null ? null : { collectionId },
+          brainy: options.brainy ?? null,
+        }) as SourcesConfig,
+    },
+    files: {
+      under: async (_folder, under) => [...view.keys()].filter((path) => path.startsWith(under)),
+      readText: async (_folder, path) => view.get(path) ?? null,
     },
     writer: {
       write: async (folder, path, content) => {
@@ -57,7 +145,7 @@ function setup(
   })
   const outside = new Map<string, PassageOrigin>()
   const place = { folder: '/viste/domanda-1', outside }
-  return { tools, place, outside, written, searched }
+  return { tools, place, outside, written, searched, brainyCalls, view }
 }
 
 describe('the tools a question may ask the desk', () => {
@@ -141,5 +229,100 @@ describe('the tools a question may ask the desk', () => {
     expect(await setup({ galley: null }).tools.for('aurora', PAOLA.id, setup().place)).toEqual([])
     const { tools, place } = setup()
     expect(await tools.for('borea', PAOLA.id, place)).toEqual([])
+  })
+})
+
+describe('the tools of a question on the meetings of its project', () => {
+  const named = async (options: Options = {}) => {
+    const made = setup({ galley: null, brainy: BRAINY, ...options })
+    const tools = await made.tools.for('aurora', PAOLA.id, made.place)
+    const tool = (name: string) => tools.find((candidate) => candidate.name === name)
+    return { ...made, names: tools.map(({ name }) => name), tool }
+  }
+
+  it('reads the transcript of the meeting asked into the view, from the page Brainy names now', async () => {
+    const { names, tool, written, outside, brainyCalls } = await named()
+    expect(names).toEqual(['search_meetings', 'read_transcript'])
+
+    const told = await tool('read_transcript')?.call({ meeting: KICKOFF_FOLDER })
+
+    const path = `${KICKOFF_FOLDER}/transcript.md`
+    expect(written.get(`/viste/domanda-1/${path}`)).toBe('Anna · 00:10\nPartiamo il 24.\n')
+    expect(outside.get(path)).toEqual({
+      name: 'Brainy',
+      url: 'https://brainy.example/w/1/t-kickoff',
+    })
+    expect(told).toContain(path)
+    // As who asked; and the page is the one Brainy gives, never the one a file names.
+    expect(brainyCalls).toContain(`as ${PAOLA.id}`)
+    expect(brainyCalls).toContain('transcript t-kickoff')
+    expect(brainyCalls).not.toContain('transcript page-in-the-file')
+  })
+
+  it('takes the folder of a meeting however the model names it', async () => {
+    const { tool, written } = await named()
+    await tool('read_transcript')?.call({ meeting: '2026-11-10_kickoff_00000001' })
+    await tool('read_transcript')?.call({ meeting: `./${KICKOFF_FOLDER}/report.md` })
+    expect(written.size).toBe(1)
+    expect([...written.keys()]).toEqual([`/viste/domanda-1/${KICKOFF_FOLDER}/transcript.md`])
+  })
+
+  it('reads no transcript of a meeting that is not in the view, or is no longer of the project', async () => {
+    // Not in the view: kept out of this run, or never read.
+    const outsideView = await named()
+    const none = await outsideView
+      .tool('read_transcript')
+      ?.call({ meeting: '_octo/riunioni/altra' })
+    expect(none).toContain('No meeting')
+    // In the view, but in Brainy its row is now of another project.
+    const moved = await named({ rows: [row(KICKOFF, 'Borea'), row(REVIEW)] })
+    const refused = await moved.tool('read_transcript')?.call({ meeting: KICKOFF_FOLDER })
+    expect(refused).toContain('No meeting')
+    expect(moved.written.size).toBe(0)
+    expect(moved.brainyCalls.filter((call) => call.startsWith('transcript'))).toEqual([])
+    // A path that climbs out names no meeting.
+    const climbing = await named()
+    await climbing.tool('read_transcript')?.call({ meeting: '../../altro-progetto' })
+    expect(climbing.written.size).toBe(0)
+  })
+
+  it('says so when the meeting has no transcript', async () => {
+    const { tool, written } = await named()
+    expect(await tool('read_transcript')?.call({ meeting: REVIEW_FOLDER })).toContain(
+      'no transcript',
+    )
+    expect(written.size).toBe(0)
+  })
+
+  it('searches the meetings and tells only those of the project that the view holds', async () => {
+    const { tool, brainyCalls, written } = await named({
+      rows: [row(KICKOFF), row(REVIEW, 'Borea')],
+      meetings: [
+        { meetingId: REVIEW, title: 'Review', snippet: 'Di Borea.' },
+        { meetingId: 'ffffffff-0000-7000-8000-000000000009', title: 'Altrove', snippet: 'Fuori.' },
+        { meetingId: KICKOFF.toUpperCase(), title: 'Kickoff', snippet: 'Si parte il 24.' },
+      ],
+    })
+
+    const told = await tool('search_meetings')?.call({ question: 'quando si parte?' })
+
+    expect(brainyCalls).toContain('search quando si parte?')
+    expect(told).toBe(`## ${KICKOFF_FOLDER}/report.md\nKickoff, 2026-11-10\n\nSi parte il 24.`)
+    // Nothing is written: the report is already a file of the view.
+    expect(written.size).toBe(0)
+    expect(await tool('search_meetings')?.call({ question: ' ' })).toContain('No question')
+  })
+
+  it('asks Brainy which meetings are of the project once for a question, not at every call', async () => {
+    const { tool, brainyCalls } = await named({ meetings: [] })
+    await tool('search_meetings')?.call({ question: 'uno' })
+    await tool('search_meetings')?.call({ question: 'due' })
+    await tool('read_transcript')?.call({ meeting: KICKOFF_FOLDER })
+    expect(brainyCalls.filter((call) => call === 'list')).toHaveLength(1)
+  })
+
+  it('gives no tool on the meetings to who did not link Brainy, or with no space set', async () => {
+    expect((await named({ holders: [LUCIA] })).names).toEqual([])
+    expect((await named({ brainy: null })).names).toEqual([])
   })
 })

@@ -180,6 +180,7 @@ export function serverReadingsOf(
     projectOf: (project) => projectOnServer(dataFolder, project),
     settings: stored,
     writer,
+    files,
   })
   const linked = createLinkedSources({
     access,

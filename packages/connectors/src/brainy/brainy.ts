@@ -12,6 +12,7 @@ export const BRAINY_TOOLS = [
   'list_pages',
   'query_collection',
   'fetch_page',
+  'search',
   'create_space',
   'create_collection',
   'move_page',
@@ -51,6 +52,16 @@ export type BrainyPageText = {
   markdown: string
 }
 
+/** A page a search found: a row of a collection says which one it is of. */
+export type BrainyFound = {
+  pageId: string
+  title: string
+  /** The collection it is a row of; null for any other page (a sub-page, a space). */
+  collectionId: string | null
+  url: string
+  snippet: string
+}
+
 export type Brainy = {
   workspaces(signal?: AbortSignal): Promise<BrainyWorkspace[]>
   spaces(workspaceId: string, signal?: AbortSignal): Promise<BrainySpace[]>
@@ -63,6 +74,8 @@ export type Brainy = {
   /** Every row that answers the query, however many pages of answers it takes. */
   rows(collectionId: string, query?: BrainyRowsQuery, signal?: AbortSignal): Promise<BrainyRow[]>
   page(pageId: string, signal?: AbortSignal): Promise<BrainyPageText>
+  /** The pages under a space that answer a question, the best first. */
+  search(spaceId: string, question: string, signal?: AbortSignal): Promise<BrainyFound[]>
   createSpace(
     space: { workspaceId: string; title: string; group: string },
     signal?: AbortSignal,
@@ -78,6 +91,8 @@ export type Brainy = {
 
 /** How many rows are asked at a time: the most Brainy gives. */
 const ROWS_PER_CALL = 500
+/** More than is told to the model: some of what is found is not of the project. */
+const PAGES_PER_SEARCH = 30
 /** A collection is never read beyond this many calls: a guard, not a limit anybody meets. */
 const MAX_ROW_CALLS = 200
 
@@ -221,6 +236,24 @@ export function createBrainy(session: McpSession): Brainy {
 
     async page(pageId, signal) {
       return parseBrainyPage(await session.call('fetch_page', { page_id: pageId }, signal))
+    },
+
+    async search(spaceId, question, signal) {
+      const answer = fieldsOf(
+        await session.call(
+          'search',
+          { query: question, space_id: spaceId, limit: PAGES_PER_SEARCH },
+          signal,
+        ),
+        'search',
+      )
+      return listOf(answer.results ?? [], 'search').map((found) => ({
+        pageId: idOf(found, ['page_id', 'id'], 'search'),
+        title: text(found.title),
+        collectionId: isFields(found.row_of) ? text(found.row_of.collection_id) || null : null,
+        url: text(found.url),
+        snippet: text(found.snippet),
+      }))
     },
 
     async createSpace({ workspaceId, title, group }, signal) {

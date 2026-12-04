@@ -83,6 +83,7 @@ function setup(
       return { text: held.report, revision: held.revision, transcriptId: held.transcriptId }
     },
     transcript: async () => null,
+    search: async () => [],
   }
   const files = {
     under: async (_folder: string, under: string) =>

@@ -5,13 +5,19 @@ import {
   createGalleyDocuments,
   createLinkedSources,
   createMeetings,
+  createQuestionTools,
+  type DeskTool,
   type LinkedSources,
+  type QuestionTools,
+  READ_TRANSCRIPT_TOOL,
+  SEARCH_MEETINGS_TOOL,
   type ServiceLinks,
 } from '@octo/application'
 import {
   GALLEY_TEXT_FOLDER,
   type Identity,
   MEETINGS_FOLDER,
+  type PassageOrigin,
   type Project,
   type ServerReading,
   type SharedProject,
@@ -25,7 +31,6 @@ import {
   createFsRunViews,
   createFsSourceSettings,
   createLinkedAccess,
-  createTranscriptViews,
 } from '../src/index.ts'
 import { fsReadings } from './support/readings.ts'
 
@@ -51,6 +56,12 @@ let aurora: Project
 let brainy: FakeBrainy
 let galley: FakeGalley
 let linked: LinkedSources
+let questionTools: QuestionTools
+const toolOf = (tools: readonly DeskTool[], name: string): DeskTool => {
+  const tool = tools.find((candidate) => candidate.name === name)
+  if (!tool) throw new Error(`no tool ${name}`)
+  return tool
+}
 const settings = createFsSourceSettings()
 const logged: ServerReading[] = []
 const published: Array<{ source: string; paths: string[] }> = []
@@ -101,12 +112,21 @@ beforeAll(async () => {
   const files = createFsProjectFiles()
   const writer = createFsMemoryWriter()
   const readings = fsReadings(join(base, 'stato'), clock)
+  const access = createLinkedAccess({
+    links: memoryLinks(),
+    endpoints: { brainy: brainy.url, galley: galley.url },
+    returnUrl: (service) => `${RETURN}/${service}`,
+  })
+  questionTools = createQuestionTools({
+    access,
+    projects: { all: async () => [shared] },
+    projectOf: () => aurora,
+    settings,
+    writer,
+    files,
+  })
   linked = createLinkedSources({
-    access: createLinkedAccess({
-      links: memoryLinks(),
-      endpoints: { brainy: brainy.url, galley: galley.url },
-      returnUrl: (service) => `${RETURN}/${service}`,
-    }),
+    access,
     projects: { all: async () => [shared] },
     memberships: {
       of: async (who) => (who.id === OTHER.id ? [] : [{ projectId: shared.id, role: 'owner' }]),
@@ -277,17 +297,23 @@ describe('Brainy and Galley for a shared project', () => {
     expect(logged.at(-1)?.feed).toBe('brainy')
   })
 
-  it('puts the transcripts in the view of a question, and nowhere else', async () => {
-    const views = createTranscriptViews(createFsRunViews(join(base, 'viste')), {
-      projectIdOf: () => shared.id,
-      transcripts: linked.transcripts,
-    })
-    const view = await views.open(aurora.folder, 'run-1', () => false)
+  it('reads a transcript into the view of a question when it is asked for, and nowhere else', async () => {
+    const view = await createFsRunViews(join(base, 'viste')).open(
+      aurora.folder,
+      'run-1',
+      () => false,
+    )
+    const outside = new Map<string, PassageOrigin>()
+    const tools = await questionTools.for(shared.id, ANNA.id, { folder: view.folder, outside })
     const inView = join(view.folder, MEETINGS_FOLDER, KICKOFF, 'transcript.md')
+    // Nothing is read before it is asked for.
+    await expect(readFile(inView, 'utf8')).rejects.toThrow()
+
+    await toolOf(tools, READ_TRANSCRIPT_TOOL).call({ meeting: `${MEETINGS_FOLDER}/${KICKOFF}` })
 
     expect(await readFile(inView, 'utf8')).toContain('Partiamo il 24.')
     // Where the transcript is in Brainy is told by Brainy, for who then cites it.
-    const origin = view.outside?.get(`${MEETINGS_FOLDER}/${KICKOFF}/transcript.md`)
+    const origin = outside.get(`${MEETINGS_FOLDER}/${KICKOFF}/transcript.md`)
     expect(origin?.name).toBe('Brainy')
     expect(origin?.url).toMatch(/^https:\/\/brainy\.example\/w\//)
     expect((await under(MEETINGS_FOLDER)).join('\n')).not.toContain('transcript.md')
@@ -303,23 +329,57 @@ describe('Brainy and Galley for a shared project', () => {
       transcript: 'Parole riservate.',
     })
     // A meeting written by hand in the folder, naming a meeting that is not of the project.
-    const forged = join(aurora.folder, MEETINGS_FOLDER, '2026-11-12_falsa_00000000')
+    const falseName = '2026-11-12_falsa_00000000'
+    const forged = join(aurora.folder, MEETINGS_FOLDER, falseName)
     await mkdir(forged, { recursive: true })
     const real = await textOf(`${MEETINGS_FOLDER}/${KICKOFF}/_meta.md`)
     await writeFile(join(forged, '_meta.md'), real.replaceAll(KICKOFF_ID, privatePage))
 
-    expect(await linked.transcripts(shared.id, [privatePage, 'not-an-id'])).toEqual(new Map())
-    const views = createTranscriptViews(createFsRunViews(join(base, 'viste')), {
-      projectIdOf: () => shared.id,
-      transcripts: linked.transcripts,
+    const view = await createFsRunViews(join(base, 'viste')).open(
+      aurora.folder,
+      'run-2',
+      () => false,
+    )
+    const outside = new Map<string, PassageOrigin>()
+    const tools = await questionTools.for(shared.id, ANNA.id, { folder: view.folder, outside })
+    const told = await toolOf(tools, READ_TRANSCRIPT_TOOL).call({
+      meeting: `${MEETINGS_FOLDER}/${falseName}`,
     })
-    const view = await views.open(aurora.folder, 'run-2', () => false)
+
+    expect(told).toContain('No meeting')
     const seen = (await readdir(view.folder, { recursive: true })).map(String)
-    expect(seen.filter((path) => path.endsWith('transcript.md'))).toEqual([
-      join(MEETINGS_FOLDER, KICKOFF, 'transcript.md'),
-    ])
+    expect(seen.filter((path) => path.endsWith('transcript.md'))).toEqual([])
+    expect(outside.size).toBe(0)
     await view.close()
     await rm(forged, { recursive: true })
+  })
+
+  it('finds the meetings of the project that answer a question, and no other', async () => {
+    brainy.addMeeting(brainy.archiveId, {
+      title: 'Partenza di un altro cliente',
+      day: '2026-11-12',
+      project: 'Colloqui',
+      body: 'Partiamo il 24 anche qui.',
+    })
+    const view = await createFsRunViews(join(base, 'viste')).open(
+      aurora.folder,
+      'run-3',
+      () => false,
+    )
+    const tools = await questionTools.for(shared.id, ANNA.id, {
+      folder: view.folder,
+      outside: new Map(),
+    })
+
+    const told = await toolOf(tools, SEARCH_MEETINGS_TOOL).call({ question: 'Kickoff Aurora' })
+
+    expect(told).toContain(`${MEETINGS_FOLDER}/${KICKOFF}/report.md`)
+    expect(told).not.toContain('altro cliente')
+    // Luca did not link Brainy: his questions have no tool on the meetings.
+    expect(
+      await questionTools.for(shared.id, LUCA.id, { folder: view.folder, outside: new Map() }),
+    ).toEqual([])
+    await view.close()
   })
 
   it('reads the documents of Galley by their id: a move is a rename, not a new document', async () => {

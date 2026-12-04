@@ -1,19 +1,17 @@
-// Demo 100: the transcript of a meeting is never kept in the project. A question gets the
-// transcripts of the latest meetings in its temporary view, read from Brainy as who the server
-// reads the project as; when the view closes they are gone.
+// Demo 100: the transcript of a meeting is never kept in the project. A question gets the one
+// its agent asks for in its temporary view, read from Brainy as who asked; when the view closes
+// it is gone.
 // Usage: node demo/100-trascrizione-da-brainy/demo.ts <work folder>
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  createFsRunViews,
-  createTranscriptViews,
-  MAX_TRANSCRIPTS_PER_VIEW,
-} from '../../packages/infrastructure/src/index.ts'
+import { READ_TRANSCRIPT_TOOL } from '../../packages/application/src/index.ts'
+import { createFsRunViews } from '../../packages/infrastructure/src/index.ts'
 import {
   KICKOFF_FOLDER,
   KICKOFF_ID,
   ok,
   openStage,
+  PAOLA,
   SHARED,
   say,
   step,
@@ -22,7 +20,7 @@ import {
 const [work] = process.argv.slice(2)
 if (!work) throw new Error('usage: demo.ts <work folder>')
 const stage = await openStage(work)
-const { brainy, linked } = stage
+const { brainy, linked, questionTools } = stage
 const missing = (path: string): Promise<boolean> =>
   readFile(path, 'utf8').then(
     () => false,
@@ -49,25 +47,29 @@ try {
     'e non è entrata nel registro delle evidenze',
   )
 
-  step('Una domanda apre la sua vista temporanea: lì la trascrizione c’è')
+  step('Una domanda apre la sua vista: la trascrizione arriva solo quando l’agente la chiede')
   const fetched = () => brainy.calls.filter(({ tool }) => tool === 'fetch_page').length
-  const before = fetched()
-  const views = createTranscriptViews(createFsRunViews(join(work, 'viste')), {
-    projectIdOf: () => SHARED.id,
-    transcripts: linked.transcripts,
-  })
+  const views = createFsRunViews(join(work, 'viste'))
   const view = await views.open(stage.aurora.folder, 'domanda-1', () => false)
   const inView = join(view.folder, KICKOFF_FOLDER, 'transcript.md')
+  const tools = await questionTools.for(SHARED.id, PAOLA.id, {
+    folder: view.folder,
+    outside: new Map(),
+  })
+  const transcriptOf = (from: typeof tools) => {
+    const tool = from.find(({ name }) => name === READ_TRANSCRIPT_TOOL)
+    if (!tool) throw new Error('the tool is not there')
+    return tool
+  }
+  ok(await missing(inView), 'aperta la vista, la trascrizione non c’è ancora')
+  const before = fetched()
+  say(await transcriptOf(tools).call({ meeting: KICKOFF_FOLDER }))
   const text = await readFile(inView, 'utf8')
-  say(`nella vista: ${KICKOFF_FOLDER}/transcript.md`)
   say(`«${text.trim().split('\n').at(-1)}»`)
   ok(text.includes('se il cliente firma entro venerdì'), 'è il testo che ha Brainy adesso')
   ok(
     fetched() === before + 2,
     'chiesta a Brainy per questa domanda: la riunione, poi la sua trascrizione',
-  )
-  say(
-    `al più ${MAX_TRANSCRIPTS_PER_VIEW} trascrizioni per vista, quelle delle riunioni più recenti`,
   )
 
   step('Chiusa la vista, della trascrizione non resta nulla')
@@ -83,9 +85,14 @@ try {
   const hidden = await views.open(stage.aurora.folder, 'domanda-2', (path) =>
     path.startsWith(KICKOFF_FOLDER),
   )
+  const closed = await questionTools.for(SHARED.id, PAOLA.id, {
+    folder: hidden.folder,
+    outside: new Map(),
+  })
+  say(await transcriptOf(closed).call({ meeting: KICKOFF_FOLDER }))
   const absent = await missing(join(hidden.folder, KICKOFF_FOLDER, 'transcript.md'))
   await hidden.close()
-  ok(absent, 'esclusa la riunione dalla vista, la sua trascrizione non c’è')
+  ok(absent, 'esclusa la riunione dalla vista, la sua trascrizione non si può chiedere')
   ok(fetched() === asked, 'e a Brainy non è stata nemmeno chiesta')
   console.log('\nDemo 100 riuscita.')
 } finally {

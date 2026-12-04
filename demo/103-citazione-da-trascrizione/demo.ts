@@ -3,18 +3,22 @@
 // Usage: node demo/103-citazione-da-trascrizione/demo.ts <work folder>
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { withOrigins } from '../../packages/application/src/index.ts'
-import { type CheckedAnswer, checkCitation } from '../../packages/domain/src/index.ts'
+import { READ_TRANSCRIPT_TOOL, withOrigins } from '../../packages/application/src/index.ts'
+import {
+  type CheckedAnswer,
+  checkCitation,
+  type PassageOrigin,
+} from '../../packages/domain/src/index.ts'
 import {
   createFsEvidenceReader,
   createFsRunViews,
-  createTranscriptViews,
 } from '../../packages/infrastructure/src/index.ts'
 import {
   KICKOFF_FOLDER,
   KICKOFF_ID,
   ok,
   openStage,
+  PAOLA,
   SHARED,
   say,
   step,
@@ -23,7 +27,7 @@ import {
 const [work] = process.argv.slice(2)
 if (!work) throw new Error('usage: demo.ts <work folder>')
 const stage = await openStage(work)
-const { brainy, linked } = stage
+const { brainy, linked, questionTools } = stage
 const TRANSCRIPT = `${KICKOFF_FOLDER}/transcript.md`
 const REPORT = `${KICKOFF_FOLDER}/report.md`
 const SAID = { n: 1, path: TRANSCRIPT, quote: 'Partiamo il 24, se il cliente firma entro venerdì.' }
@@ -50,11 +54,15 @@ try {
   )
 
   step('La risposta cita la trascrizione: la frase si controlla sulla vista della domanda')
-  const views = createTranscriptViews(createFsRunViews(join(work, 'viste')), {
-    projectIdOf: () => SHARED.id,
-    transcripts: linked.transcripts,
-  })
-  const view = await views.open(stage.aurora.folder, 'domanda-1', () => false)
+  const view = await createFsRunViews(join(work, 'viste')).open(
+    stage.aurora.folder,
+    'domanda-1',
+    () => false,
+  )
+  const outside = new Map<string, PassageOrigin>()
+  const tools = await questionTools.for(SHARED.id, PAOLA.id, { folder: view.folder, outside })
+  // The agent asks the desk for the transcript: it becomes a file of the view.
+  await tools.find(({ name }) => name === READ_TRANSCRIPT_TOOL)?.call({ meeting: KICKOFF_FOLDER })
   const evidence = createFsEvidenceReader()
   const checked: CheckedAnswer = {
     text: 'Si parte il 24 [2], se il cliente firma [1]; ha già firmato [3].',
@@ -66,7 +74,7 @@ try {
     missing: [],
     markersWithoutCitation: [],
   }
-  const answer = withOrigins(checked, view.outside ?? new Map())
+  const answer = withOrigins(checked, outside)
   const [said, decided, invented] = answer.citations
   say(`[1] ${said?.path} → ${said?.status}`)
   ok(said?.status === 'verified', 'la frase detta in riunione è riscontrata nella trascrizione')

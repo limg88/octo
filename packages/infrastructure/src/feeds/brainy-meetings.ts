@@ -68,6 +68,13 @@ export function createBrainyMeetingSource(brainy: Brainy): MeetingSource {
         }
       }),
 
+    search: (config, question) =>
+      told(async () =>
+        (await brainy.search(config.spaceId, question))
+          .filter((found) => found.collectionId?.toLowerCase() === config.collectionId)
+          .map(({ pageId, title, snippet }) => ({ meetingId: pageId, title, snippet })),
+      ),
+
     transcript: (transcriptId) =>
       told(async () => {
         try {

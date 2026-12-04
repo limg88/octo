@@ -133,6 +133,7 @@ export async function openStage(work: string): Promise<Stage> {
     projectOf: () => aurora,
     settings,
     writer,
+    files,
   })
   const linked = createLinkedSources({
     access,

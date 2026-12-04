@@ -197,13 +197,13 @@ describe('«Chiedi» on a shared project', () => {
       missing: [],
     }
     const run = runWith({ ask: async () => cited })
+    // A tool of the desk wrote the transcript in the view while the run went.
     const reading: RunDeps = {
       ...run,
-      views: {
-        open: async (...asked) => ({
-          ...(await run.views.open(...asked)),
-          outside: new Map([[transcript, origin]]),
-        }),
+      desk: { open: () => ({ access: { url: '', credential: '', tools: [] }, close: () => {} }) },
+      tools: async (_project, _person, place) => {
+        place.outside.set(transcript, origin)
+        return [{ name: 'read_transcript', description: '', input: {}, call: async () => '' }]
       },
     }
 

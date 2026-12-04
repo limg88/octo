@@ -28,7 +28,6 @@ import type {
   DocumentSource,
   EvidenceContents,
   MeetingSource,
-  MeetingTranscript,
   MeetingWorkspace,
   Memberships,
   ProjectFiles,
@@ -159,17 +158,6 @@ export type LinkedSources = {
   sort(shared: SharedProject, person: Identity, options: { dryRun: boolean }): Promise<Sorting>
   read(shared: SharedProject): Promise<ServerReading[]>
   readAll(): Promise<ServerReading[]>
-  /**
-   * The transcripts of some meetings of a project, by the id of the meeting, read now from
-   * Brainy as who the server reads the project as. Only a meeting Brainy itself lists in the
-   * collection of the project, with its option, is looked at, and which page its transcript is
-   * comes from Brainy: nothing written in the folder of the project can name a page to read.
-   * They are given to who asked and kept nowhere; what cannot be read is left out.
-   */
-  transcripts(
-    projectId: string,
-    meetingIds: readonly string[],
-  ): Promise<Map<string, MeetingTranscript>>
 }
 
 const ACTION = 'project.work'
@@ -450,31 +438,6 @@ export function createLinkedSources(deps: LinkedSourcesDeps): LinkedSources {
     },
 
     read,
-
-    async transcripts(projectId, meetingIds) {
-      const texts = new Map<string, MeetingTranscript>()
-      if (!access.available().includes('brainy')) return texts
-      const shared = (await deps.projects.all()).find((project) => project.id === projectId)
-      const [person] = await holdersOf('brainy', projectId)
-      if (!shared || !person) return texts
-      const config = (await deps.settings.load(deps.projectOf(shared).folder)).brainy
-      if (!config) return texts
-      await access.brainy(person, async ({ source }) => {
-        const { rows } = await source.list(config, null)
-        const ofProject = new Set(
-          rows
-            .filter((row) => readMeetingRow(row, config.project).status === 'complete')
-            .map((row) => row.id.toLowerCase()),
-        )
-        for (const meetingId of meetingIds) {
-          if (!ofProject.has(meetingId.toLowerCase())) continue
-          const { transcriptId } = await source.report(meetingId)
-          const transcript = transcriptId === null ? null : await source.transcript(transcriptId)
-          if (transcript !== null) texts.set(meetingId, transcript)
-        }
-      })
-      return texts
-    },
 
     async readAll() {
       const done: ServerReading[] = []

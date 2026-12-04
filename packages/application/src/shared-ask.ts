@@ -150,8 +150,9 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     const view = await run.views.open(deps.projectFolder(projectId), id, (path) =>
       excludedFromRun(path, classes.get(path), { role, destination: 'interna' }),
     )
-    const outside = new Map<string, PassageOrigin>(view.outside)
-    // The tools are of who asked: what they find is written in this view and noted here.
+    // The tools are of who asked: what they find is written in this view, and noted here with
+    // where it came from, since the view goes when the run ends.
+    const outside = new Map<string, PassageOrigin>()
     const tools =
       run.desk && run.tools
         ? await run.tools(projectId, person.id, { folder: view.folder, outside }).catch((error) => {

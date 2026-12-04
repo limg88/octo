@@ -291,7 +291,15 @@ export interface MeetingSource {
   report(meetingId: string): Promise<MeetingReport>
   /** The transcript of a meeting and where it is; null when the page is no longer there. */
   transcript(transcriptId: string): Promise<MeetingTranscript | null>
+  /**
+   * The rows of the collection of a project that answer a question, searched in the space of
+   * the client, the best first. Whether a row is of the project is still to be checked.
+   */
+  search(config: BrainySourceConfig, question: string): Promise<MeetingFound[]>
 }
+
+/** A meeting a search found: its row, and a few words of what matched. */
+export type MeetingFound = { meetingId: string; title: string; snippet: string }
 
 export type WriteOutcome = 'written' | 'unchanged'
 
@@ -1253,11 +1261,6 @@ export interface RunViews {
 
 export type RunView = {
   folder: string
-  /**
-   * The files that are in the view and not in the project, by path, with where each came from:
-   * read for this run alone and gone with the view.
-   */
-  outside?: ReadonlyMap<string, PassageOrigin>
   close(): Promise<void>
 }
 

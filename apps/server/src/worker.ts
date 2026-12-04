@@ -2,7 +2,6 @@
 // the server put in line, few at a time, and answers each on a view of its project.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename } from 'node:path'
 import { createTicketLedger } from '@octo/application'
 import {
   createClaudeCliRunner,
@@ -13,7 +12,6 @@ import {
   createEnvelopeCipher,
   createFsProjectFiles,
   createFsRunViews,
-  createTranscriptViews,
   locateClaude,
   startDeskServer,
 } from '@octo/infrastructure'
@@ -103,21 +101,8 @@ const sources =
 // The desk a question asks Brainy and Galley through: on this computer alone, opened to each
 // question with the tools of who asked and closed with it.
 const desk = sources === null ? null : await startDeskServer({ report: console.error })
-// A question may be about what was said in a meeting: its view has the transcripts of the
-// latest ones, read from Brainy for that question and kept nowhere.
 const asking =
-  sources === null || desk === null
-    ? run
-    : {
-        ...run,
-        desk,
-        tools: sources.questionTools.for,
-        views: createTranscriptViews(run.views, {
-          projectIdOf: (folder) => decodeURIComponent(basename(folder)),
-          transcripts: sources.linked.transcripts,
-          report: (error) => console.error('the transcripts were not read', error),
-        }),
-      }
+  sources === null || desk === null ? run : { ...run, desk, tools: sources.questionTools.for }
 await queue.work(config.concurrency, (job) => {
   if (job.kind === 'deliverable') return deliverables.run(job, writing)
   return job.kind === 'advice' ? advice.run(job, advising) : ask.run(job, asking)

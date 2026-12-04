@@ -136,6 +136,48 @@ describe('Brainy as Octo uses it', () => {
     expect((await client.rows(made.id)).map((row) => row.id)).toEqual([id])
   })
 
+  it('searches under a space and says which collection a page found is a row of', async () => {
+    const client = await brainy()
+    fake.groups.add('Aurora')
+    const space = await client.createSpace({
+      workspaceId: fake.workspaceId,
+      title: 'Aurora',
+      group: 'Aurora',
+    })
+    const made = await client.createCollection({
+      parentId: space.id,
+      title: 'Aurora',
+      like: fake.archiveId,
+    })
+    const id = fake.addMeeting(made.id, {
+      title: 'Kickoff',
+      day: '2026-11-10',
+      project: 'Aurora',
+      body: 'Deciso il collaudo a dicembre.',
+      transcript: 'Anna · 00:10\nIl collaudo lo facciamo a dicembre.',
+    })
+    fake.addMeeting(fake.archiveId, { title: 'Collaudo altrove', day: '2026-11-11' })
+
+    const found = await client.search(space.id, 'quando il collaudo?')
+
+    expect(found).toEqual([
+      {
+        pageId: id,
+        title: 'Kickoff',
+        collectionId: made.id,
+        url: expect.stringContaining(id),
+        snippet: 'Deciso il collaudo a dicembre.',
+      },
+      {
+        pageId: expect.any(String),
+        title: 'Transcript: Kickoff',
+        collectionId: null,
+        url: expect.any(String),
+        snippet: expect.stringContaining('Il collaudo lo facciamo'),
+      },
+    ])
+  })
+
   it('never edits, trashes or deletes: those tools are not among its own', () => {
     expect(
       BRAINY_TOOLS.filter((tool) => /update|delete|trash|append|insert|upload/.test(tool)),
