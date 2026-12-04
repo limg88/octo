@@ -27,12 +27,12 @@ Nessun modello reale è stato chiamato: ogni prova del motore nuovo è contro un
 - **A14.9, in parte: l'immagine delle prove.** L'elenco chiuso chiede di togliere Claude Code e ripgrep anche da `deploy/prove/Dockerfile`, ma lì gira la prova ostile S2 (`recinto/hostile.recinto.ts`) del recinto del desktop, che il piano stesso dice di tenere, e la prova dello sportello (`recinto/desk.recinto.ts`). Toglierli spegnerebbe due prove esistenti (regola 8): li ho lasciati.
 - **Revisione di sicurezza automatica dopo A14.8** (due rilievi, aperti): il worker intero è root e privilegiato in `deploy/compose.sandbox.yml`, non solo `runsc`; la cartella di lavoro di un calcolo limita la dimensione di ogni file ma non il totale. Le alternative sono in `architettura-server.md` §20 (sandbox dei calcoli); vanno decise con l'IT insieme al punto 6 della richiesta, prima di usare il compose dei calcoli fuori dalle prove.
 
-## Chiusura (A14.10, 4/12/2026)
+## Chiusura (A14.10, 4/12/2026, rifatta dopo A14.7–A14.9)
 
-- `pnpm typecheck` verde; `pnpm lint`: un solo errore, il file non mio `output/forget-recent-meetings.ts`; `pnpm arch` senza violazioni (669 moduli).
-- `pnpm test:coverage`: 174 file, 2.011 test verdi; copertura 96,95% righe, 89,21% rami, 95,6% istruzioni.
-- `bash scripts/measure-lines.sh`: condiviso e desktop 56.494 righe, interfaccia 22.170, server 4.921. Il server non è sceso perché nulla è stato tolto (A14.9 bloccato).
-- Demo 109–116 fatte; 117 no.
+- `pnpm typecheck` verde; `pnpm lint`: un solo errore, il file non mio `output/forget-recent-meetings.ts`; `pnpm arch` senza violazioni (676 moduli).
+- `pnpm test:coverage`: 177 file, 2.037 test verdi; copertura 96,97% righe, 89,25% rami, 95,63% istruzioni.
+- `bash scripts/measure-lines.sh`: condiviso e desktop 57.282 righe, interfaccia 22.170, server 4.954. Il server non scende perché la cartella dei dati resta (A14.9 in parte) e il codice tolto dal worker era poco; ciò che è uscito dal server è soprattutto nell'immagine e in `deploy/prove`.
+- Demo 109–119 fatte.
 
 ## Non verificato
 
