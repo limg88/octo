@@ -215,6 +215,8 @@ export type Database = {
     project_id: string | null
     outcome: string
   }
+  /** How the server engine reaches the model: one row, never the credential of the provider. */
+  engine_settings: { id: string; settings: unknown; updated_by: string; updated_at: Date }
 }
 
 export type OctoDatabase = Kysely<Database>

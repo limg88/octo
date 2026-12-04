@@ -109,6 +109,9 @@ export const DOMAIN_ERROR_CODES = [
   'today_decision_invalid',
   'risk_invalid',
   'open_point_invalid',
+  'engine_settings_invalid',
+  'engine_model_not_served',
+  'engine_not_configured',
 ] as const
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number]

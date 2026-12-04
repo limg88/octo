@@ -5,6 +5,7 @@ import {
   type AuditEvent,
   type Caller,
   type Company,
+  type EngineSettingsCase,
   type Ingestion,
   type LinkedSources,
   type ProjectOrder,
@@ -88,6 +89,8 @@ export type AppDeps = {
   deliverables: SharedDeliverables
   /** What Claude is asked beside the dashboard; absent: the server asks it nothing there. */
   advice?: SharedAdvice
+  /** The model of the server engine, as the page «Modello» sets it; absent: no such page. */
+  engine?: EngineSettingsCase
   /** Where what is not asked of the policy is written: who made a shared project. */
   audit?: (event: AuditEvent) => Promise<void>
   /**
@@ -465,6 +468,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       identity: callerOf(request).identity,
       configured: true,
     }),
+  )
+
+  // The model of the server engine: one for the whole server. Anyone signed in sees it; only
+  // who the configuration names may change it.
+  const ENGINE = `${API}engine`
+  const engineOf = (): EngineSettingsCase => {
+    if (!deps.engine) throw new DomainError('not_served')
+    return deps.engine
+  }
+  app.get(ENGINE, { config: { signedIn: true } }, (request) =>
+    engineOf().view(callerOf(request).identity),
+  )
+  app.put(ENGINE, { config: { signedIn: true } }, (request) =>
+    engineOf().save(callerOf(request).identity, request.body),
   )
 
   app.get(`${API}projects`, { config: { action: 'project.see' } }, (request) =>

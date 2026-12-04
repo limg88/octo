@@ -1909,6 +1909,35 @@ export const messages = {
     classOf: (path: string) => `A chi si può mostrare ${path}`,
     classes: { interna: 'interna', cliente: 'per il cliente' } as Record<string, string>,
   },
+  serverEngine: {
+    title: 'Modello del server',
+    intro:
+      'Vale per tutto il server: ogni compito usa il livello scelto qui. Il fornitore e la sua chiave stanno nella configurazione del server, non qui.',
+    readOnly: 'Solo chi gestisce il server può cambiarlo.',
+    unreachable:
+      'Il fornitore non risponde o non è configurato: non posso mostrare i suoi modelli né salvare.',
+    notSet: 'Nessun modello scelto: finché non lo salvi, il motore nuovo non risponde.',
+    standard: 'Livello standard',
+    strong: 'Livello forte',
+    strongNone: 'Come lo standard',
+    model: 'Modello',
+    effort: 'Ragionamento',
+    effortNone: 'Non indicato',
+    efforts: { minimal: 'minimo', low: 'basso', medium: 'medio', high: 'alto' } as Record<
+      string,
+      string
+    >,
+    window: 'Finestra di contesto (token)',
+    task: {
+      ask: 'Risposte in «Chiedi»',
+      write: 'Scrittura dei deliverable',
+      review: 'Rilettura critica dei deliverable',
+    },
+    tiers: { standard: 'standard', strong: 'forte' } as Record<string, string>,
+    chooseModel: 'Scegli un modello',
+    save: 'Salva il modello',
+    saved: 'Salvato: vale dalla prossima richiesta al modello.',
+  },
   serverSheet: {
     loading: 'Leggo le cifre…',
     nothing:
@@ -2276,6 +2305,11 @@ const errors: Record<ErrorCode, string> = {
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',
   risk_invalid: 'Questo rischio non c’è più nel registro.',
   open_point_invalid: 'Questo open point non c’è più, o gli manca il titolo.',
+  engine_settings_invalid:
+    'Queste impostazioni non vanno: serve un modello standard e una finestra di almeno 8.000 token.',
+  engine_model_not_served: 'Il fornitore non offre uno dei modelli scelti: scegline uno dal menu.',
+  engine_not_configured:
+    'Il server non ha l’indirizzo o la chiave del fornitore: chiedili a chi gestisce il server.',
   deliverable_input_missing: 'Manca un campo obbligatorio.',
   deliverable_kind_unknown: 'Questo tipo di deliverable non esiste più.',
   deliverable_kind_invalid: 'Servono un titolo e le istruzioni; le domande sono al massimo otto.',

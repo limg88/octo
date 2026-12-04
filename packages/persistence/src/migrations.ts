@@ -365,6 +365,17 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0011_engine_settings': {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('engine_settings')
+        .addColumn('id', 'text', (column) => column.primaryKey())
+        .addColumn('settings', 'jsonb', (column) => column.notNull())
+        .addColumn('updated_by', 'text', (column) => column.notNull())
+        .addColumn('updated_at', 'timestamptz', (column) => column.notNull())
+        .execute()
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

@@ -4,11 +4,13 @@ import { randomUUID } from 'node:crypto'
 import {
   createAccessPolicy,
   createCompany,
+  createEngineSettings,
   createIngestion,
   createTicketLedger,
 } from '@octo/application'
 import {
   createAccessTokenVerifier,
+  createChatClient,
   createEnvelopeCipher,
   createFsEvidenceContents,
   createFsProjectFiles,
@@ -18,6 +20,7 @@ import {
   createPgAuditLog,
   createPgCompanyRecords,
   createPgDelegations,
+  createPgEngineSettings,
   createPgMemberships,
   createPgSharedProjects,
   createPgTicketEvents,
@@ -77,6 +80,12 @@ const app = buildApp({
   ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
   deliverables: sharedDeliverablesOf(db, config.dataFolder, config.budget, queue),
   advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections, sectionsWith),
+  engine: createEngineSettings({
+    store: createPgEngineSettings(db),
+    catalog: config.engine.provider === null ? null : createChatClient(config.engine.provider),
+    admins: config.engine.admins,
+    report: (error) => console.error(error),
+  }),
   readings: sources?.readings ?? null,
   tickets: sources?.tickets ?? null,
   linked: sources?.linked ?? null,

@@ -4904,3 +4904,15 @@ button.marker[aria-pressed="true"] {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.model-tasks .engine-window {
+  flex: none;
+  width: 320px;
+}
+
+.engine-tier {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

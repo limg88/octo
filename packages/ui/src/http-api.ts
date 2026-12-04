@@ -70,6 +70,8 @@ export type ServerApi = Pick<
   | 'previewTicketExport'
   | 'takeTicketExport'
   | 'evidenceClasses'
+  | 'engineSettings'
+  | 'saveEngineSettings'
   | 'classifyEvidence'
   | 'placeMeeting'
   | 'forecastView'
@@ -451,6 +453,8 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     takeTicketExport: (projectId, text, mapping) =>
       call('POST', `${of(projectId)}/ticket-exports`, { text, mapping }),
     evidenceClasses: (projectId) => get(`${of(projectId)}/evidence`),
+    engineSettings: () => get('/api/engine'),
+    saveEngineSettings: (settings) => call('PUT', '/api/engine', settings),
     classifyEvidence: (projectId, path, as) =>
       call('PUT', `${of(projectId)}/evidence/class`, { path, class: as }),
     risks: (projectId) => get(`${of(projectId)}/risks`),

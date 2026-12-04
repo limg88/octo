@@ -10,6 +10,10 @@ const DEFAULT_CONCURRENCY = 2
 const MAX_CONCURRENCY = 16
 const DEFAULT_READINGS_CRON = '*/15 * * * *'
 
+/** The engines a server can run the model with, until the CLI leaves it (A14.9). */
+export const ENGINES = ['cli', 'openai'] as const
+export type Engine = (typeof ENGINES)[number]
+
 const MAIN_KEY_BYTES = 32
 /** Shorter than this a key could be guessed. */
 const MIN_PUBLISHER_KEY_CHARS = 32
@@ -47,6 +51,8 @@ const commonSchema = z.object({
   OCTO_GALLEY_URL: z.url().optional(),
   /** The address of this server as a browser reaches it: where a sign-in to them comes back. */
   OCTO_PUBLIC_URL: z.url().optional(),
+  /** How the model is run: the claude CLI on a folder, or an OpenAI-compatible API with tools. */
+  OCTO_ENGINE: z.enum(ENGINES).default('cli'),
 })
 
 /** What the server reads from its environment; nothing here has a default that is a secret. */
@@ -72,6 +78,11 @@ const environmentSchema = commonSchema.extend({
   OCTO_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
   /** Demos and tests only: a sign-in on this computer, reached without TLS. */
   OCTO_ALLOW_LOOPBACK_AUTHORITY: z.enum(['true', 'false']).default('false'),
+  /** The provider, asked here only for the models it serves: the page «Modello». */
+  OCTO_LLM_API_KEY: z.string().min(1).optional(),
+  OCTO_LLM_BASE_URL: z.url().optional(),
+  /** Who may change the model of the server, by address, separated by commas. */
+  OCTO_ENGINE_ADMINS: z.string().optional(),
 })
 
 /** What a browser is told to sign in: none of it is a secret. */
@@ -93,6 +104,7 @@ const workerSchema = commonSchema.extend({
 })
 
 export type WorkerConfig = {
+  engine: Engine
   databaseUrl: string
   dataFolder: string
   budget: UsageBudget
@@ -109,7 +121,16 @@ export type SourcesAccess = {
   linked: { brainy?: string; galley?: string; publicUrl?: string }
 }
 
+/** How the server engine is chosen and reached. */
+export type EngineAccess = {
+  kind: Engine
+  /** Null when the server has no address or no credential of a provider. */
+  provider: { apiKey: string; baseUrl: string } | null
+  admins: string[]
+}
+
 export type ServerConfig = {
+  engine: EngineAccess
   databaseUrl: string
   budget: UsageBudget
   sources: SourcesAccess
@@ -180,6 +201,7 @@ export function runEnvironmentOf(env: Record<string, string | undefined>): Recor
 export function workerConfigOf(env: Record<string, string | undefined>): WorkerConfig {
   const found = read(workerSchema, env, 'worker')
   return {
+    engine: found.OCTO_ENGINE,
     databaseUrl: found.OCTO_DATABASE_URL,
     dataFolder: found.OCTO_DATA_FOLDER,
     budget: budgetOf(found),
@@ -193,6 +215,17 @@ export function workerConfigOf(env: Record<string, string | undefined>): WorkerC
 export function serverConfigOf(env: Record<string, string | undefined>): ServerConfig {
   const found = read(environmentSchema, env, 'server')
   return {
+    engine: {
+      kind: found.OCTO_ENGINE,
+      provider:
+        found.OCTO_LLM_API_KEY && found.OCTO_LLM_BASE_URL
+          ? { apiKey: found.OCTO_LLM_API_KEY, baseUrl: found.OCTO_LLM_BASE_URL }
+          : null,
+      admins: (found.OCTO_ENGINE_ADMINS ?? '')
+        .split(',')
+        .map((address) => address.trim())
+        .filter((address) => address !== ''),
+    },
     databaseUrl: found.OCTO_DATABASE_URL,
     budget: budgetOf(found),
     sources: sourcesOf(found),

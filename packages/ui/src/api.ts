@@ -4,6 +4,7 @@ import type {
   DashboardComment,
   DashboardRange,
   DashboardView,
+  EngineSettingsView,
   ExportCandidates,
   ExportPreviewView,
   FeedingStatus,
@@ -51,6 +52,7 @@ import type {
   Deliverable,
   DeliverableKind,
   DomainErrorCode,
+  EngineSettings,
   EvidenceClass,
   ExportMapping,
   ExportReject,
@@ -667,6 +669,9 @@ export type OctoApi = {
     text: string,
     mapping: ExportMapping,
   ): Promise<Result<{ added: number; rejects: ExportReject[] }>>
+  /** Only on the server: the model of its engine, the menu of the provider, who may change it. */
+  engineSettings?(): Promise<Result<EngineSettingsView>>
+  saveEngineSettings?(settings: EngineSettings): Promise<Result<EngineSettingsView>>
   /** Only on a shared project: its files with who each may be shown to. */
   evidenceClasses?(projectId: string): Promise<Result<RegisteredEvidence[]>>
   classifyEvidence?(

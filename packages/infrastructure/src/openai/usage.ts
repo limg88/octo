@@ -1,8 +1,6 @@
 import type { AgentUsage } from '@octo/application'
+import type { ModelPrice } from '@octo/domain'
 import type { ChatUsage } from './chat-client.ts'
-
-/** What a model costs, in dollars per million tokens; cached input at its own price if it has one. */
-export type ModelPrice = { input: number; output: number; cachedInput?: number }
 
 /** The prices the configuration knows, by model as the provider names it. */
 export type PriceList = Readonly<Record<string, ModelPrice>>

@@ -12,6 +12,7 @@ const ENV = {
 describe('the configuration of the server', () => {
   it('is read from the environment, with the defaults that are not secrets', () => {
     expect(serverConfigOf(ENV)).toEqual({
+      engine: { kind: 'cli', provider: null, admins: [] },
       databaseUrl: ENV.OCTO_DATABASE_URL,
       access: {
         authority: ENV.OCTO_ENTRA_AUTHORITY,
@@ -87,6 +88,7 @@ describe('the configuration of the worker', () => {
 
   it('is read from the environment: the provider is paid by use, few runs at a time', () => {
     expect(workerConfigOf(WORKER)).toEqual({
+      engine: 'cli',
       databaseUrl: ENV.OCTO_DATABASE_URL,
       dataFolder: '/dati',
       budget: { monthlyCapUsd: 50, reservationUsd: 0.5 },

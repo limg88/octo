@@ -22,6 +22,7 @@ import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
 import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
 import { SectionNav } from './SectionNav.tsx'
+import { ServerEngineView } from './ServerEngineView.tsx'
 import { ServerEvidenceClassView } from './ServerEvidenceClassView.tsx'
 import { ServerSheetView } from './ServerSheetView.tsx'
 import { ServerSourcesView } from './ServerSourcesView.tsx'
@@ -633,6 +634,8 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
                 {selected.role === 'owner' && (
                   <ServerEvidenceClassView api={api} project={selected} />
                 )}
+                {/* One for the whole server: who may change it is said by the server. */}
+                {api.engineSettings && <ServerEngineView api={api} />}
               </>
             )}
             {section === 'sources' && !selected.shared && (
