@@ -28,6 +28,7 @@ import type {
   DocumentSource,
   EvidenceContents,
   MeetingSource,
+  MeetingTranscript,
   MeetingWorkspace,
   Memberships,
   ProjectFiles,
@@ -165,7 +166,10 @@ export type LinkedSources = {
    * comes from Brainy: nothing written in the folder of the project can name a page to read.
    * They are given to who asked and kept nowhere; what cannot be read is left out.
    */
-  transcripts(projectId: string, meetingIds: readonly string[]): Promise<Map<string, string>>
+  transcripts(
+    projectId: string,
+    meetingIds: readonly string[],
+  ): Promise<Map<string, MeetingTranscript>>
 }
 
 const ACTION = 'project.work'
@@ -448,7 +452,7 @@ export function createLinkedSources(deps: LinkedSourcesDeps): LinkedSources {
     read,
 
     async transcripts(projectId, meetingIds) {
-      const texts = new Map<string, string>()
+      const texts = new Map<string, MeetingTranscript>()
       if (!access.available().includes('brainy')) return texts
       const shared = (await deps.projects.all()).find((project) => project.id === projectId)
       const [person] = await holdersOf('brainy', projectId)
@@ -465,8 +469,8 @@ export function createLinkedSources(deps: LinkedSourcesDeps): LinkedSources {
         for (const meetingId of meetingIds) {
           if (!ofProject.has(meetingId.toLowerCase())) continue
           const { transcriptId } = await source.report(meetingId)
-          const text = transcriptId === null ? null : await source.transcript(transcriptId)
-          if (text !== null) texts.set(meetingId, text)
+          const transcript = transcriptId === null ? null : await source.transcript(transcriptId)
+          if (transcript !== null) texts.set(meetingId, transcript)
         }
       })
       return texts

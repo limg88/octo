@@ -232,6 +232,13 @@ Ramo `feat/a13-brainy-galley`, da `feat/server-architecture`. Progetto e decisio
 | A13.5 | **fatto il 4/12/2026**: lettura incrementale (`edited_after` con un minuto di sovrapposizione, lettura completa ogni 24 ore per cestino e spostamenti); la chiusura del giorno ricorda le riunioni lette per id e revisione | `bash demo/101-resoconto-riscritto/run.sh` |
 | A13.6 | **fatto il 4/12/2026**: documenti da Galley come testo in `_octo/testo/galley/`, chiave l'id del documento (spostamento = rinomina), cancellati tolti, elenco completo quando Galley non sa più i cambi | `bash demo/102-documenti-da-galley/run.sh` |
 | A13.7 | **da fare, tua**: prova sui dati veri. Comandi ed esito in `docs/esiti-brainy-galley.md` | — |
+| A13.8 | **fatto il 4/12/2026**: citare ciò che sta solo nella vista di una domanda. Letto il codice, la verifica avveniva già sulla vista: una frase della trascrizione risultava riscontrata. Mancava il dopo: chiusa la vista il file non c'è, e «Apri la fonte» non aveva nulla da aprire. Ora la vista dice che cosa contiene in più del progetto e da dove viene, e la citazione riscontrata porta nome e indirizzo della pagina («Apri in Brainy»); il testo non viene conservato. Piano: `architettura-server.md` §19 | `demo/103-citazione-da-trascrizione` |
+| A13.9 | **da fare**: lo sportello, un server MCP del worker a cui parla l'agente di una domanda (`--mcp-config` con `--restricted` e `--strict-mcp-config`), con una credenziale che vale per quella sola domanda. Prova d'arresto: se Claude Code ristretto non lo raggiunge, ci si ferma | — |
+| A13.10 | **da fare**: `search_documents`, la ricerca di Galley nella sola collection del progetto; il risultato entra nella vista come file e si cita con il collegamento di Galley | — |
+| A13.11 | **da fare**: `read_transcript` e `search_meetings` sulle sole riunioni del progetto; il pre-caricamento delle 10 trascrizioni esce | — |
+| A13.12 | **da fare**: con l'accesso di chi chiede e di nessun altro; traccia di ogni consultazione nella risposta e a schermo; tetto di consultazioni per domanda | — |
+| A13.13 | **da fare**: gli stessi strumenti nella scrittura dei deliverable; in un deliverable per il cliente solo da ciò che è segnato «per il cliente» | — |
+| A13.14 | **da fare, tua**: prova sui dati veri di A13.8–A13.13 | — |
 
 ## Scelte prese durante F1
 - **Claude in modalità ristretta** (`--restricted --strict-mcp-config`), con i soli strumenti Read, Grep e Glob:

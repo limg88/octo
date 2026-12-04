@@ -71,7 +71,8 @@ export function createBrainyMeetingSource(brainy: Brainy): MeetingSource {
     transcript: (transcriptId) =>
       told(async () => {
         try {
-          return (await brainy.page(transcriptId)).markdown.replace(TITLE_LINE, '')
+          const page = await brainy.page(transcriptId)
+          return { text: page.markdown.replace(TITLE_LINE, ''), url: page.url }
         } catch (error) {
           // The page is gone, or no longer open to this person: the meeting has no transcript.
           if (error instanceof McpToolError) return null

@@ -53,6 +53,12 @@ export const CITATION_STATUSES = [
 
 export type CitationStatus = (typeof CITATION_STATUSES)[number]
 
+/**
+ * Where a passage is, when it was read outside the project for one answer: the quote was checked
+ * on a text that was not kept, so there is no file to open, only the place it came from.
+ */
+export type PassageOrigin = { name: string; url: string }
+
 export type CheckedCitation = Citation & {
   status: CitationStatus
   modifiedAt: string | null
@@ -61,6 +67,8 @@ export type CheckedCitation = Citation & {
    * The passage opens on that revision, whatever the file became since.
    */
   evidence?: { id: string; revision: number } | undefined
+  /** Only on a passage read outside the project for this answer: where it is. */
+  origin?: PassageOrigin | undefined
 }
 
 export type CheckedAnswer = {

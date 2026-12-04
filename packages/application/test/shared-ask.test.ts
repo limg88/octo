@@ -83,7 +83,7 @@ function setup() {
     },
     evidence: {
       read: async (_folder, path): Promise<Evidence> =>
-        path === STATE
+        path === STATE || path.endsWith('transcript.md')
           ? { kind: 'found', text: `# Stato\n\n${QUOTE}\n`, modifiedAt: '2026-11-21T10:00:00Z' }
           : { kind: 'missing' },
     },
@@ -181,6 +181,40 @@ describe('«Chiedi» on a shared project', () => {
     })
     expect(usage.get(id)).toEqual({ reserved: false, costUsd: 0.03, model: 'claude-test' })
     expect(await ask.history('aurora', PAOLA.id)).toEqual([state.record])
+  })
+
+  it('says where a passage read only for the answer is, since its file is gone with the view', async () => {
+    const { ask, put, runWith } = setup()
+    const { id } = await put()
+    const transcript = '_octo/riunioni/2026-11-10_kickoff/transcript.md'
+    const origin = { name: 'Brainy', url: 'https://brainy.example/w/1/trascrizione' }
+    const cited: DraftAnswer = {
+      text: 'Lo ha detto Anna [1], e lo dice lo stato [2].',
+      citations: [
+        { n: 1, path: transcript, quote: QUOTE },
+        { n: 2, path: STATE, quote: QUOTE },
+      ],
+      missing: [],
+    }
+    const run = runWith({ ask: async () => cited })
+    const reading: RunDeps = {
+      ...run,
+      views: {
+        open: async (...asked) => ({
+          ...(await run.views.open(...asked)),
+          outside: new Map([[transcript, origin]]),
+        }),
+      },
+    }
+
+    await ask.run({ projectId: 'aurora', questionId: id }, reading)
+
+    const [said, state] = (await ask.state('aurora', PAOLA.id, id)).record?.answer?.citations ?? []
+    expect(said).toMatchObject({ path: transcript, status: 'verified', origin })
+    expect(said?.evidence).toBeUndefined()
+    // A file of the project is opened as before: it has a revision, and no other place.
+    expect(state).toMatchObject({ evidence: { id: 'e-1', revision: 3 } })
+    expect(state?.origin).toBeUndefined()
   })
 
   it('counts a run that does not say what it used for what was set aside', async () => {

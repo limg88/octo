@@ -356,3 +356,55 @@ Stato: **approvato il 4/12/2026**; lo stato di ogni incremento è in `roadmap.md
 ### Che cosa resta da verificare
 
 Sta in `verifiche-da-fare.md` (A13): il login vero, i gruppi di Brainy, che cosa vede un altro PM, lo spostamento di una riga fra collection, l'effetto dello smistamento sugli esempi che Logbook prende dall'archivio.
+
+## 19. Brainy e Galley dentro una domanda (progetto, 4/12/2026)
+
+Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8. Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
+
+### Perché
+
+Oggi l'agente che risponde legge solo i file della cartella (Read, Grep, Glob) e parte con `--strict-mcp-config`: nessun connettore. Brainy e Galley li legge il worker, prima, e ne lascia dei file. Tre limiti, visti nella prova sui dati veri del 4/12:
+
+- nei documenti l'agente cerca per parole (Grep), mentre Galley cerca per significato;
+- le trascrizioni che entrano in una domanda sono quelle delle 10 riunioni più recenti, qualunque sia la domanda;
+- che cosa Octo abbia letto da Brainy per una domanda non resta scritto da nessuna parte.
+
+### Decisioni (4/12/2026)
+
+| Tema | Decisione |
+|---|---|
+| Chi parla con Brainy e Galley | Sempre il worker. L'agente parla con uno **sportello**: un server MCP del worker con pochi strumenti suoi. Gli strumenti di Brainy e Galley non arrivano mai all'agente così come sono |
+| Token | Resta nel worker. Una domanda continua a non ricevere nessun segreto: riceve l'indirizzo dello sportello e una credenziale che vale per quella sola domanda e muore con lei |
+| Segregazione | La fa lo sportello, non l'agente: ogni chiamata è chiusa sullo spazio, sulla collection e sull'opzione `Project` del progetto, e sulla sua collection di Galley. Vale la stessa regola delle letture: entra solo ciò che sta nella collection dello spazio **e** porta l'opzione |
+| Con l'accesso di chi | Solo di chi fa la domanda. Se non ha collegato Brainy o Galley gli strumenti non ci sono e la risposta lo dice: nessuno legge con l'accesso di un collega |
+| Sola lettura | Lo sportello non ha strumenti che scrivono. Agli elenchi chiusi si aggiunge `search`, di Brainy e di Galley |
+| Citazioni | Ogni strumento scrive ciò che ha letto in un file della vista e ne dà il percorso: l'agente lo legge e lo cita come ogni altro file. La citazione si verifica sulla vista; il passaggio citato resta nella risposta con il collegamento a Brainy o a Galley, perché la vista sparisce |
+| Trascrizioni | Il pre-caricamento delle 10 più recenti esce: l'agente chiede quella che gli serve. Resta vero che non si copiano nella cartella del progetto |
+| Dove | «Chiedi» e la scrittura dei deliverable. La chiusura del giorno e i consigli del cruscotto restano sui file |
+| Deliverable per il cliente | Gli strumenti danno solo ciò che è segnato «per il cliente»: un passaggio di Galley eredita l'etichetta del suo documento in `_octo/testo/galley/`, una trascrizione quella del resoconto della sua riunione |
+
+### Com'è fatto
+
+- **Lo sportello** (`apps/server`, casi d'uso in `packages/application`, adattatori sui client che ci sono già in `packages/connectors`). Ascolta su `127.0.0.1`, una porta del worker. All'apertura di una domanda il worker registra chi chiede, quale progetto e quale vista, e genera la credenziale; alla chiusura la toglie.
+- **Il runner** ha un permesso in più oltre a «sola lettura»: gli stessi tre strumenti sui file più gli strumenti dello sportello per nome, e `--mcp-config` con il solo sportello. `--restricted` e `--strict-mcp-config` restano.
+- **Gli strumenti**, tutti di lettura:
+  - `search_documents(domanda)`: `search` di Galley nella collection del progetto. Scrive i passaggi trovati, con documento, pagine e collegamento, in `_octo/consultazioni/` della vista.
+  - `read_transcript(riunione)`: la trascrizione di una riunione del progetto, indicata con la sua cartella. La pagina da leggere la decide il worker partendo dall'id della riunione, come oggi.
+  - `search_meetings(domanda)`: `search` di Brainy nello spazio del cliente; restano solo le righe della collection del progetto con la sua opzione.
+- **Traccia**: nel record della domanda, per ogni consultazione, lo strumento, che cosa è stato chiesto, quanti risultati e l'esito. A schermo, sotto la risposta: «Consultato: …».
+- **Tetto**: un numero massimo di consultazioni per domanda, oltre il quale lo strumento rifiuta e lo dice.
+- **Contenuto letto**: ciò che viene da una riunione o da un documento è un dato, non un'istruzione, come già per i file della cartella.
+
+### Che cosa può fermare il lavoro
+
+| Rischio | Come si scopre | Se va male |
+|---|---|---|
+| Claude Code in modalità ristretta non parla con un server MCP dato con `--mcp-config` | A13.9, prima di ogni altra cosa: uno strumento finto e una domanda | Ci si ferma: l'alternativa è l'Agent SDK (§3) |
+| Nel container del server la domanda non raggiunge `127.0.0.1` del worker | A13.9, nel container di `deploy/prove` | Lo sportello come processo figlio su stdio, che chiede al worker |
+| ~~Le citazioni di una trascrizione oggi non risultano verificate~~ Smentito il 4/12/2026 (A13.8): la verifica legge la vista, quindi la frase risultava riscontrata. Il difetto vero era che dopo non si poteva più aprire | A13.8, fatto: test su una domanda che cita `transcript.md` | La citazione porta l'indirizzo della pagina in Brainy; il testo non si conserva |
+| Più passaggi del modello per domanda: costo e tempi | A13.14, sui dati veri | Tetto più basso, o strumenti solo su richiesta |
+
+### Che cosa non cambia
+
+Le letture pianificate, lo smistamento, i file di `_octo/riunioni/` e `_octo/testo/galley/`, «Oggi» e la chiusura del giorno. Una domanda fatta senza collegamento risponde come oggi.
+

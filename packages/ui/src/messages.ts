@@ -2061,6 +2061,9 @@ export const messages = {
     notFoundNote:
       'Questa citazione non regge il controllo: verifica sull’originale prima di usarla.',
     open: 'Apri la fonte',
+    openIn: (place: string) => `Apri in ${place}`,
+    readForAnswer: (place: string) =>
+      `Frase riscontrata sul testo letto da ${place} per questa risposta. Octo non ne tiene copia: per il contesto apri la pagina in ${place}.`,
     opening: 'Apro la fonte…',
     openFailed: 'Non sono riuscito ad aprire il file.',
     path: 'Percorso completo',

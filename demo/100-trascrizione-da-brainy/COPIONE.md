@@ -21,5 +21,5 @@ Incremento A13.4 del piano «Brainy e Galley» (`docs/architettura-server.md` §
 
 ## Che cosa non prova
 - Una domanda vera di «Chiedi» con il modello: qui si apre la vista come fa il worker, senza chiedere nulla a Claude.
-- Una citazione dalla trascrizione riaperta dopo, dalla pagina della risposta: il file non c’è più, per scelta.
+- Una citazione dalla trascrizione riaperta dopo, dalla pagina della risposta: il file non c’è più, per scelta; la citazione manda alla pagina in Brainy (demo 103).
 - La chiusura del giorno: legge il resoconto, non la trascrizione.

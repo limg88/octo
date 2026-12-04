@@ -7,6 +7,7 @@ import {
   excludedFromRun,
   isUncitablePath,
   mayHaveSpent,
+  type PassageOrigin,
   type QuestionRecord,
   type RegisteredEvidence,
   type Role,
@@ -105,6 +106,20 @@ export function withRevisions(answer: CheckedAnswer, register: readonly Register
   }
 }
 
+/**
+ * Each citation that holds on a file read outside the project for this answer, with where that
+ * passage is: its file went with the view, so it has no revision to open.
+ */
+export function withOrigins(answer: CheckedAnswer, outside: ReadonlyMap<string, PassageOrigin>) {
+  return {
+    ...answer,
+    citations: answer.citations.map((citation) => {
+      const origin = citation.status === 'verified' ? outside.get(citation.path) : undefined
+      return origin ? { ...citation, origin } : citation
+    }),
+  }
+}
+
 export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
   const failed = (asked: AskedQuestion): QuestionRecord => ({
     id: asked.id,
@@ -169,10 +184,11 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     } finally {
       await view.close()
     }
+    const outside = view.outside ?? new Map<string, PassageOrigin>()
     const written = record as QuestionRecord | null
     if (written === null) throw new Error('the question was asked and left no outcome')
     return written.answer
-      ? { ...written, answer: withRevisions(written.answer, register) }
+      ? { ...written, answer: withOrigins(withRevisions(written.answer, register), outside) }
       : written
   }
 

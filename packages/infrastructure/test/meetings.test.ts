@@ -177,9 +177,9 @@ describe('the meetings of a project, read from its collection in Brainy', () => 
   it('gives the transcript when it is asked for, and nothing when the page is gone', async () => {
     const [stored] = await meetings.imported(aurora)
     const source = createBrainyMeetingSource(createBrainy(session as never))
-    expect(await source.transcript(stored?.transcriptId ?? '')).toBe(
-      '**Anna** · 00:01\nIl collaudo slitta al 4 dicembre.\n',
-    )
+    const transcript = await source.transcript(stored?.transcriptId ?? '')
+    expect(transcript?.text).toBe('**Anna** · 00:01\nIl collaudo slitta al 4 dicembre.\n')
+    expect(transcript?.url).toContain(stored?.transcriptId)
     expect(await source.transcript('00000000-0000-7000-8000-000000000000')).toBeNull()
   })
 

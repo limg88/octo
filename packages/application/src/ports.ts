@@ -48,6 +48,7 @@ import type {
   ModelSettings,
   NowRule,
   OpenPointRegister,
+  PassageOrigin,
   Preferences,
   PrepNote,
   Project,
@@ -261,8 +262,8 @@ export interface MeetingSource {
   ): Promise<{ collection: string; rows: MeetingRow[] }>
   /** The report of a meeting, with its revision and where its transcript is. */
   report(meetingId: string): Promise<MeetingReport>
-  /** The transcript of a meeting, as text; null when the page is no longer there. */
-  transcript(transcriptId: string): Promise<string | null>
+  /** The transcript of a meeting and where it is; null when the page is no longer there. */
+  transcript(transcriptId: string): Promise<MeetingTranscript | null>
 }
 
 export type WriteOutcome = 'written' | 'unchanged'
@@ -1210,6 +1211,9 @@ export interface RunQueue {
 }
 
 /** What a worker runs for a person: a question, the writing of a deliverable, an advice. */
+/** The transcript of a meeting as read now: its text, and the address of its page. */
+export type MeetingTranscript = { text: string; url: string }
+
 export type RunKind = 'ask' | 'deliverable' | 'advice'
 
 /**
@@ -1217,11 +1221,17 @@ export type RunKind = 'ask' | 'deliverable' | 'advice'
  * kept out of the run. What is not there cannot be read, quoted or sent.
  */
 export interface RunViews {
-  open(
-    projectFolder: string,
-    runId: string,
-    excluded: (path: string) => boolean,
-  ): Promise<{ folder: string; close(): Promise<void> }>
+  open(projectFolder: string, runId: string, excluded: (path: string) => boolean): Promise<RunView>
+}
+
+export type RunView = {
+  folder: string
+  /**
+   * The files that are in the view and not in the project, by path, with where each came from:
+   * read for this run alone and gone with the view.
+   */
+  outside?: ReadonlyMap<string, PassageOrigin>
+  close(): Promise<void>
 }
 
 /**

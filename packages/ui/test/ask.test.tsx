@@ -118,6 +118,33 @@ describe('a source beside the answer that cites it', () => {
     expect(panel().textContent).toContain(messages.detail.position(1, 4))
   })
 
+  it('sends to where a passage read only for the answer is, with no file to open', () => {
+    const origin = { name: 'Brainy', url: 'https://brainy.example/w/1/trascrizione' }
+    const heard: CheckedAnswer = {
+      text: 'Lo ha detto Anna [1].',
+      citations: [
+        {
+          n: 1,
+          path: '_octo/riunioni/2026-11-10_kickoff/transcript.md',
+          quote: 'Partiamo il 24, se il cliente firma.',
+          status: 'verified',
+          modifiedAt: null,
+          origin,
+        },
+      ],
+      missing: [],
+      markersWithoutCitation: [],
+    }
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    render(<AnswerView answer={heard} onOpenSource={async () => ok(null)} />)
+
+    expect(within(panel()).getByText(text.readForAnswer('Brainy'))).toBeTruthy()
+    expect(within(panel()).queryByRole('button', { name: text.open })).toBeNull()
+    fireEvent.click(within(panel()).getByRole('button', { name: text.openIn('Brainy') }))
+    expect(opened).toHaveBeenCalledWith(origin.url, '_blank', 'noopener')
+    opened.mockRestore()
+  })
+
   it('says so when the answer cites nothing', () => {
     const bare: CheckedAnswer = {
       text: 'Non lo so.',
