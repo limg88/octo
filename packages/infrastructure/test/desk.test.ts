@@ -97,6 +97,10 @@ describe('the desk a run of the model asks the worker through', () => {
   })
 })
 
+// Windows has no modes to give a file: there it is the folder of the user that keeps the file
+// from the others, and every file reads as 666.
+const OWNER_ONLY_MODE = process.platform === 'win32' ? 'mode:666' : 'mode:600'
+
 describe('what a run is granted when it has a desk', () => {
   it('adds the tools of the desk by name and the desk as the only connector', () => {
     const access: DeskAccess = {
@@ -139,7 +143,7 @@ describe('what a run is granted when it has a desk', () => {
     await rm(project, { recursive: true, force: true })
 
     const [file, ...rest] = draft.missing
-    expect(rest).toEqual(['mode:600', 'in-args:false', 'allowed:true'])
+    expect(rest).toEqual([OWNER_ONLY_MODE, 'in-args:false', 'allowed:true'])
     expect(existsSync((file ?? '').replace('file:', ''))).toBe(false)
   })
 
@@ -158,7 +162,7 @@ describe('what a run is granted when it has a desk', () => {
       desk: { url: 'http://127.0.0.1:4100/mcp', credential: 's3cret', tools: ['search_documents'] },
     })
     const [file, ...rest] = draft.missing
-    expect(rest).toEqual(['mode:600', 'in-args:false', 'allowed:true'])
+    expect(rest).toEqual([OWNER_ONLY_MODE, 'in-args:false', 'allowed:true'])
     expect(existsSync((file ?? '').replace('file:', ''))).toBe(false)
     // Without the desk a draft has no connector at all.
     const plain = await writer.draft({ ...request, inputs: { tema: 'consegna' } })
