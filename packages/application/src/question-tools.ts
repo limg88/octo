@@ -72,7 +72,7 @@ export type QuestionDesk = {
 }
 
 /** A tool before it is counted and traced: it tells what it was asked and how much it found. */
-type Consulting = Omit<DeskTool, 'call'> & {
+export type Consulting = Omit<DeskTool, 'call'> & {
   run(input: Record<string, unknown>, note: (asked: string, found: number) => void): Promise<string>
 }
 
@@ -115,6 +115,44 @@ function meetingFolderOf(asked: unknown): string {
 const pagesOf = ({ pageFrom, pageTo }: DocumentPassage): string => {
   if (pageFrom === null) return ''
   return pageTo === null || pageTo === pageFrom ? `, p. ${pageFrom}` : `, pp. ${pageFrom}-${pageTo}`
+}
+
+/**
+ * A tool as the desk offers it: counted against what one question may ask, and noted in the
+ * trace of the question whatever its outcome. Past the limit it reads nothing and says so.
+ */
+export function counted(tool: Consulting, trace: Consultation[]): DeskTool {
+  const { run, ...described } = tool
+  const made = (): number => trace.filter(({ outcome }) => outcome !== 'refused').length
+  return {
+    ...described,
+    async call(input) {
+      const consultation: Consultation = {
+        tool: tool.name,
+        asked: '',
+        found: 0,
+        outcome: 'nothing',
+      }
+      const note = (asked: string, found: number): void => {
+        consultation.asked = asked.slice(0, MAX_CONSULTATION_ASKED_CHARS)
+        consultation.found = found
+      }
+      if (made() >= MAX_CONSULTATIONS_PER_QUESTION) {
+        trace.push({ ...consultation, outcome: 'refused' })
+        return `This question has already asked ${MAX_CONSULTATIONS_PER_QUESTION} times: nothing more is read. Answer with what you have, and say what is missing.`
+      }
+      // Noted before it is asked: a tool still running when the run ends is not lost.
+      trace.push(consultation)
+      try {
+        const text = await run(input, note)
+        consultation.outcome = consultation.found > 0 ? 'found' : 'nothing'
+        return text
+      } catch (error) {
+        consultation.outcome = 'failed'
+        throw error
+      }
+    },
+  }
 }
 
 export function createQuestionTools(deps: QuestionToolsDeps): QuestionTools {
@@ -293,44 +331,6 @@ export function createQuestionTools(deps: QuestionToolsDeps): QuestionTools {
     return [search, transcript]
   }
 
-  /**
-   * A tool as the desk offers it: counted against what one question may ask, and noted in the
-   * trace of the question whatever its outcome. Past the limit it reads nothing and says so.
-   */
-  function counted(tool: Consulting, place: ConsultationPlace): DeskTool {
-    const { run, ...described } = tool
-    const made = (): number => place.trace.filter(({ outcome }) => outcome !== 'refused').length
-    return {
-      ...described,
-      async call(input) {
-        const consultation: Consultation = {
-          tool: tool.name,
-          asked: '',
-          found: 0,
-          outcome: 'nothing',
-        }
-        const note = (asked: string, found: number): void => {
-          consultation.asked = asked.slice(0, MAX_CONSULTATION_ASKED_CHARS)
-          consultation.found = found
-        }
-        if (made() >= MAX_CONSULTATIONS_PER_QUESTION) {
-          place.trace.push({ ...consultation, outcome: 'refused' })
-          return `This question has already asked ${MAX_CONSULTATIONS_PER_QUESTION} times: nothing more is read. Answer with what you have, and say what is missing.`
-        }
-        // Noted before it is asked: a tool still running when the run ends is not lost.
-        place.trace.push(consultation)
-        try {
-          const text = await run(input, note)
-          consultation.outcome = consultation.found > 0 ? 'found' : 'nothing'
-          return text
-        } catch (error) {
-          consultation.outcome = 'failed'
-          throw error
-        }
-      },
-    }
-  }
-
   return {
     async for(projectId, personId, place) {
       const shared = (await deps.projects.all()).find((project) => project.id === projectId)
@@ -349,7 +349,7 @@ export function createQuestionTools(deps: QuestionToolsDeps): QuestionTools {
         if (listener === null) unlinked.push('brainy')
         else tools.push(...meetingTools(listener, config.brainy, place))
       }
-      return { tools: tools.map((tool) => counted(tool, place)), unlinked }
+      return { tools: tools.map((tool) => counted(tool, place.trace)), unlinked }
     },
   }
 }
