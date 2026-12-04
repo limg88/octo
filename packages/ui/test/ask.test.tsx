@@ -269,6 +269,8 @@ describe('the conversation with a project', () => {
     expect(screen.queryByText(old.question, { selector: '.question' })).toBeNull()
 
     // The conversation asked in last comes first; the questions of before are one conversation.
+    // The list is there before the conversations are read: it is waited for.
+    await within(list).findByRole('button', { name: new RegExp(old.question) })
     const names = within(list)
       .getAllByRole('button')
       .map((button) => button.textContent ?? '')
