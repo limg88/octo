@@ -62,6 +62,8 @@ try {
   const outside = new Map<string, PassageOrigin>()
   const { tools } = await questionTools.for(SHARED.id, PAOLA.id, {
     folder: view.folder,
+    project: stage.aurora.folder,
+    forClient: false,
     outside,
     trace: [],
   })

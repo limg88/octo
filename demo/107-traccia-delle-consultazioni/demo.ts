@@ -51,6 +51,8 @@ try {
   const trace: Consultation[] = []
   const { tools, unlinked } = await questionTools.for(SHARED.id, PAOLA.id, {
     folder: view.folder,
+    project: stage.aurora.folder,
+    forClient: false,
     outside: new Map(),
     trace,
   })
@@ -98,6 +100,8 @@ try {
   const hers = await views.open(stage.aurora.folder, 'domanda-2', () => false)
   const none = await questionTools.for(SHARED.id, LUCIA.id, {
     folder: hers.folder,
+    project: stage.aurora.folder,
+    forClient: false,
     outside: new Map(),
     trace: [],
   })

@@ -54,6 +54,8 @@ try {
   const inView = join(view.folder, KICKOFF_FOLDER, 'transcript.md')
   const { tools } = await questionTools.for(SHARED.id, PAOLA.id, {
     folder: view.folder,
+    project: stage.aurora.folder,
+    forClient: false,
     outside: new Map(),
     trace: [],
   })
@@ -88,6 +90,8 @@ try {
   )
   const { tools: closed } = await questionTools.for(SHARED.id, PAOLA.id, {
     folder: hidden.folder,
+    project: stage.aurora.folder,
+    forClient: false,
     outside: new Map(),
     trace: [],
   })

@@ -19,6 +19,7 @@ import {
 
 const COLLECTION = '11111111-1111-7111-8111-111111111111'
 const OTHER = '22222222-2222-7222-8222-222222222222'
+const PROJECT_FOLDER = '/progetti/aurora'
 const PAOLA = { id: 'p-1', username: 'paola', email: 'paola@example.test' } as Identity
 const LUCIA = { id: 'p-2', username: 'lucia', email: 'lucia@example.test' } as Identity
 
@@ -79,16 +80,28 @@ type Options = {
   meetings?: MeetingFound[]
   /** The page of the transcript of each meeting, as Brainy says it now. */
   transcripts?: Record<string, string | null>
+  /** The files the view of the run holds; without, the reports of the two meetings. */
+  view?: Array<[string, string]>
+  /** True for a run whose result is for the client. */
+  forClient?: boolean
 }
 
 function setup(options: Options = {}) {
   const written = new Map<string, string>()
   const searched: Array<{ as: string; collectionId: string; question: string }> = []
   const brainyCalls: string[] = []
-  const view = new Map<string, string>([
+  // Which meeting a folder is of, is written in the project; the view holds what the run may read.
+  const project = new Map<string, string>([
     [`${KICKOFF_FOLDER}/_meta.md`, meta(KICKOFF, 'Kickoff', '2026-11-10')],
     [`${REVIEW_FOLDER}/_meta.md`, meta(REVIEW, 'Review', '2026-11-12')],
   ])
+  const view = new Map<string, string>(
+    options.view ?? [
+      [`${KICKOFF_FOLDER}/report.md`, 'Resoconto del kickoff.'],
+      [`${REVIEW_FOLDER}/report.md`, 'Resoconto della review.'],
+    ],
+  )
+  const filesOf = (folder: string) => (folder === PROJECT_FOLDER ? project : view)
   const transcripts = options.transcripts ?? { [KICKOFF]: 't-kickoff', [REVIEW]: null }
   const source: MeetingSource = {
     list: async () => {
@@ -126,7 +139,7 @@ function setup(options: Options = {}) {
       },
     },
     projects: { all: async () => [{ id: 'aurora', name: 'Aurora' } as never] },
-    projectOf: () => ({ id: 'aurora', name: 'Aurora', folder: '/progetti/aurora', addedAt: '' }),
+    projectOf: () => ({ id: 'aurora', name: 'Aurora', folder: PROJECT_FOLDER, addedAt: '' }),
     settings: {
       load: async () =>
         ({
@@ -135,8 +148,9 @@ function setup(options: Options = {}) {
         }) as SourcesConfig,
     },
     files: {
-      under: async (_folder, under) => [...view.keys()].filter((path) => path.startsWith(under)),
-      readText: async (_folder, path) => view.get(path) ?? null,
+      under: async (folder, under) =>
+        [...filesOf(folder).keys()].filter((path) => path.startsWith(under)),
+      readText: async (folder, path) => filesOf(folder).get(path) ?? null,
     },
     writer: {
       write: async (folder, path, content) => {
@@ -147,8 +161,14 @@ function setup(options: Options = {}) {
   })
   const outside = new Map<string, PassageOrigin>()
   const trace: Consultation[] = []
-  const place = { folder: '/viste/domanda-1', outside, trace }
-  return { tools, place, outside, trace, written, searched, brainyCalls, view }
+  const place = {
+    folder: '/viste/domanda-1',
+    project: PROJECT_FOLDER,
+    forClient: options.forClient ?? false,
+    outside,
+    trace,
+  }
+  return { tools, place, outside, trace, written, searched, brainyCalls }
 }
 
 describe('the tools a question may ask the desk', () => {
@@ -335,6 +355,63 @@ describe('the tools of a question on the meetings of its project', () => {
     const unset = await named({ brainy: null })
     expect(unset.names).toEqual([])
     expect(unset.unlinked).toEqual([])
+  })
+})
+
+describe('the tools of a run whose result is for the client', () => {
+  const TEXT = '_octo/testo/galley/.uploads/SOW/sow.pdf.md'
+
+  it('gives a passage only of a document whose text is in the view: marked for the client', async () => {
+    const found = [
+      passage(),
+      passage({ documentId: 'd-2', title: 'margini.xlsx', path: 'Interni/margini.xlsx' }),
+      // A path of the service that could name another place is never one of the view.
+      passage({ documentId: 'd-3', path: '../galley/.uploads/SOW/sow.pdf' }),
+    ]
+    const made = setup({ found, forClient: true, view: [[TEXT, 'Il testo del SOW.']] })
+    const [search] = (await made.tools.for('aurora', PAOLA.id, made.place)).tools
+
+    const told = await search?.call({ question: 'penali e margini' })
+
+    expect([...made.written.keys()]).toEqual([
+      `/viste/domanda-1/${CONSULTATIONS_FOLDER}/documenti-1-1.md`,
+    ])
+    expect(told).toContain('sow.pdf')
+    expect(told).not.toContain('margini.xlsx')
+    expect(made.trace).toMatchObject([{ found: 1, outcome: 'found' }])
+  })
+
+  it('gives every passage of the collection to a run that is not for the client', async () => {
+    const found = [passage(), passage({ documentId: 'd-2', path: 'Interni/margini.xlsx' })]
+    const made = setup({ found, view: [[TEXT, 'Il testo del SOW.']] })
+    const [search] = (await made.tools.for('aurora', PAOLA.id, made.place)).tools
+    await search?.call({ question: 'penali e margini' })
+    expect(made.written.size).toBe(2)
+  })
+
+  it('tells and reads only the meetings whose report is in the view: a transcript is as its report', async () => {
+    // Only the report of the review is marked for the client; no file says which meeting it is.
+    const made = setup({
+      galley: null,
+      brainy: BRAINY,
+      forClient: true,
+      view: [[`${REVIEW_FOLDER}/report.md`, 'Resoconto della review.']],
+      transcripts: { [KICKOFF]: 't-kickoff', [REVIEW]: 't-review' },
+      meetings: [
+        { meetingId: KICKOFF, title: 'Kickoff', snippet: 'Si parte il 24.' },
+        { meetingId: REVIEW, title: 'Review', snippet: 'Collaudo superato.' },
+      ],
+    })
+    const { tools } = await made.tools.for('aurora', PAOLA.id, made.place)
+    const tool = (name: string) => tools.find((candidate) => candidate.name === name)
+
+    const told = await tool('search_meetings')?.call({ question: 'che cosa si è deciso?' })
+    expect(told).toBe(`## ${REVIEW_FOLDER}/report.md\nReview, 2026-11-12\n\nCollaudo superato.`)
+
+    expect(await tool('read_transcript')?.call({ meeting: KICKOFF_FOLDER })).toContain('No meeting')
+    await tool('read_transcript')?.call({ meeting: REVIEW_FOLDER })
+    expect([...made.written.keys()]).toEqual([`/viste/domanda-1/${REVIEW_FOLDER}/transcript.md`])
+    expect(made.brainyCalls).not.toContain('transcript t-kickoff')
   })
 })
 

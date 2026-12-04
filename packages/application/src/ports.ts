@@ -48,7 +48,6 @@ import type {
   ModelSettings,
   NowRule,
   OpenPointRegister,
-  PassageOrigin,
   Preferences,
   PrepNote,
   Project,
@@ -446,6 +445,8 @@ export type DraftRequest = {
   /** The words the transcripts hear badly, with their right form: always written in that form. */
   glossary?: readonly GlossaryEntry[]
   liveSources?: readonly LiveSource[]
+  /** The desk of the worker, opened to this draft: the tools it may ask besides reading. */
+  desk?: DeskAccess
   model?: string | null
   onModel?: (model: string) => void
   onProgress?: (progress: AgentProgress) => void

@@ -63,8 +63,15 @@ try {
   )
   const outside = new Map<string, PassageOrigin>()
   const opened = desk.open(
-    (await questionTools.for(SHARED.id, PAOLA.id, { folder: view.folder, outside, trace: [] }))
-      .tools,
+    (
+      await questionTools.for(SHARED.id, PAOLA.id, {
+        folder: view.folder,
+        project: stage.aurora.folder,
+        forClient: false,
+        outside,
+        trace: [],
+      })
+    ).tools,
   )
   const listed = namesOf((await asked(opened.access, 'tools/list')).result)
   say(`strumenti: ${listed.join(', ')}`)
@@ -116,6 +123,8 @@ try {
   step('Lucia non ha collegato Brainy: per le sue domande questi strumenti non ci sono')
   const { tools: none, unlinked } = await questionTools.for(SHARED.id, LUCIA.id, {
     folder: view.folder,
+    project: stage.aurora.folder,
+    forClient: false,
     outside,
     trace: [],
   })

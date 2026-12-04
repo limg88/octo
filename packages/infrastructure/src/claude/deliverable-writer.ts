@@ -12,7 +12,13 @@ import {
 } from '@octo/domain'
 import { z } from 'zod'
 import { draftAnswerSchema, liveSourcesPrompt, MEMORY_PROMPT } from './ask-prompt.ts'
-import { type ClaudeCliConfig, projectRules, runStructured } from './structured-run.ts'
+import {
+  type ClaudeCliConfig,
+  deskGrant,
+  projectRules,
+  READ_ONLY_GRANT,
+  runStructured,
+} from './structured-run.ts'
 
 /** The most a sentence of the critical reading may be long: past this the answer is refused. */
 export const MAX_FINDING_SENTENCE = 220
@@ -319,11 +325,12 @@ export function createClaudeDeliverableWriter(config: ClaudeCliConfig): Delivera
         model: request.model,
         onModel: request.onModel,
       }
+      const grant = deskGrant(READ_ONLY_GRANT, request.desk)
       if (!request.deckOutline) {
-        return runStructured(config, { ...run, schema: draftSchemaOf(request.kind) })
+        return runStructured(config, { ...run, schema: draftSchemaOf(request.kind) }, grant)
       }
       // Written as slides: the text a person reads is made from them by the code.
-      const slides = await runStructured(config, { ...run, schema: deckDraftSchema })
+      const slides = await runStructured(config, { ...run, schema: deckDraftSchema }, grant)
       return { ...slides, text: '' }
     },
     correctKind: async (request) =>

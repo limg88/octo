@@ -17,11 +17,15 @@ function summaryOf(tool: string, consultations: readonly Consultation[]): string
 }
 
 /**
- * Under an answer of the server: what the run asked of Brainy and Galley while it answered, and
+ * Under an answer or a draft of the server: what the run asked of Brainy and Galley while it answered, and
  * which service it could not ask because who asked did not link it. Nothing for an answer that
  * came from the files alone.
  */
-export function Consulted({ record }: { record: QuestionRecord }) {
+export function Consulted({
+  record,
+}: {
+  record: Pick<QuestionRecord, 'consultations' | 'unlinked'>
+}) {
   const consultations = record.consultations ?? []
   const unlinked: readonly LinkedService[] = record.unlinked ?? []
   if (consultations.length === 0 && unlinked.length === 0) return null

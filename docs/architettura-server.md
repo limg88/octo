@@ -359,7 +359,7 @@ Sta in `verifiche-da-fare.md` (A13): il login vero, i gruppi di Brainy, che cosa
 
 ## 19. Brainy e Galley dentro una domanda (progetto, 4/12/2026)
 
-Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8–A13.12 (lo sportello si apre a ogni domanda senza calcoli, con `search_documents` per chi ha collegato Galley e `search_meetings` e `read_transcript` per chi ha collegato Brainy; il pre-caricamento delle trascrizioni è tolto; ogni consultazione è tracciata e contata). Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
+Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8–A13.13 (lo sportello si apre a ogni domanda senza calcoli e alla stesura di ogni deliverable, con `search_documents` per chi ha collegato Galley e `search_meetings` e `read_transcript` per chi ha collegato Brainy; il pre-caricamento delle trascrizioni è tolto; ogni consultazione è tracciata e contata; per un deliverable per il cliente gli strumenti danno solo ciò il cui file segnato «per il cliente» è nella vista). Resta A13.14, la prova sui dati veri. Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
 
 ### Perché
 

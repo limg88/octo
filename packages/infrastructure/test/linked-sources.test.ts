@@ -306,6 +306,8 @@ describe('Brainy and Galley for a shared project', () => {
     const outside = new Map<string, PassageOrigin>()
     const { tools } = await questionTools.for(shared.id, ANNA.id, {
       folder: view.folder,
+      project: aurora.folder,
+      forClient: false,
       outside,
       trace: [],
     })
@@ -338,6 +340,7 @@ describe('Brainy and Galley for a shared project', () => {
     await mkdir(forged, { recursive: true })
     const real = await textOf(`${MEETINGS_FOLDER}/${KICKOFF}/_meta.md`)
     await writeFile(join(forged, '_meta.md'), real.replaceAll(KICKOFF_ID, privatePage))
+    await writeFile(join(forged, 'report.md'), 'Un resoconto scritto a mano.')
 
     const view = await createFsRunViews(join(base, 'viste')).open(
       aurora.folder,
@@ -347,6 +350,8 @@ describe('Brainy and Galley for a shared project', () => {
     const outside = new Map<string, PassageOrigin>()
     const { tools } = await questionTools.for(shared.id, ANNA.id, {
       folder: view.folder,
+      project: aurora.folder,
+      forClient: false,
       outside,
       trace: [],
     })
@@ -376,6 +381,8 @@ describe('Brainy and Galley for a shared project', () => {
     )
     const { tools } = await questionTools.for(shared.id, ANNA.id, {
       folder: view.folder,
+      project: aurora.folder,
+      forClient: false,
       outside: new Map(),
       trace: [],
     })
@@ -388,6 +395,8 @@ describe('Brainy and Galley for a shared project', () => {
     expect(
       await questionTools.for(shared.id, LUCA.id, {
         folder: view.folder,
+        project: aurora.folder,
+        forClient: false,
         outside: new Map(),
         trace: [],
       }),

@@ -1,7 +1,6 @@
 import {
   type Author,
   type CheckedAnswer,
-  type Consultation,
   cleanQuestion,
   countedCost,
   DomainError,
@@ -25,7 +24,6 @@ import type {
   AskedState,
   AskRequest,
   Clock,
-  Desk,
   EvidenceContents,
   EvidenceReader,
   IdGenerator,
@@ -34,7 +32,7 @@ import type {
   UsageRegister,
   WorkFolders,
 } from './ports.ts'
-import type { QuestionDesk, QuestionTools } from './question-tools.ts'
+import { type ConsultingDeps, openConsultations } from './question-tools.ts'
 
 export type SharedAskDeps = {
   asked: AskedQuestions
@@ -53,17 +51,11 @@ export type SharedAskDeps = {
 }
 
 /** What only who runs the model has: the worker, never the server that takes the questions. */
-export type RunDeps = {
+export type RunDeps = ConsultingDeps & {
   agent: AgentRunner
   views: RunViews
   /** Where a run with calculations writes; without, none is answered with calculations. */
   work?: WorkFolders
-  /**
-   * The desk of the worker and the tools a question may ask it; without either, a question
-   * reads the files alone. A question with calculations is not given the desk.
-   */
-  desk?: Desk
-  tools?: QuestionTools['for']
 }
 
 export type AskInput = { question: string; conversationId: string | null; compute: boolean }
@@ -151,20 +143,14 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     const view = await run.views.open(deps.projectFolder(projectId), id, (path) =>
       excludedFromRun(path, classes.get(path), { role, destination: 'interna' }),
     )
-    // The tools are of who asked: what they find is written in this view, and noted here with
-    // where it came from, since the view goes when the run ends.
-    const outside = new Map<string, PassageOrigin>()
-    const consultations: Consultation[] = []
-    const { tools, unlinked } =
-      run.desk && run.tools
-        ? await run
-            .tools(projectId, person.id, { folder: view.folder, outside, trace: consultations })
-            .catch((error): QuestionDesk => {
-              deps.report?.(error)
-              return { tools: [], unlinked: [] }
-            })
-        : { tools: [], unlinked: [] }
-    const opened = tools.length > 0 ? (run.desk?.open(tools) ?? null) : null
+    // The tools are of who asked: what they find is written in this view, and noted with where
+    // it came from, since the view goes when the run ends.
+    const desk = await openConsultations(
+      run,
+      { projectId, personId: person.id },
+      { folder: view.folder, project: deps.projectFolder(projectId), forClient: false },
+      deps.report,
+    )
     const reached = <Request, Answer>(asking: (request: Request) => Promise<Answer>) => {
       return (request: Request) => {
         trace.reached = true
@@ -177,7 +163,7 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
         agent: {
           status: () => run.agent.status(),
           ask: reached((request: AskRequest) =>
-            run.agent.ask(opened ? { ...request, desk: opened.access } : request),
+            run.agent.ask(desk.access ? { ...request, desk: desk.access } : request),
           ),
           compute: reached((request: AskRequest & { workFolder: string }) =>
             run.agent.compute(request),
@@ -207,20 +193,17 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
         onProgress: (progress: AgentProgress) => void deps.asked.running(projectId, id, progress),
       })
     } finally {
-      opened?.close()
+      desk.close()
       await view.close()
     }
     const written = record as QuestionRecord | null
     if (written === null) throw new Error('the question was asked and left no outcome')
-    const consulted = {
-      ...(tools.length > 0 ? { consultations } : {}),
-      ...(unlinked.length > 0 ? { unlinked } : {}),
-    }
+    const consulted = desk.noted()
     return written.answer
       ? {
           ...written,
           ...consulted,
-          answer: withOrigins(withRevisions(written.answer, register), outside),
+          answer: withOrigins(withRevisions(written.answer, register), desk.outside),
         }
       : { ...written, ...consulted }
   }

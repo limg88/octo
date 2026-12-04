@@ -53,6 +53,8 @@ try {
   const outside = new Map<string, PassageOrigin>()
   const { tools } = await questionTools.for(SHARED.id, PAOLA.id, {
     folder: view.folder,
+    project: stage.aurora.folder,
+    forClient: false,
     outside,
     trace: [],
   })
@@ -109,6 +111,8 @@ try {
   step('Lucia non ha collegato Galley: per le sue domande lo strumento non c’è')
   const { tools: none, unlinked } = await questionTools.for(SHARED.id, LUCIA.id, {
     folder: view.folder,
+    project: stage.aurora.folder,
+    forClient: false,
     outside,
     trace: [],
   })

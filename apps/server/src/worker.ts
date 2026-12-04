@@ -69,7 +69,6 @@ const left = await ask.recover()
 if (left > 0) console.log(`closed ${left} question(s) a worker left without an outcome`)
 
 const deliverables = sharedDeliverablesOf(db, config.dataFolder, config.budget, queue)
-const writing = { writer: createClaudeDeliverableWriter(claude), views: run.views }
 const shown = sectionsOf(db, config.dataFolder)
 const advice = sharedAdviceOf(
   db,
@@ -101,8 +100,10 @@ const sources =
 // The desk a question asks Brainy and Galley through: on this computer alone, opened to each
 // question with the tools of who asked and closed with it.
 const desk = sources === null ? null : await startDeskServer({ report: console.error })
-const asking =
-  sources === null || desk === null ? run : { ...run, desk, tools: sources.questionTools.for }
+const consulting =
+  sources === null || desk === null ? {} : { desk, tools: sources.questionTools.for }
+const asking = { ...run, ...consulting }
+const writing = { writer: createClaudeDeliverableWriter(claude), views: run.views, ...consulting }
 await queue.work(config.concurrency, (job) => {
   if (job.kind === 'deliverable') return deliverables.run(job, writing)
   return job.kind === 'advice' ? advice.run(job, advising) : ask.run(job, asking)

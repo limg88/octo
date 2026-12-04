@@ -1,0 +1,202 @@
+import type {
+  Consultation,
+  DeliverableDraft,
+  DeliverableKind,
+  Evidence,
+  PassageOrigin,
+  Versioned,
+} from '@octo/domain'
+import { describe, expect, it } from 'vitest'
+import {
+  createSharedDeliverables,
+  type DraftRequest,
+  type RunPlace,
+  type SharedDeliverable,
+  type WritingDeps,
+} from '../src/index.ts'
+
+const PAOLA = { id: 'u-paola', name: 'Paola Verdi' }
+const STATE = 'wiki/stato.md'
+const FOUND = '_octo/consultazioni/documenti-1-1.md'
+const QUOTE = 'Le penali sono dello 0,5% per settimana di ritardo.'
+const ORIGIN: PassageOrigin = { name: 'Galley', url: 'https://galley.example/documents/d-1' }
+const ASKING: Consultation = {
+  tool: 'search_documents',
+  asked: 'penali',
+  found: 1,
+  outcome: 'found',
+}
+const KINDS = [
+  { id: 'sal', title: 'Stato di avanzamento', audience: 'client', fields: [] },
+  { id: 'nota', title: 'Nota interna', audience: 'internal', fields: [] },
+] as unknown as DeliverableKind[]
+const DRAFT: DeliverableDraft = {
+  text: 'Le penali sono contenute [1].',
+  citations: [{ n: 1, path: FOUND, quote: QUOTE }],
+  missing: [],
+}
+
+function setup() {
+  const records = new Map<string, Versioned<SharedDeliverable>>()
+  let next = 0
+  const deliverables = createSharedDeliverables({
+    shipped: { kinds: async () => KINDS } as never,
+    records: {
+      list: async () => [...records.values()],
+      write: async (
+        _project: string,
+        _kind: string,
+        { id, value }: { id: string; value: SharedDeliverable },
+        { author }: { author: typeof PAOLA },
+      ) => {
+        const version = (records.get(id)?.version ?? 0) + 1
+        const written = { id, value, version, author, at: '2026-12-04T10:00:00.000Z' }
+        records.set(id, written)
+        return written
+      },
+    } as never,
+    usage: {
+      reserve: async () => true,
+      settle: async () => {},
+      release: async () => {},
+      spent: async () => 0,
+    },
+    budget: { monthlyCapUsd: 10, reservationUsd: 0.4 },
+    queue: { send: async () => {} },
+    acquisitions: {
+      register: async () => [
+        { id: 'e-1', path: STATE, sha256: 'a'.repeat(64), size: 10, revision: 3, class: 'cliente' },
+      ],
+      classify: async () => true,
+    } as never,
+    evidence: {
+      read: async (_folder, path): Promise<Evidence> =>
+        path === FOUND
+          ? { kind: 'found', text: `# sow.pdf\n\n${QUOTE}\n`, modifiedAt: '2026-12-04T10:00:00Z' }
+          : { kind: 'missing' },
+    },
+    renderer: { word: async () => new Uint8Array() },
+    projectFolder: (projectId) => `/dati/${projectId}`,
+    clock: { now: () => new Date('2026-12-04T10:00:00Z') },
+    ids: { next: () => `id-${++next}` },
+  })
+
+  const drafts: Array<DraftRequest['desk']> = []
+  const reviews: Array<{ deskClosed: boolean }> = []
+  const desks: Array<{ tools: string[]; closed: boolean }> = []
+  const places: Array<RunPlace & { projectId: string; personId: string }> = []
+  let viewClosed = false
+  const run = (change: Partial<WritingDeps> = {}): WritingDeps => ({
+    writer: {
+      draft: async (request) => {
+        drafts.push(request.desk)
+        return DRAFT
+      },
+      redTeam: async () => {
+        reviews.push({ deskClosed: desks.every((desk) => desk.closed) })
+        return { verdict: 'deliverable', findings: [], holds: '' }
+      },
+      correctKind: async () => {
+        throw new Error('not asked here')
+      },
+    },
+    views: {
+      open: async (projectFolder, runId) => ({
+        folder: `${projectFolder}/../viste/${runId}`,
+        close: async () => {
+          viewClosed = true
+        },
+      }),
+    },
+    desk: {
+      open: (tools) => {
+        const desk = { tools: tools.map(({ name }) => name), closed: false }
+        desks.push(desk)
+        return {
+          access: { url: 'http://127.0.0.1:1/mcp', credential: 'c', tools: desk.tools },
+          close: () => {
+            desk.closed = true
+          },
+        }
+      },
+    },
+    tools: async (projectId, personId, place) => {
+      const { folder, project, forClient } = place
+      places.push({ projectId, personId, folder, project, forClient })
+      // The tool is asked while the draft is written: here, at once.
+      place.outside.set(FOUND, ORIGIN)
+      place.trace.push(ASKING)
+      return {
+        tools: [{ name: 'search_documents', description: '', input: {}, call: async () => '' }],
+        unlinked: ['brainy'],
+      }
+    },
+    ...change,
+  })
+  const written = async (kindId: string, deps: WritingDeps) => {
+    const { id } = await deliverables.start('aurora', PAOLA, 'owner', { kindId, inputs: {} })
+    await deliverables.run({ projectId: 'aurora', questionId: id }, deps)
+    return (await deliverables.get('aurora', id)).value.deliverable
+  }
+  return { written, run, drafts, reviews, desks, places, closed: () => viewClosed }
+}
+
+describe('a deliverable of a shared project that may ask Brainy and Galley', () => {
+  it('opens the desk to the draft with the tools of who asked, for the client alone', async () => {
+    const made = setup()
+
+    const deliverable = await made.written('sal', made.run())
+
+    expect(made.places).toEqual([
+      {
+        projectId: 'aurora',
+        personId: PAOLA.id,
+        folder: '/dati/aurora/../viste/id-1',
+        project: '/dati/aurora',
+        forClient: true,
+      },
+    ])
+    expect(made.drafts).toEqual([
+      { url: 'http://127.0.0.1:1/mcp', credential: 'c', tools: ['search_documents'] },
+    ])
+    // The reading that attacks the draft asks nothing: the desk is closed before it starts.
+    expect(made.reviews).toEqual([{ deskClosed: true }])
+    expect(made.desks).toEqual([{ tools: ['search_documents'], closed: true }])
+    expect(made.closed()).toBe(true)
+    // The passage is checked on its file of the view, and kept with where it is.
+    expect(deliverable.status).toBe('review')
+    expect(deliverable.draft?.citations).toMatchObject([
+      { path: FOUND, status: 'verified', origin: ORIGIN },
+    ])
+    expect(deliverable.consultations).toEqual([ASKING])
+    expect(deliverable.unlinked).toEqual(['brainy'])
+  })
+
+  it('tells the tools that a deliverable for the company is not for the client', async () => {
+    const made = setup()
+    await made.written('nota', made.run())
+    expect(made.places).toMatchObject([{ forClient: false }])
+  })
+
+  it('writes from the files alone without a desk, with no tool, or when the tools cannot be made', async () => {
+    const without = setup()
+    const { desk: _desk, tools: _tools, ...files } = without.run()
+    const plain = await without.written('sal', files)
+    expect(without.drafts).toEqual([undefined])
+    expect(plain.consultations).toBeUndefined()
+    expect(plain.unlinked).toBeUndefined()
+
+    const none = setup()
+    await none.written('sal', none.run({ tools: async () => ({ tools: [], unlinked: [] }) }))
+    expect(none.drafts).toEqual([undefined])
+    expect(none.desks).toEqual([])
+
+    const broken = setup()
+    const failing = async () => {
+      throw new Error('the service does not answer')
+    }
+    const still = await broken.written('sal', broken.run({ tools: failing }))
+    expect(broken.drafts).toEqual([undefined])
+    expect(still.status).toBe('review')
+  })
+})

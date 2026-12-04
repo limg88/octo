@@ -1,7 +1,10 @@
 import {
   type BrainySourceConfig,
   type Consultation,
+  GALLEY_TEXT_FOLDER,
+  galleyTextPath,
   type Identity,
+  isSafeGalleyPath,
   isWebAddress,
   type LinkedService,
   MAX_CONSULTATION_ASKED_CHARS,
@@ -19,6 +22,8 @@ import {
 } from '@octo/domain'
 import type { LinkedAccess } from './linked-sources.ts'
 import type {
+  Desk,
+  DeskAccess,
   DeskTool,
   DocumentPassage,
   MemoryWriter,
@@ -38,9 +43,21 @@ const MEETINGS_ORIGIN = 'Brainy'
 const MAX_MEETINGS_FOUND = 8
 const MAX_QUESTION_CHARS = 1000
 
-/** The view a question runs on, as its tools write in it. */
-export type ConsultationPlace = {
+/** Where a run reads: its view of a project, and who its result is for. */
+export type RunPlace = {
+  /** The view of the run: what the tools find is written here, and only what is here is told. */
   folder: string
+  /** The folder of the project the view is of: a meeting says which it is there. */
+  project: string
+  /**
+   * True for a result for the client: a passage of a document is given only when the text of
+   * its document is in the view, that is, marked for the client.
+   */
+  forClient: boolean
+}
+
+/** The view a question or a deliverable runs on, as its tools write in it. */
+export type ConsultationPlace = RunPlace & {
   /** The files written here that the project does not hold, with where each came from. */
   outside: Map<string, PassageOrigin>
   /** What the tools were asked while the question was answered, in order. */
@@ -65,7 +82,7 @@ export type QuestionToolsDeps = {
   projectOf: (shared: SharedProject) => Project
   settings: Pick<SourceSettings, 'load'>
   writer: Pick<MemoryWriter, 'write'>
-  /** The files of the view of a question: which meetings it holds is read from there. */
+  /** The files of the view of a run and of its project: which meetings it holds is read there. */
   files: Pick<ProjectFiles, 'under' | 'readText'>
 }
 
@@ -131,9 +148,17 @@ export function createQuestionTools(deps: QuestionToolsDeps): QuestionTools {
         note(question, 0)
         searches += 1
         const found = await access.galley(person, (galley) => galley.search(collectionId, question))
-        // Only the collection of the project, whatever the service gave back.
+        const shown = place.forClient
+          ? new Set(await deps.files.under(place.folder, GALLEY_TEXT_FOLDER))
+          : null
+        // Only the collection of the project, whatever the service gave back; and, for the
+        // client, only the documents whose text the view holds: a passage is as its document.
         const passages = found.filter(
-          (passage) => passage.collectionId.toLowerCase() === collectionId && passage.text !== '',
+          (passage) =>
+            passage.collectionId.toLowerCase() === collectionId &&
+            passage.text !== '' &&
+            (shown === null ||
+              (isSafeGalleyPath(passage.path) && shown.has(galleyTextPath(passage.path)))),
         )
         if (passages.length === 0) return 'No passage of the documents answers this.'
         const told: string[] = []
@@ -152,12 +177,17 @@ export function createQuestionTools(deps: QuestionToolsDeps): QuestionTools {
     }
   }
 
-  /** The meetings the view of the question holds: what was kept out of it is not there. */
-  async function meetingsIn(folder: string): Promise<StoredMeeting[]> {
+  /**
+   * The meetings whose report the view of the run holds: one kept out of it is not there, and
+   * its transcript is as its report. Which meeting it is, is read in the project.
+   */
+  async function meetingsIn(place: RunPlace): Promise<StoredMeeting[]> {
     const found: StoredMeeting[] = []
-    for (const path of await deps.files.under(folder, MEETINGS_FOLDER)) {
-      if (!path.endsWith(`/${MEETING_META_FILE}`)) continue
-      const content = await deps.files.readText(folder, path)
+    const report = `/${MEETING_REPORT_FILE}`
+    for (const shown of await deps.files.under(place.folder, MEETINGS_FOLDER)) {
+      if (!shown.endsWith(report)) continue
+      const path = `${shown.slice(0, -report.length)}/${MEETING_META_FILE}`
+      const content = await deps.files.readText(place.project, path)
       const meeting = content === null ? null : parseMeetingMeta(path, content)
       if (meeting) found.push(meeting)
     }
@@ -190,7 +220,7 @@ export function createQuestionTools(deps: QuestionToolsDeps): QuestionTools {
     /** The meetings of the view that are of the project in Brainy now, by their id. */
     const readable = async (): Promise<Map<string, StoredMeeting>> => {
       const rows = await ofProject()
-      const held = await meetingsIn(place.folder)
+      const held = await meetingsIn(place)
       return new Map(
         held
           .filter((meeting) => rows.has(meeting.id.toLowerCase()))
@@ -321,5 +351,53 @@ export function createQuestionTools(deps: QuestionToolsDeps): QuestionTools {
       }
       return { tools: tools.map((tool) => counted(tool, place)), unlinked }
     },
+  }
+}
+
+/** What who runs the model has to let a run ask Brainy and Galley: the desk, and its tools. */
+export type ConsultingDeps = { desk?: Desk; tools?: QuestionTools['for'] }
+
+/** The desk as one run has it open. */
+export type OpenConsultations = {
+  /** What the run is launched with; null when it reads the files alone. */
+  access: DeskAccess | null
+  /** The files the tools wrote in the view, with where each came from. */
+  outside: ReadonlyMap<string, PassageOrigin>
+  /** What to keep with the outcome of the run: read it when the run has ended. */
+  noted(): { consultations?: Consultation[]; unlinked?: LinkedService[] }
+  close(): void
+}
+
+/**
+ * Opens the desk to one run with the tools of who asked. Tools that cannot be made are told
+ * and the run goes on with the files alone: a service that does not answer stops no run.
+ */
+export async function openConsultations(
+  run: ConsultingDeps,
+  asked: { projectId: string; personId: string },
+  place: RunPlace,
+  report?: (error: unknown) => void,
+): Promise<OpenConsultations> {
+  const outside = new Map<string, PassageOrigin>()
+  const consultations: Consultation[] = []
+  const none: QuestionDesk = { tools: [], unlinked: [] }
+  const { tools, unlinked } =
+    run.desk && run.tools
+      ? await run
+          .tools(asked.projectId, asked.personId, { ...place, outside, trace: consultations })
+          .catch((error): QuestionDesk => {
+            report?.(error)
+            return none
+          })
+      : none
+  const opened = tools.length > 0 ? (run.desk?.open(tools) ?? null) : null
+  return {
+    access: opened?.access ?? null,
+    outside,
+    noted: () => ({
+      ...(tools.length > 0 ? { consultations } : {}),
+      ...(unlinked.length > 0 ? { unlinked } : {}),
+    }),
+    close: () => opened?.close(),
   }
 }

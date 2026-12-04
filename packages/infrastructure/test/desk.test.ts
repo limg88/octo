@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { DeskAccess, DeskTool } from '@octo/application'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createClaudeDeliverableWriter } from '../src/claude/deliverable-writer.ts'
 import { deskGrant } from '../src/claude/structured-run.ts'
 import { createClaudeCliRunner, type DeskServer, startDeskServer } from '../src/index.ts'
 
@@ -140,5 +141,28 @@ describe('what a run is granted when it has a desk', () => {
     const [file, ...rest] = draft.missing
     expect(rest).toEqual(['mode:600', 'in-args:false', 'allowed:true'])
     expect(existsSync((file ?? '').replace('file:', ''))).toBe(false)
+  })
+
+  it('launches the draft of a deliverable with the desk too, the credential in the same file', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'octo-desk-draft-'))
+    const writer = createClaudeDeliverableWriter({
+      command: process.execPath,
+      prefixArgs: [FAKE_CLAUDE],
+      env: process.env,
+    })
+    const kind = { id: 'nota', title: 'Nota', audience: 'internal', fields: [] } as never
+    const request = { projectFolder: project, kind, projectInstructions: null, revision: null }
+    const draft = await writer.draft({
+      ...request,
+      inputs: { tema: '#sportello' },
+      desk: { url: 'http://127.0.0.1:4100/mcp', credential: 's3cret', tools: ['search_documents'] },
+    })
+    const [file, ...rest] = draft.missing
+    expect(rest).toEqual(['mode:600', 'in-args:false', 'allowed:true'])
+    expect(existsSync((file ?? '').replace('file:', ''))).toBe(false)
+    // Without the desk a draft has no connector at all.
+    const plain = await writer.draft({ ...request, inputs: { tema: 'consegna' } })
+    await rm(project, { recursive: true, force: true })
+    expect(plain.missing.join()).not.toContain('file:')
   })
 })
