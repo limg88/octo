@@ -61,6 +61,8 @@ export type DraftAnswer = {
   missing: string[]
   /** Only in an answer with calculations. */
   tables?: AnswerTable[] | undefined
+  /** On the server: what the tools of the run gave it, the only thing its documents are cited from. */
+  read?: ReadPassage[] | undefined
 }
 
 /** A computed table as the code found it: which of its sources are there, whether its file is. */

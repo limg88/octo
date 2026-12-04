@@ -63,6 +63,7 @@ import type {
   ReleaseAsset,
   RiskRegister,
   Role,
+  RunReach,
   ServerReading,
   SharedProject,
   SharedReading,
@@ -160,6 +161,11 @@ export type AskRequest = {
   signal?: AbortSignal
   /** The desk of the worker, when this run may ask it; absent: the files alone. */
   desk?: DeskAccess | undefined
+  /**
+   * On the server: the project the run is of and what it may reach. An engine that reads through
+   * the tools of the desk takes them from here, never from a folder.
+   */
+  place?: { projectId: string; reach: RunReach } | undefined
 }
 
 /** The model on the PM's own seat. It reads the project folder and proposes an answer. */

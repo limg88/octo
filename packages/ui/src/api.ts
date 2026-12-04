@@ -672,6 +672,9 @@ export type OctoApi = {
   /** Only on the server: the model of its engine, the menu of the provider, who may change it. */
   engineSettings?(): Promise<Result<EngineSettingsView>>
   saveEngineSettings?(settings: EngineSettings): Promise<Result<EngineSettingsView>>
+  /** Only on a shared project: the rules every run of the server engine respects. */
+  projectRules?(projectId: string): Promise<Result<{ rules: string }>>
+  saveProjectRules?(projectId: string, rules: string): Promise<Result<{ rules: string }>>
   /** Only on a shared project: its files with who each may be shown to. */
   evidenceClasses?(projectId: string): Promise<Result<RegisteredEvidence[]>>
   classifyEvidence?(

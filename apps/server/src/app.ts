@@ -8,7 +8,9 @@ import {
   type EngineSettingsCase,
   type Ingestion,
   type LinkedSources,
+  MAX_PROJECT_RULES_CHARS,
   type ProjectOrder,
+  type ProjectRules,
   type Risks,
   type ServerReadings,
   type SessionView,
@@ -91,6 +93,8 @@ export type AppDeps = {
   advice?: SharedAdvice
   /** The model of the server engine, as the page «Modello» sets it; absent: no such page. */
   engine?: EngineSettingsCase
+  /** The rules of the projects, read by the engine of the server; absent: not served. */
+  rules?: ProjectRules
   /** Where what is not asked of the policy is written: who made a shared project. */
   audit?: (event: AuditEvent) => Promise<void>
   /**
@@ -294,6 +298,7 @@ const addressesSchema = z.object({
 })
 const notifySchema = z.object({ notify: z.boolean() })
 const unitSchema = z.object({ unit: z.string().max(MAX_STATE_CHARS) })
+const rulesSchema = z.object({ rules: z.string().max(MAX_PROJECT_RULES_CHARS) })
 const delegationSchema = z.object({ delegate: z.string().min(1).max(MAX_PATH_CHARS) })
 const ownersSchema = z.object({ owners: z.array(z.string().max(MAX_PATH_CHARS)).max(MAX_OWNERS) })
 const amount = z.number().finite().nullable()
@@ -1253,6 +1258,18 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get(`${PROJECT}/indicators`, { config: { action: 'project.see' } }, (request) =>
     deps.company.indicators(pointOf(request).projectId),
   )
+
+  // The rules of a project, in the prompt of every run of the engine of the server.
+  app.get(`${PROJECT}/rules`, working, async (request) => {
+    if (!deps.rules) throw new DomainError('not_served')
+    return { rules: await deps.rules.load(pointOf(request).projectId) }
+  })
+  app.put(`${PROJECT}/rules`, { config: { action: 'project.configure' } }, async (request) => {
+    if (!deps.rules) throw new DomainError('not_served')
+    const { rules } = sent(rulesSchema, request.body, 'project_rules_invalid')
+    await deps.rules.save(pointOf(request).projectId, rules)
+    return { rules }
+  })
 
   app.put(`${PROJECT}/unit`, { config: { action: 'project.configure' } }, async (request) => {
     const { unit } = sent(unitSchema, request.body, 'publication_invalid')

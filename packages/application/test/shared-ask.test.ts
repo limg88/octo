@@ -233,10 +233,12 @@ describe('«Chiedi» on a shared project', () => {
     } as const
     const desks: Array<{ tools: string[]; closed: boolean }> = []
     const given: Array<AskRequest['desk']> = []
+    const places: Array<AskRequest['place']> = []
     const toolsFor: Array<{ projectId: string; personId: string; folder: string }> = []
     const run = runWith({
       ask: async (request) => {
         given.push(request.desk)
+        places.push(request.place)
         return {
           text: 'Le penali sono dello 0,5% [1].',
           citations: [{ n: 1, path: found, quote: QUOTE }],
@@ -276,6 +278,10 @@ describe('«Chiedi» on a shared project', () => {
 
     expect(toolsFor).toEqual([
       { projectId: 'aurora', personId: PAOLA.id, folder: expect.stringContaining(id) },
+    ])
+    // The engine of the server reads the project through its tools: it is told which, and how far.
+    expect(places).toEqual([
+      { projectId: 'aurora', reach: { role: 'owner', destination: 'interna' } },
     ])
     expect(given).toEqual([
       { url: 'http://127.0.0.1:1/mcp', credential: 'c', tools: ['search_documents'] },

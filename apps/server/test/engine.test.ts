@@ -13,6 +13,7 @@ import {
   createPgAuditLog,
   createPgEngineSettings,
   createPgMemberships,
+  createPgProjectRules,
   createPgSharedProjects,
 } from '@octo/persistence'
 import type { FastifyInstance } from 'fastify'
@@ -27,6 +28,7 @@ import {
 } from '../../../packages/infrastructure/test/support/fake-entra.ts'
 import {
   createTestDatabase,
+  seedProject,
   type TestDatabase,
 } from '../../../packages/persistence/test/support/test-database.ts'
 import { buildApp } from '../src/app.ts'
@@ -78,6 +80,12 @@ describe('the model of the server engine, through the server', () => {
     })
     provider = await startFakeOpenAi({ script: [], models: ['modello-standard', 'modello-forte'] })
     database = await createTestDatabase()
+    await seedProject(database.db, {
+      id: 'aurora',
+      name: 'Aurora',
+      codes: [],
+      owners: [PAOLA.email],
+    })
     const base = {
       verify: createAccessTokenVerifier({
         config: {
@@ -114,6 +122,7 @@ describe('the model of the server engine, through the server', () => {
         catalog: createChatClient({ baseUrl: provider.url, apiKey: 'chiave-di-prova' }),
         admins: [ADMIN.id.toUpperCase()],
       }),
+      rules: createPgProjectRules(database.db),
     })
     bare = buildApp(base)
   })
@@ -166,6 +175,34 @@ describe('the model of the server engine, through the server', () => {
 
   it('says not served on a server with no such page', async () => {
     expect((await call(PAOLA, 'GET', undefined, bare)).body).toEqual({ error: 'not_served' })
+  })
+
+  it('keeps the rules of a project, changed by who configures it and read by who works on it', async () => {
+    const rules = async (
+      person: { email: string },
+      method: 'GET' | 'PUT',
+      body?: object,
+      on: FastifyInstance = app,
+    ) => {
+      const response = await on.inject({
+        method,
+        url: '/api/projects/aurora/rules',
+        headers: { authorization: `Bearer ${entra.accessTokenOf(person.email)}` },
+        ...(body ? { payload: body } : {}),
+      })
+      return { status: response.statusCode, body: response.json() }
+    }
+    expect(await rules(PAOLA, 'GET')).toEqual({ status: 200, body: { rules: '' } })
+    expect(await rules(PAOLA, 'PUT', { rules: 'Dai del lei.' })).toEqual({
+      status: 200,
+      body: { rules: 'Dai del lei.' },
+    })
+    expect((await rules(PAOLA, 'GET')).body).toEqual({ rules: 'Dai del lei.' })
+    expect((await rules(PAOLA, 'PUT', { rules: 'r'.repeat(60_001) })).body).toMatchObject({
+      error: 'project_rules_invalid',
+    })
+    expect((await rules(ADMIN, 'PUT', { rules: 'altro' })).status).toBe(403)
+    expect((await rules(PAOLA, 'GET', undefined, bare)).body).toMatchObject({ error: 'not_served' })
   })
 })
 

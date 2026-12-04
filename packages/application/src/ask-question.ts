@@ -91,7 +91,7 @@ export function createAskQuestion(deps: AskQuestionDeps): AskQuestion {
         ],
       ),
     )
-    return checkAnswer(draft, new Map(entries), workFiles)
+    return checkAnswer(draft, new Map(entries), workFiles, draft.read ?? [])
   }
 
   async function outcome(

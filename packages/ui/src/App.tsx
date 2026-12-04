@@ -18,6 +18,7 @@ import { Logo } from './Logo.tsx'
 import { errorText, messages } from './messages.ts'
 import { type SystemNotify, systemNotify } from './notify.ts'
 import { AddProjectDialog, ManageProjectsDialog } from './ProjectDialogs.tsx'
+import { ProjectRulesView } from './ProjectRulesView.tsx'
 import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
 import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
@@ -633,6 +634,13 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
                 {/* Who a file may be shown to is said by who owns the project. */}
                 {selected.role === 'owner' && (
                   <ServerEvidenceClassView api={api} project={selected} />
+                )}
+                {api.projectRules && selected.role !== 'bu_manager' && (
+                  <ProjectRulesView
+                    api={api}
+                    projectId={selected.id}
+                    editable={selected.role === 'owner' || selected.role === 'delegate'}
+                  />
                 )}
                 {/* One for the whole server: who may change it is said by the server. */}
                 {api.engineSettings && <ServerEngineView api={api} />}

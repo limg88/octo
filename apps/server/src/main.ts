@@ -23,6 +23,7 @@ import {
   createPgDelegations,
   createPgEngineSettings,
   createPgMemberships,
+  createPgProjectRules,
   createPgSharedProjects,
   createPgTicketEvents,
   migrate,
@@ -82,6 +83,7 @@ const app = buildApp({
   ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
   deliverables: sharedDeliverablesOf(db, config.dataFolder, config.budget, queue),
   advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections, sectionsWith),
+  rules: createPgProjectRules(db),
   engine: createEngineSettings({
     store: createPgEngineSettings(db),
     catalog: config.engine.provider === null ? null : createChatClient(config.engine.provider),

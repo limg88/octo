@@ -166,7 +166,11 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
         agent: {
           status: () => run.agent.status(),
           ask: reached((request: AskRequest) =>
-            run.agent.ask(desk.access ? { ...request, desk: desk.access } : request),
+            run.agent.ask({
+              ...request,
+              ...(desk.access ? { desk: desk.access } : {}),
+              place: { projectId, reach: { role, destination: 'interna' } },
+            }),
           ),
           compute: reached((request: AskRequest & { workFolder: string }) =>
             run.agent.compute(request),

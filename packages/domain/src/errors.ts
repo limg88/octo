@@ -112,6 +112,7 @@ export const DOMAIN_ERROR_CODES = [
   'engine_settings_invalid',
   'engine_model_not_served',
   'engine_not_configured',
+  'project_rules_invalid',
 ] as const
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number]

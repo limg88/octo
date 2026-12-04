@@ -72,6 +72,8 @@ export type ServerApi = Pick<
   | 'evidenceClasses'
   | 'engineSettings'
   | 'saveEngineSettings'
+  | 'projectRules'
+  | 'saveProjectRules'
   | 'classifyEvidence'
   | 'placeMeeting'
   | 'forecastView'
@@ -455,6 +457,9 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     evidenceClasses: (projectId) => get(`${of(projectId)}/evidence`),
     engineSettings: () => get('/api/engine'),
     saveEngineSettings: (settings) => call('PUT', '/api/engine', settings),
+    projectRules: (projectId) => get(`/api/projects/${encodeURIComponent(projectId)}/rules`),
+    saveProjectRules: (projectId, rules) =>
+      call('PUT', `/api/projects/${encodeURIComponent(projectId)}/rules`, { rules }),
     classifyEvidence: (projectId, path, as) =>
       call('PUT', `${of(projectId)}/evidence/class`, { path, class: as }),
     risks: (projectId) => get(`${of(projectId)}/risks`),

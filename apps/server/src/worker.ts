@@ -30,6 +30,7 @@ import {
   viewsFolderOf,
 } from './asking.ts'
 import { runEnvironmentOf, workerConfigOf } from './config.ts'
+import { openAiRunnerOf } from './openai-engine.ts'
 import { serverReadingsOf } from './readings.ts'
 import { projectFolderOf } from './today.ts'
 
@@ -53,7 +54,11 @@ const claude = {
   provider: config.provider,
 }
 const run = {
-  agent: createClaudeCliRunner(claude),
+  // OCTO_ENGINE=openai: the model reads the projects through the tools of the desk, on Postgres.
+  agent:
+    config.engine === 'openai'
+      ? openAiRunnerOf(db, config.provider)
+      : createClaudeCliRunner(claude),
   views: createFsRunViews(viewsFolderOf(config.dataFolder)),
 }
 

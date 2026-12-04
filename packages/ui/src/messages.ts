@@ -1909,6 +1909,15 @@ export const messages = {
     classOf: (path: string) => `A chi si può mostrare ${path}`,
     classes: { interna: 'interna', cliente: 'per il cliente' } as Record<string, string>,
   },
+  projectRules: {
+    title: 'Regole del progetto',
+    intro:
+      'Valgono per ogni risposta e ogni deliverable che il server scrive su questo progetto: per esempio il tono con il cliente o le analisi da non fare. Sul desktop sono il CLAUDE.md della cartella.',
+    readOnly: 'Le cambia chi configura il progetto.',
+    placeholder: 'Per esempio: con il cliente si dà del lei.',
+    save: 'Salva',
+    saved: 'Salvate',
+  },
   serverEngine: {
     title: 'Modello del server',
     intro:
@@ -2313,6 +2322,7 @@ const errors: Record<ErrorCode, string> = {
   engine_model_not_served: 'Il fornitore non offre uno dei modelli scelti: scegline uno dal menu.',
   engine_not_configured:
     'Il server non ha l’indirizzo o la chiave del fornitore: chiedili a chi gestisce il server.',
+  project_rules_invalid: 'Le regole del progetto sono al massimo 60.000 caratteri.',
   deliverable_input_missing: 'Manca un campo obbligatorio.',
   deliverable_kind_unknown: 'Questo tipo di deliverable non esiste più.',
   deliverable_kind_invalid: 'Servono un titolo e le istruzioni; le domande sono al massimo otto.',
