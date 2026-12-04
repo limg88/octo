@@ -344,6 +344,35 @@ describe('json stores', () => {
     expect(await createJsonProjectRegistry(data).list()).toEqual([])
   })
 
+  it('reads an answer kept before citations had a kind, beside one citing a document', async () => {
+    const folder = join(root, 'con-due-forme')
+    await mkdir(folder)
+    const here: Project = { ...sample, folder }
+    const log = createJsonQuestionLog(join(root, 'dati-due-forme'), async () => here)
+    const document = {
+      kind: 'document' as const,
+      n: 2,
+      document: 'doc-42',
+      page: 4,
+      quote: 'la penale è dello 0,5%',
+      status: 'verified' as const,
+      modifiedAt: null,
+    }
+    await log.append(folder, record)
+    await log.append(folder, {
+      ...record,
+      id: 'q-2',
+      answer: { ...(record.answer as NonNullable<typeof record.answer>), citations: [document] },
+    })
+    const [old, both] = await log.list(folder)
+    expect(old?.answer?.citations[0]).toMatchObject({ n: 1, path: 'a.md' })
+    expect(both?.answer?.citations[0]).toMatchObject({
+      kind: 'document',
+      document: 'doc-42',
+      page: 4,
+    })
+  })
+
   it('keeps the questions of a person with the app, out of the folder other people open', async () => {
     const folder = join(root, 'con-domande')
     const data = join(root, 'dati-domande')

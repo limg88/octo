@@ -1,5 +1,6 @@
 import type { DeliverableWriter, DraftRequest } from '@octo/application'
 import {
+  citedSource,
   type DeckOutline,
   type DeliverableDraft,
   type DeliverableKind,
@@ -258,7 +259,11 @@ export function writerInput(request: DraftRequest): string {
     JSON.stringify({
       // A draft written as slides is changed in its slides: its text is made from them.
       ...(request.revision.draft.deck ? {} : { text: request.revision.draft.text }),
-      citations: request.revision.draft.citations.map(({ n, path, quote }) => ({ n, path, quote })),
+      citations: request.revision.draft.citations.map((citation) => ({
+        n: citation.n,
+        path: citedSource(citation),
+        quote: citation.quote,
+      })),
       missing: request.revision.draft.missing,
       ...(request.revision.draft.wbs ? { wbs: request.revision.draft.wbs } : {}),
       ...(request.revision.draft.deck ? { deck: request.revision.draft.deck } : {}),

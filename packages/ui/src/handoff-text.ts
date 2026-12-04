@@ -1,4 +1,4 @@
-import type { DeliverableKind } from '@octo/domain'
+import { citedSource, type DeliverableKind } from '@octo/domain'
 import { DELIVERABLE_INPUT_LIMIT } from './api.ts'
 import type { Handoff } from './context.ts'
 import { messages } from './messages.ts'
@@ -11,9 +11,9 @@ const NOTES_FIELD = 'note'
 const list = (title: string, items: readonly string[]): string[] =>
   items.length === 0 ? [] : ['', `${title}:`, ...items.map((item) => `- ${item}`)]
 
-/** The files an answer cites, each once, in the order of the answer. */
+/** The sources an answer cites (files, or documents with their place), each once, in order. */
 export const citedPaths = (handoff: Handoff): string[] => [
-  ...new Set(handoff.answer.citations.map((citation) => citation.path)),
+  ...new Set(handoff.answer.citations.map(citedSource)),
 ]
 
 /**

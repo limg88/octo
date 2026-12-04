@@ -2,6 +2,7 @@ import type { AgentProgress } from '@octo/application'
 import {
   type ChatAttachment,
   type Conversation,
+  citedPath,
   conversationOf,
   conversationsOf,
   LEGACY_CONVERSATION,
@@ -194,7 +195,7 @@ export function AskView({
   /** Opens a source of an answer, at the revision its quote was checked at when it has one. */
   function open(record: QuestionRecord, path: string, quote?: string) {
     const cited = record.answer?.citations.find(
-      (citation) => citation.path === path && citation.quote === quote,
+      (citation) => citedPath(citation) === path && citation.quote === quote,
     )
     const revision = cited?.evidence?.revision
     return revision === undefined

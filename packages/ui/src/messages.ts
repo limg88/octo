@@ -2138,6 +2138,7 @@ export const messages = {
       feed: (name: string) => name,
       text: 'Documento',
       file: 'File del progetto',
+      document: 'Documento letto dagli strumenti',
     },
   },
   missingTitle: 'Da confermare: non trovato nelle fonti',
@@ -2205,6 +2206,8 @@ const citationStatus: Record<CitationStatus, string> = {
   file_not_found: 'File non trovato',
   file_too_large: 'File troppo grande per il controllo',
   outside_project: 'File fuori dal progetto',
+  document_not_read: 'Documento non letto in questa risposta',
+  passage_not_read: 'Pagina o minuto non letti in questa risposta',
 }
 
 const errors: Record<ErrorCode, string> = {

@@ -1,9 +1,9 @@
-import { type CheckedAnswer, unverifiedCount } from '@octo/domain'
+import { type CheckedAnswer, citedSource, unverifiedCount } from '@octo/domain'
 import { type ReactNode, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
-import { linkMarkers, markerOfLink, sourceElementId, sourceTitle } from './answer-text.ts'
+import { citationTitle, linkMarkers, markerOfLink, sourceElementId } from './answer-text.ts'
 import { CitationPanel, type OpenSource } from './CitationPanel.tsx'
 import { ComputedTables } from './ComputedTables.tsx'
 import { citationStatusText, messages } from './messages.ts'
@@ -50,11 +50,11 @@ export function AnswerView({ answer, onOpenSource, actions, side, checksAside, c
           <button
             type="button"
             className="source-path"
-            title={citation.path}
+            title={citedSource(citation)}
             aria-pressed={selected === citation.n}
             onClick={() => setSelected(citation.n)}
           >
-            {sourceTitle(citation.path)}
+            {citationTitle(citation)}
           </button>
           {citation.status !== 'verified' && (
             <span className="status status-warning">{citationStatusText(citation.status)}</span>

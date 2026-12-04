@@ -1,9 +1,44 @@
-/** What the model proposes: a text with [n] markers, and for each marker a file and a quote. */
-export type Citation = {
+/** A citation of a file of the project folder, as on the desktop: absent `kind` is this. */
+export type FileCitation = {
+  kind?: 'file' | undefined
   n: number
   path: string
   quote: string
 }
+
+/**
+ * Where a passage is in a document read through a tool: its page, or its minute in a recording
+ * (`m:ss`). With neither, anywhere in what the run read of the document.
+ */
+export type DocumentPlace = {
+  document: string
+  page?: number | undefined
+  minute?: string | undefined
+}
+
+/** A citation of a document the tools of the run read, as on the server: no file, no folder. */
+export type DocumentCitation = DocumentPlace & {
+  kind: 'document'
+  n: number
+  quote: string
+}
+
+/** What the model proposes: a text with [n] markers, and for each marker a source and a quote. */
+export type Citation = FileCitation | DocumentCitation
+
+export const isDocumentCitation = (citation: Citation): citation is DocumentCitation =>
+  citation.kind === 'document'
+
+/** The file a citation names, or null for one of a document read through a tool. */
+export const citedPath = (citation: Citation): string | null =>
+  isDocumentCitation(citation) ? null : citation.path
+
+const placeText = ({ page, minute }: Omit<DocumentPlace, 'document'>): string =>
+  page !== undefined ? `, p. ${page}` : minute !== undefined ? `, ${minute}` : ''
+
+/** What a citation names, as one line: its file, or its document with the page or the minute. */
+export const citedSource = (citation: Citation): string =>
+  isDocumentCitation(citation) ? `${citation.document}${placeText(citation)}` : citation.path
 
 /**
  * A table the model computed inside its fence: its figures come from a calculation it ran on
@@ -49,6 +84,10 @@ export const CITATION_STATUSES = [
   'file_not_found',
   'file_too_large',
   'outside_project',
+  /** A document citation of a document no tool gave back in this run. */
+  'document_not_read',
+  /** A document citation of a page or a minute the tools did not give back in this run. */
+  'passage_not_read',
 ] as const
 
 export type CitationStatus = (typeof CITATION_STATUSES)[number]
@@ -96,7 +135,7 @@ export function normalizeForMatch(text: string): string {
   return text.normalize('NFC').replace(/\s+/g, ' ').trim()
 }
 
-export function checkCitation(citation: Citation, evidence: Evidence): CheckedCitation {
+export function checkCitation(citation: FileCitation, evidence: Evidence): CheckedCitation {
   if (evidence.kind === 'outside') {
     return { ...citation, status: 'outside_project', modifiedAt: null }
   }
@@ -147,6 +186,79 @@ export function decodeUnicodeEscapes(text: string): string {
   )
 }
 
+/**
+ * A passage a tool gave back to a run, as the run register keeps it: of which document, where in
+ * it, its text, and where it can be opened. Kept for the run only, never as a file.
+ */
+export type ReadPassage = {
+  /** The id of the document, as the tool named it to the model. */
+  document: string
+  /** The title of the document, to show. */
+  name: string
+  /** The pages the passage is on; null when the document has none. */
+  pages: { from: number; to: number } | null
+  /** The seconds of a recording the passage is in; null when it is not a recording. */
+  seconds: { from: number; to: number } | null
+  text: string
+  origin: PassageOrigin | null
+}
+
+const MINUTE = /^(\d{1,4}):([0-5]\d)$/
+
+/** A minute as the model writes it, `m:ss`, in seconds; null when it is not one. */
+export function secondsOf(minute: string): number | null {
+  const found = MINUTE.exec(minute.trim())
+  return found ? Number(found[1]) * 60 + Number(found[2]) : null
+}
+
+const within = (range: { from: number; to: number } | null, at: number): boolean =>
+  range !== null && at >= range.from && at <= range.to
+
+const sameDocument = (a: string, b: string): boolean =>
+  a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** The passages of the run a document citation can stand on: of its document, at its place. */
+function passagesAt(citation: DocumentPlace, passages: readonly ReadPassage[]): ReadPassage[] {
+  const ofDocument = passages.filter((passage) => sameDocument(passage.document, citation.document))
+  if (citation.page !== undefined) {
+    const page = citation.page
+    return ofDocument.filter((passage) => within(passage.pages, page))
+  }
+  if (citation.minute !== undefined) {
+    const at = secondsOf(citation.minute)
+    return at === null ? [] : ofDocument.filter((passage) => within(passage.seconds, at))
+  }
+  return ofDocument
+}
+
+/**
+ * The model proposes, the code checks: a document citation holds only on the text the tools of
+ * this run gave back, at the page or the minute it names. A verified one says where it opens.
+ */
+export function checkDocumentCitation(
+  citation: DocumentCitation,
+  passages: readonly ReadPassage[],
+): CheckedCitation {
+  const unchecked = (status: CitationStatus): CheckedCitation => ({
+    ...citation,
+    status,
+    modifiedAt: null,
+  })
+  if (!passages.some((passage) => sameDocument(passage.document, citation.document))) {
+    return unchecked('document_not_read')
+  }
+  const at = passagesAt(citation, passages)
+  if (at.length === 0) return unchecked('passage_not_read')
+  const quote = normalizeForMatch(citation.quote)
+  if (quote.length < MIN_QUOTE_LENGTH) return unchecked('quote_too_short')
+  const holding = at.find((passage) => normalizeForMatch(passage.text).includes(quote))
+  if (!holding) return unchecked('quote_not_found')
+  return {
+    ...unchecked('verified'),
+    ...(holding.origin ? { origin: holding.origin } : {}),
+  }
+}
+
 export function markersIn(text: string): number[] {
   const markers = new Set<number>()
   for (const match of text.matchAll(MARKER)) {
@@ -164,9 +276,13 @@ export function checkAnswer(
   evidenceByPath: ReadonlyMap<string, Evidence>,
   /** The files the run wrote in its work folder, by name. */
   workFiles: readonly string[] = [],
+  /** What the tools of the run gave back: the only thing a document citation is checked on. */
+  passages: readonly ReadPassage[] = [],
 ): CheckedAnswer {
   const citations = draft.citations.map((citation) =>
-    checkCitation(citation, evidenceByPath.get(citation.path) ?? { kind: 'missing' }),
+    isDocumentCitation(citation)
+      ? checkDocumentCitation(citation, passages)
+      : checkCitation(citation, evidenceByPath.get(citation.path) ?? { kind: 'missing' }),
   )
   const cited = new Set(citations.map((citation) => citation.n))
   return {

@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { AgentUsage } from '@octo/application'
-import { checkAnswer, type Evidence } from '@octo/domain'
+import { checkAnswer, citedPath, citedSource, type Evidence } from '@octo/domain'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClaudeCliRunner, createFsEvidenceReader, locateClaude } from '../src/index.ts'
 import {
@@ -102,7 +102,9 @@ describe('S1: the runner of today on a Linux server, paid by use', () => {
       // The code checks what the model proposes, as for every answer of Octo.
       const reader = createFsEvidenceReader()
       const evidence = new Map<string, Evidence>()
-      for (const { path } of draft.citations) evidence.set(path, await reader.read(project, path))
+      for (const path of draft.citations.flatMap((citation) => citedPath(citation) ?? [])) {
+        evidence.set(path, await reader.read(project, path))
+      }
       const answer = checkAnswer(draft, evidence)
       const outcome = {
         credential,
@@ -110,7 +112,10 @@ describe('S1: the runner of today on a Linux server, paid by use', () => {
         claude: (await runner.status()) as { version?: string },
         model,
         usage,
-        citations: answer.citations.map(({ path, status }) => ({ path, status })),
+        citations: answer.citations.map((citation) => ({
+          path: citedSource(citation),
+          status: citation.status,
+        })),
         text: answer.text,
       }
       console.log(`S1 ${JSON.stringify(outcome, null, 2)}`)

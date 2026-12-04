@@ -1,6 +1,7 @@
 import {
   type Author,
   type CheckedAnswer,
+  citedPath,
   cleanQuestion,
   countedCost,
   DomainError,
@@ -99,7 +100,8 @@ export function withRevisions(answer: CheckedAnswer, register: readonly Register
   return {
     ...answer,
     citations: answer.citations.map((citation) => {
-      const evidence = citation.status === 'verified' ? known.get(citation.path) : undefined
+      const path = citedPath(citation)
+      const evidence = citation.status === 'verified' && path !== null ? known.get(path) : undefined
       return evidence
         ? { ...citation, evidence: { id: evidence.id, revision: evidence.revision } }
         : citation
@@ -115,7 +117,8 @@ export function withOrigins(answer: CheckedAnswer, outside: ReadonlyMap<string, 
   return {
     ...answer,
     citations: answer.citations.map((citation) => {
-      const origin = citation.status === 'verified' ? outside.get(citation.path) : undefined
+      const path = citedPath(citation)
+      const origin = citation.status === 'verified' && path !== null ? outside.get(path) : undefined
       return origin ? { ...citation, origin } : citation
     }),
   }

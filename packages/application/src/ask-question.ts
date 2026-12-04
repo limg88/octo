@@ -4,6 +4,7 @@ import {
   type CheckedAnswer,
   type ConversationTurn,
   checkAnswer,
+  citedPath,
   cleanQuestion,
   DomainError,
   type DomainErrorCode,
@@ -79,7 +80,7 @@ export function createAskQuestion(deps: AskQuestionDeps): AskQuestion {
     draft: DraftAnswer,
     workFiles: readonly string[] = [],
   ): Promise<CheckedAnswer> {
-    const cited = draft.citations.map((citation) => citation.path)
+    const cited = draft.citations.flatMap((citation) => citedPath(citation) ?? [])
     const computedFrom = (draft.tables ?? []).flatMap((table) => table.sources)
     const paths = [...new Set([...cited, ...computedFrom])]
     const entries = await Promise.all(

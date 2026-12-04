@@ -1,4 +1,5 @@
 import {
+  citedSource,
   type DeckDraft,
   type DeckOutline,
   type Deliverable,
@@ -290,7 +291,8 @@ describe('reviewing a deliverable', () => {
     expect(kept).toContain('## Fonti')
     // The markers of the sources are for the review: the page names the files instead.
     expect(kept).not.toMatch(/\[\d+\]/)
-    for (const citation of made.draft?.citations ?? []) expect(kept).toContain(citation.path)
+    for (const citation of made.draft?.citations ?? [])
+      expect(kept).toContain(citedSource(citation))
     // A kind that is no page of the memory writes none.
     const email = await service.start(project, { kindId: 'email-cliente', inputs })
     await service.approve(project, email.id)

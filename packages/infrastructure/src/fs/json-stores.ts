@@ -32,13 +32,24 @@ const projectSchema = z.object({
   owner: z.string().optional(),
 })
 
-const citationSchema = z.object({
+const checked = {
   n: z.number(),
-  path: z.string(),
   quote: z.string(),
   status: z.enum(CITATION_STATUSES),
   modifiedAt: z.string().nullable(),
-})
+}
+
+/** A citation as kept: one written before there were two kinds has no kind, and is of a file. */
+const citationSchema = z.union([
+  z.object({ ...checked, kind: z.literal('file').optional(), path: z.string() }),
+  z.object({
+    ...checked,
+    kind: z.literal('document'),
+    document: z.string(),
+    page: z.number().optional(),
+    minute: z.string().optional(),
+  }),
+])
 
 const questionSchema = z.object({
   id: z.string(),

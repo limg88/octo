@@ -1,4 +1,10 @@
-import { EXTRACTED_TEXT_FOLDER, OCTO_FOLDER } from '@octo/domain'
+import {
+  type Citation,
+  citedPath,
+  citedSource,
+  EXTRACTED_TEXT_FOLDER,
+  OCTO_FOLDER,
+} from '@octo/domain'
 
 const MARKER_NOT_ALREADY_A_LINK = /\[(\d+)\](?!\()/g
 const SOURCE_ANCHOR_PREFIX = '#fonte-'
@@ -43,6 +49,12 @@ export function provenanceOf(path: string): Provenance {
 }
 
 /** A cited file by a name a person reads: its own, with its folder when the name says little. */
+/** How a citation is named beside an answer: its file in short, or its document and place. */
+export function citationTitle(citation: Citation): string {
+  const path = citedPath(citation)
+  return path === null ? citedSource(citation) : sourceTitle(path)
+}
+
 export function sourceTitle(path: string): string {
   const parts = path.split(SEPARATOR).filter((part) => part !== '')
   const name = (parts.at(-1) ?? path).replace(EXTENSION, '')

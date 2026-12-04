@@ -4,6 +4,7 @@ import {
   type Conflict,
   ConflictError,
   checkAnswer,
+  citedPath,
   cleanInputs,
   countedCost,
   type Deliverable,
@@ -172,7 +173,7 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
 
   /** The sources a draft cites, read from the view of its run: what is not there is not found. */
   async function check(folder: string, draft: DeliverableDraft): Promise<CheckedAnswer> {
-    const paths = [...new Set(draft.citations.map((citation) => citation.path))]
+    const paths = [...new Set(draft.citations.flatMap((citation) => citedPath(citation) ?? []))]
     const read = await Promise.all(
       paths.map(
         async (path): Promise<[string, Evidence]> => [path, await deps.evidence.read(folder, path)],

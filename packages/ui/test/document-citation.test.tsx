@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import type { CheckedCitation } from '@octo/domain'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CitationPanel } from '../src/CitationPanel.tsx'
+import { messages } from '../src/messages.ts'
+
+const text = messages.citation
+afterEach(cleanup)
+
+const verified: CheckedCitation = {
+  kind: 'document',
+  n: 1,
+  document: 'Contratto Aurora',
+  page: 4,
+  quote: 'la penale è dello 0,5% per settimana',
+  status: 'verified',
+  modifiedAt: null,
+  origin: { name: 'Galley', url: 'https://galley.example/d/42?p=4' },
+}
+
+describe('a citation of a document on the server', () => {
+  it('names the document and its page and opens it where it is, never as a file', () => {
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const onOpen = vi.fn()
+    render(
+      <CitationPanel citations={[verified]} selected={1} onSelect={() => {}} onOpen={onOpen} />,
+    )
+    expect(screen.getByText(/Contratto Aurora, p\. 4/)).toBeTruthy()
+    expect(screen.queryByText(text.path)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: text.openIn('Galley') }))
+    expect(opened).toHaveBeenCalledWith(verified.origin?.url, '_blank', 'noopener')
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('says a document that was not read, and offers nothing to open', () => {
+    const unread: CheckedCitation = {
+      ...verified,
+      status: 'document_not_read',
+      origin: undefined,
+    }
+    render(<CitationPanel citations={[unread]} selected={1} onSelect={() => {}} onOpen={vi.fn()} />)
+    expect(screen.getByText('Documento non letto in questa risposta')).toBeTruthy()
+    expect(screen.getByText(new RegExp(text.provenance.document))).toBeTruthy()
+    expect((screen.getByRole('button', { name: text.open }) as HTMLButtonElement).disabled).toBe(
+      true,
+    )
+  })
+})
