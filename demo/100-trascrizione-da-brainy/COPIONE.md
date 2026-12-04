@@ -15,7 +15,7 @@ Incremento A13.4 del piano «Brainy e Galley» (`docs/architettura-server.md` §
    ```
    Ogni controllo riuscito è una riga `OK`; il primo che non riesce ferma la demo con `NON RIUSCITO`. L’ultima riga attesa è `Demo 100 riuscita.`
 2. **La riunione letta** — atteso: `OK  nella cartella del progetto la trascrizione non c’è`, `OK  e non è entrata nel registro delle evidenze`.
-3. **La vista di una domanda** — atteso: `nella vista: …/transcript.md`, la frase della trascrizione, `OK  letta da Brainy per questa domanda: una chiamata`. Che cosa prova: Il testo è quello che Brainy ha adesso.
+3. **La vista di una domanda** — atteso: `nella vista: …/transcript.md`, la frase della trascrizione, `OK  chiesta a Brainy per questa domanda: la riunione, poi la sua trascrizione`. Che cosa prova: Il testo è quello che Brainy ha adesso; quale pagina sia la trascrizione lo dice Brainy, non un file della cartella.
 4. **Chiusa la vista** — atteso: `OK  la vista è stata cancellata con la sua trascrizione`, `OK  il progetto è com’era`.
 5. **Riunione non leggibile** — atteso: `OK  esclusa la riunione dalla vista, la sua trascrizione non c’è`, `OK  e a Brainy non è stata nemmeno chiesta`. Che cosa prova: Ciò che una persona non può leggere non porta con sé la trascrizione.
 

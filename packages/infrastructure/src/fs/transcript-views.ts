@@ -15,8 +15,11 @@ export const MAX_TRANSCRIPTS_PER_VIEW = 10
 export type TranscriptViewsDeps = {
   /** The project a folder on the server is of. */
   projectIdOf: (projectFolder: string) => string
-  /** The transcripts asked, by their id, read now; what cannot be read is left out. */
-  transcripts: (projectId: string, ids: readonly string[]) => Promise<Map<string, string>>
+  /**
+   * The transcripts of some meetings, by the id of the meeting, read now. Which page a
+   * transcript is, is never taken from the folder: a file there could name any page.
+   */
+  transcripts: (projectId: string, meetingIds: readonly string[]) => Promise<Map<string, string>>
   report?: (error: unknown) => void
 }
 
@@ -46,11 +49,11 @@ export function createTranscriptViews(views: RunViews, deps: TranscriptViewsDeps
       const view = await views.open(projectFolder, runId, excluded)
       try {
         const meetings = (await transcribed(view.folder)).slice(0, MAX_TRANSCRIPTS_PER_VIEW)
-        const ids = meetings.flatMap(({ transcriptId }) => (transcriptId ? [transcriptId] : []))
-        if (ids.length === 0) return view
+        if (meetings.length === 0) return view
+        const ids = meetings.map(({ id }) => id)
         const texts = await deps.transcripts(deps.projectIdOf(projectFolder), ids)
         for (const meeting of meetings) {
-          const text = texts.get(meeting.transcriptId ?? '')
+          const text = texts.get(meeting.id)
           if (text === undefined) continue
           await writeFile(join(view.folder, meeting.folder, MEETING_TRANSCRIPT_FILE), text)
         }

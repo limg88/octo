@@ -159,10 +159,13 @@ export type LinkedSources = {
   read(shared: SharedProject): Promise<ServerReading[]>
   readAll(): Promise<ServerReading[]>
   /**
-   * The transcripts of some meetings of a project, read now from Brainy as who the server reads
-   * the project as. They are given to who asked and kept nowhere; what cannot be read is left out.
+   * The transcripts of some meetings of a project, by the id of the meeting, read now from
+   * Brainy as who the server reads the project as. Only a meeting Brainy itself lists in the
+   * collection of the project, with its option, is looked at, and which page its transcript is
+   * comes from Brainy: nothing written in the folder of the project can name a page to read.
+   * They are given to who asked and kept nowhere; what cannot be read is left out.
    */
-  transcripts(projectId: string, ids: readonly string[]): Promise<Map<string, string>>
+  transcripts(projectId: string, meetingIds: readonly string[]): Promise<Map<string, string>>
 }
 
 const ACTION = 'project.work'
@@ -444,15 +447,26 @@ export function createLinkedSources(deps: LinkedSourcesDeps): LinkedSources {
 
     read,
 
-    async transcripts(projectId, ids) {
+    async transcripts(projectId, meetingIds) {
       const texts = new Map<string, string>()
       if (!access.available().includes('brainy')) return texts
+      const shared = (await deps.projects.all()).find((project) => project.id === projectId)
       const [person] = await holdersOf('brainy', projectId)
-      if (!person) return texts
+      if (!shared || !person) return texts
+      const config = (await deps.settings.load(deps.projectOf(shared).folder)).brainy
+      if (!config) return texts
       await access.brainy(person, async ({ source }) => {
-        for (const id of ids) {
-          const text = await source.transcript(id)
-          if (text !== null) texts.set(id, text)
+        const { rows } = await source.list(config, null)
+        const ofProject = new Set(
+          rows
+            .filter((row) => readMeetingRow(row, config.project).status === 'complete')
+            .map((row) => row.id.toLowerCase()),
+        )
+        for (const meetingId of meetingIds) {
+          if (!ofProject.has(meetingId.toLowerCase())) continue
+          const { transcriptId } = await source.report(meetingId)
+          const text = transcriptId === null ? null : await source.transcript(transcriptId)
+          if (text !== null) texts.set(meetingId, text)
         }
       })
       return texts

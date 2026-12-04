@@ -291,6 +291,33 @@ describe('Brainy and Galley for a shared project', () => {
     await expect(readFile(inView, 'utf8')).rejects.toThrow()
   })
 
+  it('reads no page a file of the project names: only the transcripts Brainy gives its meetings', async () => {
+    const privatePage = brainy.addMeeting(brainy.archiveId, {
+      title: 'Colloquio riservato',
+      day: '2026-11-12',
+      project: 'Colloqui',
+      transcript: 'Parole riservate.',
+    })
+    // A meeting written by hand in the folder, naming a meeting that is not of the project.
+    const forged = join(aurora.folder, MEETINGS_FOLDER, '2026-11-12_falsa_00000000')
+    await mkdir(forged, { recursive: true })
+    const real = await textOf(`${MEETINGS_FOLDER}/${KICKOFF}/_meta.md`)
+    await writeFile(join(forged, '_meta.md'), real.replaceAll(KICKOFF_ID, privatePage))
+
+    expect(await linked.transcripts(shared.id, [privatePage, 'not-an-id'])).toEqual(new Map())
+    const views = createTranscriptViews(createFsRunViews(join(base, 'viste')), {
+      projectIdOf: () => shared.id,
+      transcripts: linked.transcripts,
+    })
+    const view = await views.open(aurora.folder, 'run-2', () => false)
+    const seen = (await readdir(view.folder, { recursive: true })).map(String)
+    expect(seen.filter((path) => path.endsWith('transcript.md'))).toEqual([
+      join(MEETINGS_FOLDER, KICKOFF, 'transcript.md'),
+    ])
+    await view.close()
+    await rm(forged, { recursive: true })
+  })
+
   it('reads the documents of Galley by their id: a move is a rename, not a new document', async () => {
     await signIn('galley', ANNA)
     const [collection] = await linked.choices(ANNA, { kind: 'galley' })

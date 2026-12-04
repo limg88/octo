@@ -62,7 +62,10 @@ try {
   say(`nella vista: ${KICKOFF_FOLDER}/transcript.md`)
   say(`«${text.trim().split('\n').at(-1)}»`)
   ok(text.includes('se il cliente firma entro venerdì'), 'è il testo che ha Brainy adesso')
-  ok(fetched() === before + 1, 'letta da Brainy per questa domanda: una chiamata')
+  ok(
+    fetched() === before + 2,
+    'chiesta a Brainy per questa domanda: la riunione, poi la sua trascrizione',
+  )
   say(
     `al più ${MAX_TRANSCRIPTS_PER_VIEW} trascrizioni per vista, quelle delle riunioni più recenti`,
   )
