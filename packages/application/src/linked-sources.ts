@@ -138,8 +138,20 @@ export type LinkedSources = {
   finish(service: string, state: string, code: string): Promise<void>
   forget(service: string, personId: string): Promise<void>
   choices(person: Identity, ask: LinkedChoiceAsk): Promise<SourceChoice[]>
-  saveBrainy(shared: SharedProject, config: BrainySourceConfig | null): Promise<void>
-  saveGalley(shared: SharedProject, config: GalleySourceConfig | null): Promise<void>
+  /**
+   * Sets what a project reads. Who sets it must see it with their own sign-in: nobody makes the
+   * server read, as somebody else, a collection they cannot open themselves.
+   */
+  saveBrainy(
+    shared: SharedProject,
+    person: Identity,
+    config: BrainySourceConfig | null,
+  ): Promise<void>
+  saveGalley(
+    shared: SharedProject,
+    person: Identity,
+    config: GalleySourceConfig | null,
+  ): Promise<void>
   /** Makes the space of a client and its collection, and sets the project to read from it. */
   createSpace(shared: SharedProject, person: Identity, space: NewClientSpace): Promise<void>
   /** Moves to the space the meetings of the archive with the option of the project. */
@@ -197,6 +209,31 @@ export function createLinkedSources(deps: LinkedSourcesDeps): LinkedSources {
       parts.push({ path, sha256 })
     }
     await deps.ingestion.confirm(project.id, id, parts)
+  }
+
+  /**
+   * Refuses a setting that names what who sets it does not see: the space in the workspace, the
+   * collection in the space, the option among those of the collection, the archive among the
+   * private collections. Each is looked for in what Brainy lists to that person.
+   */
+  async function seenBy(workspace: MeetingWorkspace, config: BrainySourceConfig): Promise<void> {
+    const among = (found: readonly SourceChoice[], id: string, name: string): void => {
+      if (!found.some((choice) => choice.id.toLowerCase() === id)) {
+        throw new DomainError('source_config_invalid', name)
+      }
+    }
+    among(await workspace.workspaces(), config.workspaceId, 'workspaceId')
+    among(await workspace.spaces(config.workspaceId), config.spaceId, 'spaceId')
+    among(await workspace.collections(config.spaceId), config.collectionId, 'collectionId')
+    if (config.archiveCollectionId !== null) {
+      among(
+        await workspace.archives(config.workspaceId),
+        config.archiveCollectionId,
+        'archiveCollectionId',
+      )
+    }
+    const options = await workspace.projects(config.archiveCollectionId ?? config.collectionId)
+    if (!options.includes(config.project)) throw new DomainError('source_config_invalid', 'project')
   }
 
   async function sortAs(
@@ -310,11 +347,11 @@ export function createLinkedSources(deps: LinkedSourcesDeps): LinkedSources {
       return { services, brainy: config.brainy, galley: config.galley }
     },
 
-    begin: (service, person) => access.begin(serviceOf(service), person),
-    finish: (service, state, code) => access.finish(serviceOf(service), state, code),
-    forget: (service, personId) => access.forget(serviceOf(service), personId),
+    begin: async (service, person) => access.begin(serviceOf(service), person),
+    finish: async (service, state, code) => access.finish(serviceOf(service), state, code),
+    forget: async (service, personId) => access.forget(serviceOf(service), personId),
 
-    choices(person, ask) {
+    async choices(person, ask) {
       if (ask.kind === 'galley') {
         serviceOf('galley')
         return access.galley(person, (galley) => galley.collections())
@@ -339,10 +376,24 @@ export function createLinkedSources(deps: LinkedSourcesDeps): LinkedSources {
       })
     },
 
-    saveBrainy: (shared, config) =>
-      save(shared, { brainy: config === null ? null : cleanBrainySource(config) }),
-    saveGalley: (shared, config) =>
-      save(shared, { galley: config === null ? null : cleanGalleySource(config) }),
+    async saveBrainy(shared, person, config) {
+      if (config === null) return save(shared, { brainy: null })
+      const brainy = cleanBrainySource(config)
+      serviceOf('brainy')
+      await access.brainy(person, ({ workspace }) => seenBy(workspace, brainy))
+      await save(shared, { brainy })
+    },
+
+    async saveGalley(shared, person, config) {
+      if (config === null) return save(shared, { galley: null })
+      const galley = cleanGalleySource(config)
+      serviceOf('galley')
+      const mine = await access.galley(person, (source) => source.collections())
+      if (!mine.some(({ id }) => id.toLowerCase() === galley.collectionId)) {
+        throw new DomainError('source_config_invalid', 'collectionId')
+      }
+      await save(shared, { galley })
+    },
 
     async createSpace(shared, person, space) {
       serviceOf('brainy')
@@ -361,6 +412,14 @@ export function createLinkedSources(deps: LinkedSourcesDeps): LinkedSources {
         since: space.since,
       })
       const made = await access.brainy(person, async ({ workspace }) => {
+        const archives = await workspace.archives(draft.workspaceId)
+        if (!archives.some(({ id }) => id.toLowerCase() === draft.archiveCollectionId)) {
+          throw new DomainError('source_config_invalid', 'archiveCollectionId')
+        }
+        const options = await workspace.projects(space.archiveCollectionId)
+        if (!options.includes(draft.project)) {
+          throw new DomainError('source_config_invalid', 'project')
+        }
         const { id: spaceId } = await workspace.createSpace({
           workspaceId: draft.workspaceId,
           title,

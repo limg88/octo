@@ -768,9 +768,37 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get(LINKED, { config: { action: 'project.work' } }, linkedView)
 
-  app.post(`${LINKED}/:service/link`, { config: { action: 'project.work' } }, async (request) => ({
-    url: await linked().begin(serviceOf(request), callerOf(request).identity),
-  }))
+  // A sign-in ends only in the browser that started it: the state it was given is kept there in
+  // a cookie no page can read, and a return that does not carry the same one is refused. An
+  // address of sign-in handed to somebody else links nothing of theirs to who made it.
+  const LINK_COOKIE = 'octo-link'
+  const LINK_COOKIE_SECONDS = 600
+  const cookieOf = (request: FastifyRequest, name: string): string | null => {
+    for (const part of (request.headers.cookie ?? '').split(';')) {
+      const [key, ...value] = part.trim().split('=')
+      if (key === name) return value.join('=')
+    }
+    return null
+  }
+
+  app.post(
+    `${LINKED}/:service/link`,
+    { config: { action: 'project.work' } },
+    async (request, reply) => {
+      const service = serviceOf(request)
+      const url = await linked().begin(service, callerOf(request).identity)
+      const state = new URL(url).searchParams.get('state') ?? ''
+      // Behind the proxy that ends TLS the request arrives in clear: the proxy says how it came.
+      const overTls =
+        request.protocol === 'https' || request.headers['x-forwarded-proto'] === 'https'
+      const secure = overTls ? '; Secure' : ''
+      void reply.header(
+        'set-cookie',
+        `${LINK_COOKIE}-${service}=${encodeURIComponent(state)}; Max-Age=${LINK_COOKIE_SECONDS}; Path=/links; HttpOnly; SameSite=Lax${secure}`,
+      )
+      return { url }
+    },
+  )
 
   app.delete(`${LINKED}/:service/link`, { config: { action: 'project.work' } }, async (request) => {
     await linked().forget(serviceOf(request), callerOf(request).identity.id)
@@ -783,13 +811,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.put(`${LINKED}/brainy`, { config: { action: 'project.work' } }, async (request) => {
     const { config } = sent(z.object({ config: brainySchema }), request.body, INVALID_SOURCE)
-    await linked().saveBrainy(await grantedProject(request), config)
+    await linked().saveBrainy(await grantedProject(request), callerOf(request).identity, config)
     return linkedView(request)
   })
 
   app.put(`${LINKED}/galley`, { config: { action: 'project.work' } }, async (request) => {
     const { config } = sent(z.object({ config: galleySchema }), request.body, INVALID_SOURCE)
-    await linked().saveGalley(await grantedProject(request), config)
+    await linked().saveGalley(await grantedProject(request), callerOf(request).identity, config)
     return linkedView(request)
   })
 
@@ -816,15 +844,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // of Octo: whose sign-in it is, is told by the state the server gave when it started.
   app.get('/links/:service/callback', async (request, reply) => {
     const back = returnSchema.safeParse(request.query)
-    const done = back.success
-      ? await linked()
-          .finish(serviceOf(request), back.data.state, back.data.code)
-          .then(() => true)
-          .catch((error: unknown) => {
-            request.log.warn(error)
-            return false
-          })
-      : false
+    const service = serviceOf(request)
+    const started = cookieOf(request, `${LINK_COOKIE}-${service}`)
+    const here = back.success && started !== null && decodeURIComponent(started) === back.data.state
+    void reply.header('set-cookie', `${LINK_COOKIE}-${service}=; Max-Age=0; Path=/links; HttpOnly`)
+    const done =
+      back.success && here
+        ? await linked()
+            .finish(serviceOf(request), back.data.state, back.data.code)
+            .then(() => true)
+            .catch((error: unknown) => {
+              request.log.warn(error)
+              return false
+            })
+        : false
     return reply
       .status(done ? OK : BAD_REQUEST)
       .type('text/html; charset=utf-8')

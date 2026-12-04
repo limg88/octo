@@ -225,6 +225,13 @@ Ramo `feat/a13-brainy-galley`, da `feat/server-architecture`. Progetto e decisio
 | # | Stato | Demo |
 |---|---|---|
 | A13.0 | **fatto il 4/12/2026**: piano aggiornato (riga su Brainy, §18), tetto sospeso, registro delle decisioni e attività aggiornati su Brainy | — |
+| A13.1 | **fatto il 4/12/2026**: client MCP con OAuth 2.1 (registrazione dinamica, PKCE, rinnovo con rotazione), elenco chiuso degli strumenti, collegamento per persona custodito cifrato (`service_link`), rotte di login e ritorno legato al browser, «Riunioni e documenti» nella pagina Fonti dei progetti condivisi con scelte da elenchi. Provato contro un server MCP finto; **non provato**: login vero, test con Postgres (Docker spento) | `bash demo/97-brainy-galley-accesso/run.sh` |
+| A13.2 | **fatto il 4/12/2026**: spazio per cliente creato da Octo (gruppo obbligatorio, collection sul modello dell'archivio), smistamento con prova a vuoto, stato «archivio non visibile». **Non provato su Brainy vero**: `move_page` fra collection (verifica A13.2) | `bash demo/98-spazio-per-cliente/run.sh` |
+| A13.3 | **fatto il 4/12/2026**: riunioni solo da Brainy, lette dal worker come una persona del progetto e pubblicate nel registro; assegnazione sicura (collection dello spazio **e** opzione `Project`); ora da `Date`+`Time` come orologio italiano; nomi parziali e segnaposto; Verbale tolto da dominio, casi d'uso, desktop, interfaccia, demo (25, 47, 61, 73) ed e2e | `bash demo/99-riunioni-da-brainy/run.sh` |
+| A13.4 | **fatto il 4/12/2026**: trascrizioni solo nella vista temporanea di una domanda di «Chiedi» (le 10 riunioni più recenti), mai nella cartella né nel registro. La chiusura del giorno legge il resoconto | `bash demo/100-trascrizione-da-brainy/run.sh` |
+| A13.5 | **fatto il 4/12/2026**: lettura incrementale (`edited_after` con un minuto di sovrapposizione, lettura completa ogni 24 ore per cestino e spostamenti); la chiusura del giorno ricorda le riunioni lette per id e revisione | `bash demo/101-resoconto-riscritto/run.sh` |
+| A13.6 | **fatto il 4/12/2026**: documenti da Galley come testo in `_octo/testo/galley/`, chiave l'id del documento (spostamento = rinomina), cancellati tolti, elenco completo quando Galley non sa più i cambi | `bash demo/102-documenti-da-galley/run.sh` |
+| A13.7 | **da fare, tua**: prova sui dati veri. Comandi ed esito in `docs/esiti-brainy-galley.md` | — |
 
 ## Scelte prese durante F1
 - **Claude in modalità ristretta** (`--restricted --strict-mcp-config`), con i soli strumenti Read, Grep e Glob:

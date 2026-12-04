@@ -22,7 +22,7 @@ describe('the configuration of the server', () => {
       allowLoopbackAuthority: false,
       dataFolder: '/dati',
       budget: { monthlyCapUsd: 50, reservationUsd: 0.5 },
-      sources: { mainKey: null, devEndpoints: {} },
+      sources: { mainKey: null, devEndpoints: {}, linked: {} },
       web: null,
       webFolder: null,
       publisherKey: null,
@@ -92,7 +92,7 @@ describe('the configuration of the worker', () => {
       budget: { monthlyCapUsd: 50, reservationUsd: 0.5 },
       provider: { apiKey: 'chiave-del-provider', baseUrl: null },
       concurrency: 2,
-      sources: { mainKey: null, devEndpoints: {} },
+      sources: { mainKey: null, devEndpoints: {}, linked: {} },
       readingsCron: '*/15 * * * *',
     })
   })
@@ -143,11 +143,16 @@ describe('the configuration of the worker', () => {
       OCTO_MASTER_KEY: key.toString('base64'),
       OCTO_READINGS_CRON: '0 * * * *',
       OCTO_DEV_JIRA_URL: 'http://127.0.0.1:9000',
+      OCTO_BRAINY_URL: 'https://brainy.example/api/mcp',
+      // Set to nothing, as a compose file passes what it does not have: Galley is not linked.
+      OCTO_GALLEY_URL: '',
+      OCTO_PUBLIC_URL: 'https://octo.example/',
     })
 
     expect(config.sources).toEqual({
       mainKey: key,
       devEndpoints: { jira: 'http://127.0.0.1:9000' },
+      linked: { brainy: 'https://brainy.example/api/mcp', publicUrl: 'https://octo.example' },
     })
     expect(config.readingsCron).toBe('0 * * * *')
   })

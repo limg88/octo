@@ -295,7 +295,7 @@ describe('Brainy and Galley for a shared project', () => {
     await signIn('galley', ANNA)
     const [collection] = await linked.choices(ANNA, { kind: 'galley' })
     expect(collection?.id).toBe(galley.collectionId)
-    await linked.saveGalley(shared, { collectionId: galley.collectionId })
+    await linked.saveGalley(shared, ANNA, { collectionId: galley.collectionId })
     const offer = galley.put({
       path: 'Contratto/Offerta.pdf',
       pages: [
@@ -348,9 +348,49 @@ describe('Brainy and Galley for a shared project', () => {
     ])
   })
 
+  it('never writes outside the folder of the texts, whatever path Galley gives', async () => {
+    galley.put({ path: '../../fuori.pdf', pages: [{ page: 1, text: 'Fuori.' }] })
+    galley.put({ path: 'a/../../b.pdf', pages: [{ page: 1, text: 'Fuori.' }] })
+
+    await linked.read(shared)
+
+    expect(await under(GALLEY_TEXT_FOLDER)).toEqual([
+      'Contratto/Firmati/Offerta firmata.pdf.md',
+      'Verbale.pdf.md',
+    ])
+    expect((await readdir(base, { recursive: true })).join('\n')).not.toMatch(/fuori|b\.pdf/)
+  })
+
+  it('does not let a person set a project to read what they do not see themselves', async () => {
+    const mine = (await linked.view(shared, ANNA.id)).brainy
+    if (!mine) throw new Error('the project reads no meetings')
+    // The private archive of somebody else, as the collection to read from.
+    await expect(
+      linked.saveBrainy(shared, ANNA, { ...mine, collectionId: brainy.archiveId }),
+    ).rejects.toMatchObject({ code: 'source_config_invalid' })
+    // A collection Brainy does not open to who asks.
+    brainy.hidden.add(mine.collectionId)
+    await expect(linked.saveBrainy(shared, ANNA, mine)).rejects.toMatchObject({
+      code: 'source_config_invalid',
+    })
+    brainy.hidden.delete(mine.collectionId)
+    // An option the archive does not have.
+    await expect(
+      linked.saveBrainy(shared, ANNA, { ...mine, project: 'Colloqui privati' }),
+    ).rejects.toMatchObject({ code: 'source_config_invalid' })
+    // Who never signed in sets nothing.
+    await expect(linked.saveBrainy(shared, LUCA, mine)).rejects.toThrow()
+    await expect(
+      linked.saveGalley(shared, ANNA, { collectionId: '00000000-0000-7000-8000-00000000dead' }),
+    ).rejects.toMatchObject({ code: 'source_config_invalid' })
+
+    await linked.saveBrainy(shared, ANNA, mine)
+    expect((await linked.view(shared, ANNA.id)).brainy).toEqual(mine)
+  })
+
   it('stops reading a source the project no longer names', async () => {
-    await linked.saveGalley(shared, null)
-    await linked.saveBrainy(shared, null)
+    await linked.saveGalley(shared, ANNA, null)
+    await linked.saveBrainy(shared, ANNA, null)
     expect(await linked.read(shared)).toEqual([])
     expect((await linked.view(shared, ANNA.id)).brainy).toBeNull()
   })

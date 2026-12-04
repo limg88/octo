@@ -5,6 +5,7 @@ import {
   type GalleySourceConfig,
   galleyDocumentText,
   galleyTextPath,
+  isSafeGalleyPath,
   movedGalleyText,
   type Project,
   type SourceRun,
@@ -89,7 +90,10 @@ export function createGalleyDocuments(deps: GalleyDocumentsDeps): GalleyDocument
     }
 
     const listed = await deps.source.documents(config.collectionId)
-    const documents = listed.filter((document) => document.status === GALLEY_READY)
+    // A path that would leave the folder of the texts is of no document Octo writes.
+    const documents = listed.filter(
+      (document) => document.status === GALLEY_READY && isSafeGalleyPath(document.path),
+    )
     const same = (document: SourceDocument): Held | null => {
       const was = held.get(document.id)
       return was && was.content === contentOf(document) ? was : null
@@ -98,7 +102,7 @@ export function createGalleyDocuments(deps: GalleyDocumentsDeps): GalleyDocument
     const moved = new Map<string, string>()
     for (const document of documents) {
       const was = same(document)
-      if (!was || was.path === document.path) continue
+      if (!was || was.path === document.path || !isSafeGalleyPath(was.path)) continue
       const text = await deps.files.readText(folder, galleyTextPath(was.path))
       const renamed = text === null ? null : movedGalleyText(text, document)
       if (renamed !== null) moved.set(document.id, renamed)

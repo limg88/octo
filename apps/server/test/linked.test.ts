@@ -66,8 +66,13 @@ describe('Brainy for a shared project, through the server', () => {
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
-    // biome-ignore lint/suspicious/noExplicitAny: what the server answers is read as the test expects it.
-    return { status: response.status, body: (await response.json()) as any }
+    return {
+      status: response.status,
+      // biome-ignore lint/suspicious/noExplicitAny: what the server answers is read as the test expects it.
+      body: (await response.json()) as any,
+      /** What a browser would keep and send back: the name and the value of the cookie given. */
+      cookie: (response.headers.get('set-cookie') ?? '').split(';')[0] ?? '',
+    }
   }
   const brainyOf = (view: LinkedSourcesView) =>
     view.services.find(({ service }) => service === 'brainy')
@@ -174,15 +179,23 @@ describe('Brainy for a shared project, through the server', () => {
     )
     const sent = await brainy.approve(started.body.url)
 
+    const back$ = (state: string, cookie: string | null) =>
+      fetch(`${origin}/links/brainy/callback?code=${sent.code}&state=${state}`, {
+        headers: cookie === null ? {} : { cookie },
+      })
+    expect(started.cookie).toMatch(/^octo-link-brainy=.+/)
+
     // A return with a state nobody was given is refused, and links nobody.
-    const stray = await fetch(`${origin}/links/brainy/callback?code=${sent.code}&state=altro`)
-    expect(stray.status).toBe(400)
+    expect((await back$('altro', started.cookie)).status).toBe(400)
+    // The right state in a browser that did not start the sign-in: somebody was handed the
+    // address by who started it. Their sign-in is not linked to the other person.
+    expect((await back$(sent.state, null)).status).toBe(400)
+    expect((await back$(sent.state, 'octo-link-brainy=un-altro-stato')).status).toBe(400)
     expect((await links()).map((row) => row.linked)).toEqual([false])
 
-    // The browser comes back with no token of Octo: the state says whose sign-in it is.
-    const back = await fetch(
-      `${origin}/links/brainy/callback?code=${sent.code}&state=${sent.state}`,
-    )
+    // The browser that started it comes back with no token of Octo: the state says whose
+    // sign-in it is, the cookie that it is the same browser.
+    const back = await back$(sent.state, started.cookie)
     expect(back.status).toBe(200)
     expect(await back.text()).toContain('Collegamento riuscito')
 
@@ -199,7 +212,7 @@ describe('Brainy for a shared project, through the server', () => {
     const workspaces = await call(PAOLA, 'GET', 'linked/choices?kind=workspaces')
     expect(workspaces.body).toEqual([{ id: brainy.workspaceId, name: 'Octo' }])
     const typed = await call(PAOLA, 'GET', 'linked/choices?kind=spaces&workspaceId=non-un-id')
-    expect(typed).toEqual({ status: 400, body: { error: 'source_config_invalid' } })
+    expect(typed).toMatchObject({ status: 400, body: { error: 'source_config_invalid' } })
 
     const made = await call(PAOLA, 'POST', 'linked/brainy/space', {
       workspaceId: brainy.workspaceId,

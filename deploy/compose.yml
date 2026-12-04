@@ -40,6 +40,11 @@ services:
       # The main key of the credentials of the sources: the server seals them, the worker opens
       # them. Without it nobody can give a credential and no source is read.
       OCTO_MASTER_KEY: ${OCTO_MASTER_KEY:-}
+      # Where Brainy and Galley are (their MCP endpoints) and the address of this server as a
+      # browser reaches it: a sign-in to them comes back there. Without them nothing is linked.
+      OCTO_BRAINY_URL: ${OCTO_BRAINY_URL:-}
+      OCTO_GALLEY_URL: ${OCTO_GALLEY_URL:-}
+      OCTO_PUBLIC_URL: ${OCTO_PUBLIC_URL:-}
       # The key of the remote reader of the company system; without it none publishes.
       OCTO_PUBLISHER_KEY: ${OCTO_PUBLISHER_KEY:-}
     volumes:
@@ -67,6 +72,11 @@ services:
       OCTO_LLM_RESERVATION_USD: ${OCTO_LLM_RESERVATION_USD:-}
       OCTO_RUN_CONCURRENCY: ${OCTO_RUN_CONCURRENCY:-}
       OCTO_MASTER_KEY: ${OCTO_MASTER_KEY:-}
+      # Where Brainy and Galley are (their MCP endpoints) and the address of this server as a
+      # browser reaches it: a sign-in to them comes back there. Without them nothing is linked.
+      OCTO_BRAINY_URL: ${OCTO_BRAINY_URL:-}
+      OCTO_GALLEY_URL: ${OCTO_GALLEY_URL:-}
+      OCTO_PUBLIC_URL: ${OCTO_PUBLIC_URL:-}
       OCTO_READINGS_CRON: ${OCTO_READINGS_CRON:-}
     volumes:
       - data:/data

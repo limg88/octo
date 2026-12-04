@@ -28,6 +28,15 @@ export type GalleyDocumentStamp = {
 }
 export type GalleyTextPart = { page: number | null; text: string }
 
+/**
+ * True for a path of Galley that stays inside the folder of its texts: no empty, `.` or `..`
+ * segment, no backslash. The path comes from another system: one that is not safe is not used.
+ */
+export function isSafeGalleyPath(path: string): boolean {
+  if (path === '' || path.includes('\\') || path.includes('\0')) return false
+  return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+}
+
 export const galleyTextPath = (path: string): string =>
   extractedTextPath(`${GALLEY_FOLDER}/${path}`)
 
