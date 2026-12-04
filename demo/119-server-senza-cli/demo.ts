@@ -21,12 +21,12 @@ import { ok, say, step } from '../lib/steps.ts'
 
 const [dataFolder] = process.argv.slice(2)
 if (!dataFolder) throw new Error('usage: demo.ts <empty data folder>')
-const BRAINY_PAGE = 'brainy/aurora/piano-di-collaudo.md'
+const BRAINY_PAGE = '_octo/riunioni/2026-11-20_collaudo/report.md'
 
 const fake = await startFakeOpenAi({
   models: ['modello-standard'],
   script: [
-    callsTool('search_brainy', { query: 'collaudo' }),
+    callsTool('search_meetings', { query: 'collaudo' }),
     callsTool(FINAL_ANSWER_TOOL, {
       text: 'Il collaudo dura due settimane [1].',
       citations: [{ kind: 'document', n: 1, document: BRAINY_PAGE, quote: 'dura due settimane' }],
@@ -69,10 +69,11 @@ try {
   const localDesk = createLocalDesk()
   const opened = localDesk.open([
     {
-      name: 'search_brainy',
-      description: 'Searches the Brainy pages linked to the project.',
+      name: 'search_meetings',
+      description: 'Searches the meetings of the project in Brainy.',
       input: { type: 'object', properties: { query: { type: 'string' } } },
-      call: async () => `## ${BRAINY_PAGE}\n\nPiano di collaudo\nIl collaudo dura due settimane.`,
+      call: async () =>
+        `## ${BRAINY_PAGE}\nCollaudo, 2026-11-20\n\nIl collaudo dura due settimane.`,
     },
   ])
   say(`accesso della corsa: ${opened.access.url}, strumenti ${opened.access.tools.join(', ')}`)
@@ -91,7 +92,7 @@ try {
   const checked = checkAnswer(draft, new Map(), [], draft.read ?? [])
   say(`risposta: ${checked.text}`)
   for (const citation of checked.citations) say(`[${citation.n}] → ${citation.status}`)
-  ok(checked.citations[0]?.status === 'verified', 'la pagina di Brainy citata è riscontrata')
+  ok(checked.citations[0]?.status === 'verified', 'la riunione di Brainy citata è riscontrata')
   ok(localDesk.toolsOf(opened.access).length === 0, 'chiusa la corsa, il banco non le dà più nulla')
   ok((await readdir(dataFolder)).length === 0, 'la cartella dei dati è rimasta vuota')
   console.log('\nDemo 119 riuscita.')

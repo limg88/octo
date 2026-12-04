@@ -16,8 +16,8 @@ Incremento A14.9 del piano «Il server senza claude CLI e senza cartella» (`doc
    L'ultima riga attesa è `Demo 119 riuscita.`
 2. **L'immagine del worker** — attesi due `OK`: lo stadio `worker` di `deploy/server/Dockerfile` non installa `@anthropic-ai/claude-code` né ripgrep.
 3. **La configurazione** — attesa `provider: http://127.0.0.1:…/v1` e `OK non c’è più un motore da scegliere`.
-4. **Il banco locale** — attesa `accesso della corsa: octo:local-desk, strumenti search_brainy`: la corsa non riceve un indirizzo da raggiungere, solo una credenziale che vale nel processo.
-5. **La domanda** — attesi `avanzamento: searching «collaudo»`, `[1] → verified` e tre `OK`: la pagina di Brainy data dallo strumento è nel registro della corsa e la citazione è riscontrata; chiusa la corsa il banco non le dà più strumenti; la cartella dei dati resta vuota.
+4. **Il banco locale** — attesa `accesso della corsa: octo:local-desk, strumenti search_meetings`: la corsa non riceve un indirizzo da raggiungere, solo una credenziale che vale nel processo.
+5. **La domanda** — attesi `avanzamento: searching «collaudo»`, `[1] → verified` e tre `OK`: la riunione di Brainy data dallo strumento è nel registro della corsa e la citazione è riscontrata; chiusa la corsa il banco non le dà più strumenti; la cartella dei dati resta vuota.
 
 ## Che cosa prova
 Il worker gira senza la CLI: domanda, letture su Postgres e consultazione di Brainy stanno nello stesso ciclo del modello, e ciò che Brainy dà si cita come un testo del progetto.

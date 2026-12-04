@@ -37,7 +37,7 @@ const ask = sharedAskOf(db, config.dataFolder, config.budget, queue)
 // desk, on Postgres; Brainy and Galley are tools of the same loop, in this process (A14.9).
 // «Con calcoli» runs in gVisor (A14.8), only where the sandbox is set (OCTO_RUNSC,
 // OCTO_RUNSC_ROOTFS): without it a question with calculations is refused.
-const localDesk = createLocalDesk()
+const localDesk = createLocalDesk({ report: console.error })
 const engine = openAiPortsOf(
   openAiEngineOf(db, config.provider, localDesk),
   config.sandbox === null ? undefined : createRunscCalculator(config.sandbox),

@@ -34,8 +34,9 @@ export function toolsOfRun(
   consulting?: Consulting,
 ): DeskOf {
   const own = place ? deps.desk(place) : { tools: [], register: [] }
-  const consulted = (deps.localDesk?.toolsOf(consulting?.access) ?? []).map((tool) =>
-    consultingOnDesk(tool, consulting?.folder ?? '', own.register),
+  const local = deps.localDesk
+  const consulted = (local?.toolsOf(consulting?.access) ?? []).map((tool) =>
+    consultingOnDesk(tool, consulting?.folder ?? '', own.register, local?.report ?? (() => {})),
   )
   return { tools: [...own.tools, ...consulted], register: own.register }
 }
