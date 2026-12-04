@@ -1,6 +1,7 @@
 import {
   type Author,
   type CheckedAnswer,
+  type Consultation,
   cleanQuestion,
   countedCost,
   DomainError,
@@ -33,7 +34,7 @@ import type {
   UsageRegister,
   WorkFolders,
 } from './ports.ts'
-import type { QuestionTools } from './question-tools.ts'
+import type { QuestionDesk, QuestionTools } from './question-tools.ts'
 
 export type SharedAskDeps = {
   asked: AskedQuestions
@@ -153,13 +154,16 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     // The tools are of who asked: what they find is written in this view, and noted here with
     // where it came from, since the view goes when the run ends.
     const outside = new Map<string, PassageOrigin>()
-    const tools =
+    const consultations: Consultation[] = []
+    const { tools, unlinked } =
       run.desk && run.tools
-        ? await run.tools(projectId, person.id, { folder: view.folder, outside }).catch((error) => {
-            deps.report?.(error)
-            return []
-          })
-        : []
+        ? await run
+            .tools(projectId, person.id, { folder: view.folder, outside, trace: consultations })
+            .catch((error): QuestionDesk => {
+              deps.report?.(error)
+              return { tools: [], unlinked: [] }
+            })
+        : { tools: [], unlinked: [] }
     const opened = tools.length > 0 ? (run.desk?.open(tools) ?? null) : null
     const reached = <Request, Answer>(asking: (request: Request) => Promise<Answer>) => {
       return (request: Request) => {
@@ -208,9 +212,17 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     }
     const written = record as QuestionRecord | null
     if (written === null) throw new Error('the question was asked and left no outcome')
+    const consulted = {
+      ...(tools.length > 0 ? { consultations } : {}),
+      ...(unlinked.length > 0 ? { unlinked } : {}),
+    }
     return written.answer
-      ? { ...written, answer: withOrigins(withRevisions(written.answer, register), outside) }
-      : written
+      ? {
+          ...written,
+          ...consulted,
+          answer: withOrigins(withRevisions(written.answer, register), outside),
+        }
+      : { ...written, ...consulted }
   }
 
   /**

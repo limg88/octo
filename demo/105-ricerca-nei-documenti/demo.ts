@@ -51,7 +51,11 @@ try {
     () => false,
   )
   const outside = new Map<string, PassageOrigin>()
-  const tools = await questionTools.for(SHARED.id, PAOLA.id, { folder: view.folder, outside })
+  const { tools } = await questionTools.for(SHARED.id, PAOLA.id, {
+    folder: view.folder,
+    outside,
+    trace: [],
+  })
   const opened = desk.open(tools)
   const listed = namesOf((await asked(opened.access, 'tools/list')).result)
   say(`strumenti: ${listed.join(', ')}`)
@@ -103,8 +107,13 @@ try {
   )
 
   step('Lucia non ha collegato Galley: per le sue domande lo strumento non c’è')
-  const none = await questionTools.for(SHARED.id, LUCIA.id, { folder: view.folder, outside })
+  const { tools: none, unlinked } = await questionTools.for(SHARED.id, LUCIA.id, {
+    folder: view.folder,
+    outside,
+    trace: [],
+  })
   ok(none.length === 0, 'nessuno legge Galley con l’accesso di una collega')
+  ok(unlinked.includes('galley'), 'e la risposta potrà dire che cosa non ha potuto consultare')
   ok(galley.searches.length === 1, 'e a Galley non è arrivata nessun’altra ricerca')
   console.log('\nDemo 105 riuscita.')
 } finally {

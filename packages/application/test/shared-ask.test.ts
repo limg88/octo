@@ -203,7 +203,10 @@ describe('«Chiedi» on a shared project', () => {
       desk: { open: () => ({ access: { url: '', credential: '', tools: [] }, close: () => {} }) },
       tools: async (_project, _person, place) => {
         place.outside.set(transcript, origin)
-        return [{ name: 'read_transcript', description: '', input: {}, call: async () => '' }]
+        return {
+          tools: [{ name: 'read_transcript', description: '', input: {}, call: async () => '' }],
+          unlinked: [],
+        }
       },
     }
 
@@ -222,6 +225,12 @@ describe('«Chiedi» on a shared project', () => {
     const { id } = await put()
     const found = '_octo/consultazioni/documenti-1-1.md'
     const origin = { name: 'Galley', url: 'https://galley.example/documents/1' }
+    const asking = {
+      tool: 'search_documents',
+      asked: 'penali',
+      found: 1,
+      outcome: 'found',
+    } as const
     const desks: Array<{ tools: string[]; closed: boolean }> = []
     const given: Array<AskRequest['desk']> = []
     const toolsFor: Array<{ projectId: string; personId: string; folder: string }> = []
@@ -256,7 +265,11 @@ describe('«Chiedi» on a shared project', () => {
           toolsFor.push({ projectId, personId, folder: place.folder })
           // What a tool writes in the view while the run goes is noted with where it is.
           place.outside.set(found, origin)
-          return [{ name: 'search_documents', description: '', input: {}, call: async () => '' }]
+          place.trace.push(asking)
+          return {
+            tools: [{ name: 'search_documents', description: '', input: {}, call: async () => '' }],
+            unlinked: ['brainy'],
+          }
         },
       },
     )
@@ -270,6 +283,10 @@ describe('«Chiedi» on a shared project', () => {
     expect(desks).toEqual([{ tools: ['search_documents'], closed: true }])
     const [cited] = (await ask.state('aurora', PAOLA.id, id)).record?.answer?.citations ?? []
     expect(cited).toMatchObject({ path: found, status: 'verified', origin })
+    // What was asked, and what could not be, stay with the answer.
+    const record = (await ask.state('aurora', PAOLA.id, id)).record
+    expect(record?.consultations).toEqual([asking])
+    expect(record?.unlinked).toEqual(['brainy'])
   })
 
   it('asks of the files alone when who asked has no tool, or the tools cannot be had', async () => {
@@ -290,7 +307,7 @@ describe('«Chiedi» on a shared project', () => {
     const none = await put()
     await ask.run(
       { projectId: 'aurora', questionId: none.id },
-      { ...run, desk, tools: async () => [] },
+      { ...run, desk, tools: async () => ({ tools: [], unlinked: [] }) },
     )
     const broken = await put()
     await ask.run(
@@ -305,6 +322,7 @@ describe('«Chiedi» on a shared project', () => {
     )
 
     expect(given).toEqual([undefined, undefined])
+    expect((await ask.state('aurora', PAOLA.id, none.id)).record?.consultations).toBeUndefined()
     expect((await ask.state('aurora', PAOLA.id, broken.id)).record?.answer).not.toBeNull()
   })
 

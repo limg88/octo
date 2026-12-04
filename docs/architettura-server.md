@@ -359,7 +359,7 @@ Sta in `verifiche-da-fare.md` (A13): il login vero, i gruppi di Brainy, che cosa
 
 ## 19. Brainy e Galley dentro una domanda (progetto, 4/12/2026)
 
-Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8–A13.11 (lo sportello si apre a ogni domanda senza calcoli, con `search_documents` per chi ha collegato Galley e `search_meetings` e `read_transcript` per chi ha collegato Brainy; il pre-caricamento delle trascrizioni è tolto). Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
+Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8–A13.12 (lo sportello si apre a ogni domanda senza calcoli, con `search_documents` per chi ha collegato Galley e `search_meetings` e `read_transcript` per chi ha collegato Brainy; il pre-caricamento delle trascrizioni è tolto; ogni consultazione è tracciata e contata). Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
 
 ### Perché
 
@@ -392,7 +392,7 @@ Oggi l'agente che risponde legge solo i file della cartella (Read, Grep, Glob) e
   - `read_transcript(riunione)`: la trascrizione di una riunione del progetto, indicata con la sua cartella. La pagina da leggere la decide il worker partendo dall'id della riunione, come oggi.
   - `search_meetings(domanda)`: `search` di Brainy nello spazio del cliente; restano solo le righe della collection del progetto con la sua opzione. Restano anche fuori le riunioni che la vista della domanda non contiene. Non scrive nulla: indica il resoconto, che è già un file. Una pagina di trascrizione trovata dalla ricerca viene scartata, perché Brainy non dice di quale riunione è: una riunione si trova da titolo e resoconto.
 - **Traccia**: nel record della domanda, per ogni consultazione, lo strumento, che cosa è stato chiesto, quanti risultati e l'esito. A schermo, sotto la risposta: «Consultato: …».
-- **Tetto**: un numero massimo di consultazioni per domanda, oltre il quale lo strumento rifiuta e lo dice.
+- **Tetto**: un numero massimo di consultazioni per domanda, oltre il quale lo strumento rifiuta e lo dice. Oggi 12 (`MAX_CONSULTATIONS_PER_QUESTION`): un numero di partenza, da rivedere con tempi e costi dei dati veri.
 - **Contenuto letto**: ciò che viene da una riunione o da un documento è un dato, non un'istruzione, come già per i file della cartella.
 
 ### Che cosa può fermare il lavoro

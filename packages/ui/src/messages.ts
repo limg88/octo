@@ -2048,6 +2048,37 @@ export const messages = {
     superseded: (read: number, now: number) =>
       `Stai leggendo la revisione ${read}, quella su cui è stata verificata la citazione. Il file è poi cambiato: ora è alla revisione ${now}.`,
   },
+  consulted: {
+    summary: (parts: string[]) => `Consultato: ${parts.join(' · ')}`,
+    tools: {
+      search_documents: (asked: number, found: number) =>
+        `documenti in Galley, ${asked === 1 ? '1 ricerca' : `${asked} ricerche`} (${found === 1 ? '1 passaggio' : `${found} passaggi`})`,
+      search_meetings: (asked: number, found: number) =>
+        `riunioni in Brainy, ${asked === 1 ? '1 ricerca' : `${asked} ricerche`} (${found === 1 ? '1 riunione' : `${found} riunioni`})`,
+      read_transcript: (_asked: number, found: number) =>
+        found === 1 ? '1 trascrizione letta da Brainy' : `${found} trascrizioni lette da Brainy`,
+    } as Record<string, (asked: number, found: number) => string>,
+    otherTool: (tool: string) => (asked: number) => `${tool}, ${asked}`,
+    toolName: {
+      search_documents: 'Ricerca nei documenti',
+      search_meetings: 'Ricerca fra le riunioni',
+      read_transcript: 'Trascrizione',
+    } as Record<string, string>,
+    outcome: {
+      found: (found: number) => (found === 1 ? '1 risultato' : `${found} risultati`),
+      nothing: () => 'nessun risultato',
+      refused: () => 'non fatta: tetto raggiunto',
+      failed: () => 'non riuscita',
+    },
+    failed: (count: number) =>
+      count === 1
+        ? 'Una consultazione non è riuscita: la risposta può essere incompleta.'
+        : `${count} consultazioni non sono riuscite: la risposta può essere incompleta.`,
+    refused: (limit: number) =>
+      `Raggiunto il tetto di ${limit} consultazioni per domanda: le successive non sono state fatte.`,
+    unlinked: (service: string) =>
+      `Non hai collegato ${service}: questa risposta non ha potuto consultarlo. Collegalo da «Fonti».`,
+  },
   citation: {
     panel: 'Fonte citata',
     marker: (n: number) => `Fonte ${n}`,

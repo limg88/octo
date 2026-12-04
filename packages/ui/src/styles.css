@@ -3108,6 +3108,19 @@ table.data tr.row-selected > :first-child {
   word-break: break-all;
 }
 
+.consulted {
+  margin-top: 6px;
+}
+
+.consulted ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.consulted .hint {
+  margin: 4px 0 0;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

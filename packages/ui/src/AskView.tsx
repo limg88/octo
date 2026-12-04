@@ -13,6 +13,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { AnswerView } from './AnswerView.tsx'
 import type { ErrorCode, OctoApi } from './api.ts'
 import { CitationPanel } from './CitationPanel.tsx'
+import { Consulted } from './Consulted.tsx'
 import type { Handoff } from './context.ts'
 import { InfoTip } from './InfoTip.tsx'
 import { Logo } from './Logo.tsx'
@@ -333,6 +334,7 @@ export function AskView({
                     }
                   />
                 )}
+                <Consulted record={record} />
                 {record.error && <p className="warning">{errorText(record.error)}</p>}
                 <p className="asked-at">
                   {dateTimeText(record.askedAt)}

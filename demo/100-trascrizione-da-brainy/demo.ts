@@ -52,9 +52,10 @@ try {
   const views = createFsRunViews(join(work, 'viste'))
   const view = await views.open(stage.aurora.folder, 'domanda-1', () => false)
   const inView = join(view.folder, KICKOFF_FOLDER, 'transcript.md')
-  const tools = await questionTools.for(SHARED.id, PAOLA.id, {
+  const { tools } = await questionTools.for(SHARED.id, PAOLA.id, {
     folder: view.folder,
     outside: new Map(),
+    trace: [],
   })
   const transcriptOf = (from: typeof tools) => {
     const tool = from.find(({ name }) => name === READ_TRANSCRIPT_TOOL)
@@ -85,9 +86,10 @@ try {
   const hidden = await views.open(stage.aurora.folder, 'domanda-2', (path) =>
     path.startsWith(KICKOFF_FOLDER),
   )
-  const closed = await questionTools.for(SHARED.id, PAOLA.id, {
+  const { tools: closed } = await questionTools.for(SHARED.id, PAOLA.id, {
     folder: hidden.folder,
     outside: new Map(),
+    trace: [],
   })
   say(await transcriptOf(closed).call({ meeting: KICKOFF_FOLDER }))
   const absent = await missing(join(hidden.folder, KICKOFF_FOLDER, 'transcript.md'))

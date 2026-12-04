@@ -1,10 +1,12 @@
 import type {
   BrainySourceConfig,
+  Consultation,
   Identity,
   MeetingRow,
   PassageOrigin,
   SourcesConfig,
 } from '@octo/domain'
+import { MAX_CONSULTATION_ASKED_CHARS, MAX_CONSULTATIONS_PER_QUESTION } from '@octo/domain'
 import { describe, expect, it } from 'vitest'
 import {
   CONSULTATIONS_FOLDER,
@@ -144,14 +146,15 @@ function setup(options: Options = {}) {
     },
   })
   const outside = new Map<string, PassageOrigin>()
-  const place = { folder: '/viste/domanda-1', outside }
-  return { tools, place, outside, written, searched, brainyCalls, view }
+  const trace: Consultation[] = []
+  const place = { folder: '/viste/domanda-1', outside, trace }
+  return { tools, place, outside, trace, written, searched, brainyCalls, view }
 }
 
 describe('the tools a question may ask the desk', () => {
   it('searches the documents of the project as who asked, and writes what it finds in the view', async () => {
     const { tools, place, outside, written, searched } = setup()
-    const [search] = await tools.for('aurora', PAOLA.id, place)
+    const [search] = (await tools.for('aurora', PAOLA.id, place)).tools
     expect(search?.name).toBe('search_documents')
 
     const told = await search?.call({ question: '  quali penali?  ' })
@@ -177,7 +180,7 @@ describe('the tools a question may ask the desk', () => {
     const { tools, place, written } = setup({
       found: [passage(), passage({ documentId: 'd-2', pageFrom: null, pageTo: null, title: '' })],
     })
-    const [search] = await tools.for('aurora', PAOLA.id, place)
+    const [search] = (await tools.for('aurora', PAOLA.id, place)).tools
     await search?.call({ question: 'penali' })
     await search?.call({ question: 'collaudo' })
 
@@ -197,7 +200,7 @@ describe('the tools a question may ask the desk', () => {
     const { tools, place, written, outside } = setup({
       found: [passage({ collectionId: OTHER, text: 'Riservato di Borea.' })],
     })
-    const [search] = await tools.for('aurora', PAOLA.id, place)
+    const [search] = (await tools.for('aurora', PAOLA.id, place)).tools
 
     const told = await search?.call({ question: 'riservato' })
 
@@ -210,7 +213,7 @@ describe('the tools a question may ask the desk', () => {
     const { tools, place, outside, searched } = setup({
       found: [passage({ url: 'javascript:alert(1)' })],
     })
-    const [search] = await tools.for('aurora', PAOLA.id, place)
+    const [search] = (await tools.for('aurora', PAOLA.id, place)).tools
     await search?.call({ question: 'penali' })
     expect(outside.size).toBe(0)
 
@@ -221,23 +224,26 @@ describe('the tools a question may ask the desk', () => {
 
   it('gives no tool to who did not link Galley: nobody reads with a colleague’s sign-in', async () => {
     const { tools, place, searched } = setup({ holders: [LUCIA] })
-    expect(await tools.for('aurora', PAOLA.id, place)).toEqual([])
+    expect(await tools.for('aurora', PAOLA.id, place)).toEqual({ tools: [], unlinked: ['galley'] })
     expect(searched).toEqual([])
   })
 
   it('gives no tool for a project with no collection of documents, or one it does not know', async () => {
-    expect(await setup({ galley: null }).tools.for('aurora', PAOLA.id, setup().place)).toEqual([])
+    const nothing = { tools: [], unlinked: [] }
+    expect(await setup({ galley: null }).tools.for('aurora', PAOLA.id, setup().place)).toEqual(
+      nothing,
+    )
     const { tools, place } = setup()
-    expect(await tools.for('borea', PAOLA.id, place)).toEqual([])
+    expect(await tools.for('borea', PAOLA.id, place)).toEqual(nothing)
   })
 })
 
 describe('the tools of a question on the meetings of its project', () => {
   const named = async (options: Options = {}) => {
     const made = setup({ galley: null, brainy: BRAINY, ...options })
-    const tools = await made.tools.for('aurora', PAOLA.id, made.place)
+    const { tools, unlinked } = await made.tools.for('aurora', PAOLA.id, made.place)
     const tool = (name: string) => tools.find((candidate) => candidate.name === name)
-    return { ...made, names: tools.map(({ name }) => name), tool }
+    return { ...made, names: tools.map(({ name }) => name), tool, unlinked }
   }
 
   it('reads the transcript of the meeting asked into the view, from the page Brainy names now', async () => {
@@ -322,7 +328,85 @@ describe('the tools of a question on the meetings of its project', () => {
   })
 
   it('gives no tool on the meetings to who did not link Brainy, or with no space set', async () => {
-    expect((await named({ holders: [LUCIA] })).names).toEqual([])
-    expect((await named({ brainy: null })).names).toEqual([])
+    const lucia = await named({ holders: [LUCIA] })
+    expect(lucia.names).toEqual([])
+    // The answer can then say what it could not ask, and why.
+    expect(lucia.unlinked).toEqual(['brainy'])
+    const unset = await named({ brainy: null })
+    expect(unset.names).toEqual([])
+    expect(unset.unlinked).toEqual([])
+  })
+})
+
+describe('what a question asked of the services, noted and counted', () => {
+  it('notes every asking in order: the tool, the words, how much came back', async () => {
+    const made = setup({ brainy: BRAINY, meetings: [] })
+    const { tools } = await made.tools.for('aurora', PAOLA.id, made.place)
+    const tool = (name: string) => tools.find((candidate) => candidate.name === name)
+
+    await tool('search_documents')?.call({ question: 'penali' })
+    await tool('search_meetings')?.call({ question: 'collaudo' })
+    await tool('read_transcript')?.call({ meeting: KICKOFF_FOLDER })
+    await tool('read_transcript')?.call({ meeting: REVIEW_FOLDER })
+
+    expect(made.trace).toEqual([
+      { tool: 'search_documents', asked: 'penali', found: 1, outcome: 'found' },
+      { tool: 'search_meetings', asked: 'collaudo', found: 0, outcome: 'nothing' },
+      { tool: 'read_transcript', asked: KICKOFF_FOLDER, found: 1, outcome: 'found' },
+      { tool: 'read_transcript', asked: REVIEW_FOLDER, found: 0, outcome: 'nothing' },
+    ])
+  })
+
+  it('notes an asking that failed, and keeps only the start of a long one', async () => {
+    const made = setup()
+    const { tools } = await made.tools.for('aurora', PAOLA.id, made.place)
+    const failing = createQuestionTools({
+      access: {
+        available: () => ['galley'],
+        holders: async () => [PAOLA],
+        galley: async () => {
+          throw new Error('Galley is down')
+        },
+        brainy: async () => {
+          throw new Error('unused')
+        },
+      },
+      projects: { all: async () => [{ id: 'aurora', name: 'Aurora' } as never] },
+      projectOf: () => ({ id: 'aurora', name: 'Aurora', folder: '/p', addedAt: '' }),
+      settings: {
+        load: async () => ({ galley: { collectionId: COLLECTION }, brainy: null }) as SourcesConfig,
+      },
+      writer: { write: async () => 'written' },
+      files: { under: async () => [], readText: async () => null },
+    })
+    const broken = (await failing.for('aurora', PAOLA.id, made.place)).tools[0]
+
+    await expect(broken?.call({ question: 'penali' })).rejects.toThrow('Galley is down')
+    await tools[0]?.call({ question: 'x'.repeat(500) })
+
+    expect(made.trace[0]).toEqual({
+      tool: 'search_documents',
+      asked: 'penali',
+      found: 0,
+      outcome: 'failed',
+    })
+    expect(made.trace[1]?.asked).toHaveLength(MAX_CONSULTATION_ASKED_CHARS)
+  })
+
+  it('reads nothing more past what one question may ask, and says so to the model', async () => {
+    const made = setup()
+    const [search] = (await made.tools.for('aurora', PAOLA.id, made.place)).tools
+    for (let asked = 0; asked < MAX_CONSULTATIONS_PER_QUESTION; asked += 1) {
+      await search?.call({ question: `domanda ${asked}` })
+    }
+
+    const told = await search?.call({ question: 'una di troppo' })
+
+    expect(told).toContain('nothing more is read')
+    expect(made.searched).toHaveLength(MAX_CONSULTATIONS_PER_QUESTION)
+    expect(made.trace.at(-1)).toMatchObject({ outcome: 'refused' })
+    expect(made.trace.filter(({ outcome }) => outcome === 'found')).toHaveLength(
+      MAX_CONSULTATIONS_PER_QUESTION,
+    )
   })
 })

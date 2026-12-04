@@ -63,7 +63,8 @@ try {
   )
   const outside = new Map<string, PassageOrigin>()
   const opened = desk.open(
-    await questionTools.for(SHARED.id, PAOLA.id, { folder: view.folder, outside }),
+    (await questionTools.for(SHARED.id, PAOLA.id, { folder: view.folder, outside, trace: [] }))
+      .tools,
   )
   const listed = namesOf((await asked(opened.access, 'tools/list')).result)
   say(`strumenti: ${listed.join(', ')}`)
@@ -113,8 +114,13 @@ try {
   await view.close()
 
   step('Lucia non ha collegato Brainy: per le sue domande questi strumenti non ci sono')
-  const none = await questionTools.for(SHARED.id, LUCIA.id, { folder: view.folder, outside })
+  const { tools: none, unlinked } = await questionTools.for(SHARED.id, LUCIA.id, {
+    folder: view.folder,
+    outside,
+    trace: [],
+  })
   ok(none.length === 0, 'nessuno legge Brainy con l’accesso di una collega')
+  ok(unlinked.includes('brainy'), 'e la risposta potrà dire che cosa non ha potuto consultare')
   console.log('\nDemo 106 riuscita.')
 } finally {
   await desk.close()

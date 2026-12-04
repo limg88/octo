@@ -60,7 +60,11 @@ try {
     () => false,
   )
   const outside = new Map<string, PassageOrigin>()
-  const tools = await questionTools.for(SHARED.id, PAOLA.id, { folder: view.folder, outside })
+  const { tools } = await questionTools.for(SHARED.id, PAOLA.id, {
+    folder: view.folder,
+    outside,
+    trace: [],
+  })
   // The agent asks the desk for the transcript: it becomes a file of the view.
   await tools.find(({ name }) => name === READ_TRANSCRIPT_TOOL)?.call({ meeting: KICKOFF_FOLDER })
   const evidence = createFsEvidenceReader()

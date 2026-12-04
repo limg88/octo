@@ -304,7 +304,11 @@ describe('Brainy and Galley for a shared project', () => {
       () => false,
     )
     const outside = new Map<string, PassageOrigin>()
-    const tools = await questionTools.for(shared.id, ANNA.id, { folder: view.folder, outside })
+    const { tools } = await questionTools.for(shared.id, ANNA.id, {
+      folder: view.folder,
+      outside,
+      trace: [],
+    })
     const inView = join(view.folder, MEETINGS_FOLDER, KICKOFF, 'transcript.md')
     // Nothing is read before it is asked for.
     await expect(readFile(inView, 'utf8')).rejects.toThrow()
@@ -341,7 +345,11 @@ describe('Brainy and Galley for a shared project', () => {
       () => false,
     )
     const outside = new Map<string, PassageOrigin>()
-    const tools = await questionTools.for(shared.id, ANNA.id, { folder: view.folder, outside })
+    const { tools } = await questionTools.for(shared.id, ANNA.id, {
+      folder: view.folder,
+      outside,
+      trace: [],
+    })
     const told = await toolOf(tools, READ_TRANSCRIPT_TOOL).call({
       meeting: `${MEETINGS_FOLDER}/${falseName}`,
     })
@@ -366,9 +374,10 @@ describe('Brainy and Galley for a shared project', () => {
       'run-3',
       () => false,
     )
-    const tools = await questionTools.for(shared.id, ANNA.id, {
+    const { tools } = await questionTools.for(shared.id, ANNA.id, {
       folder: view.folder,
       outside: new Map(),
+      trace: [],
     })
 
     const told = await toolOf(tools, SEARCH_MEETINGS_TOOL).call({ question: 'Kickoff Aurora' })
@@ -377,8 +386,12 @@ describe('Brainy and Galley for a shared project', () => {
     expect(told).not.toContain('altro cliente')
     // Luca did not link Brainy: his questions have no tool on the meetings.
     expect(
-      await questionTools.for(shared.id, LUCA.id, { folder: view.folder, outside: new Map() }),
-    ).toEqual([])
+      await questionTools.for(shared.id, LUCA.id, {
+        folder: view.folder,
+        outside: new Map(),
+        trace: [],
+      }),
+    ).toMatchObject({ tools: [], unlinked: expect.arrayContaining(['brainy']) })
     await view.close()
   })
 
