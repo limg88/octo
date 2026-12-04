@@ -1,9 +1,9 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { CalculationLimits } from '@octo/application'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   bundleConfig,
   createRefusingCalculator,
@@ -104,6 +104,36 @@ describe('a calculation through the adapter (a stand-in for runsc: no isolation 
     })
     expect((await run('raise MemoryError()')).exit).toEqual({ kind: 'limit', limit: 'memory' })
     expect((await run('import sys; sys.exit(3)')).exit).toEqual({ kind: 'done', code: 3 })
+    expect(await readdir(workRoot)).toEqual([])
+  })
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('never brings back a link the script left, to a file of the worker', async () => {
+    const secret = join(workRoot, '..', `segreto-${process.pid}.txt`)
+    await writeFile(secret, 'segreto-del-worker')
+    try {
+      const done = await calculator.run({
+        script: `import os; os.symlink(${JSON.stringify(secret)}, 'uscita.txt')`,
+        files: new Map(),
+        limits: LIMITS,
+      })
+      expect(done.exit).toEqual({ kind: 'done', code: 0 })
+      expect([...done.files.keys()]).toEqual([])
+    } finally {
+      await rm(secret, { force: true })
+    }
+  })
+
+  it('gives nothing back while the container is not proven gone', async () => {
+    vi.stubEnv('OCTO_FAKE_RUNSC_DELETE_FAILS', '1')
+    await expect(
+      calculator.run({
+        script: "open('esito.txt', 'w').write('x')",
+        files: new Map(),
+        limits: LIMITS,
+      }),
+    ).rejects.toMatchObject({ code: 'fence_unavailable' })
     expect(await readdir(workRoot)).toEqual([])
   })
 

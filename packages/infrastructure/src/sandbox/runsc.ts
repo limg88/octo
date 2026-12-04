@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { mkdir, mkdtemp, open, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import type { CalculationExit, CalculationLimits, Calculator } from '@octo/application'
 import { DomainError } from '@octo/domain'
@@ -132,15 +133,20 @@ export function createRunscCalculator(config: RunscConfig): Calculator {
           limits,
           removed,
         ).finally(removed)
+        // Nothing is read from the folder while something of the run could still change it.
+        if (!(await noContainerLeft(config.runsc, state))) {
+          throw new DomainError('fence_unavailable')
+        }
         if (exit.kind !== 'done') return { said, files: new Map(), exit }
-        const listed = await sizes(work)
-        if (listed.reduce((sum, [, size]) => sum + size, 0) > limits.fileBytes) {
+        const listed = await regularFiles(work, limits.fileBytes)
+        if (listed === null) {
           return { said, files: new Map(), exit: { kind: 'limit', limit: 'files' } }
         }
-        const left = new Map<string, Uint8Array>()
-        for (const [name] of listed)
-          left.set(name.split(sep).join('/'), await readFile(join(work, name)))
-        return { said, files: left, exit }
+        return {
+          said,
+          files: new Map(listed.map(([name, bytes]) => [name.split(sep).join('/'), bytes])),
+          exit,
+        }
       } finally {
         await rm(base, { recursive: true, force: true })
       }
@@ -148,13 +154,44 @@ export function createRunscCalculator(config: RunscConfig): Calculator {
   }
 }
 
-async function sizes(work: string): Promise<Array<[string, number]>> {
+/**
+ * What the script left: regular files only, each opened without following a link, so a link it
+ * made to a file of the worker is never read. Null when together they pass the bytes allowed,
+ * found before reading them.
+ */
+async function regularFiles(
+  work: string,
+  allowed: number,
+): Promise<Array<[string, Uint8Array]> | null> {
   const names = (await filesUnder(work)).filter((name) => name !== SCRIPT_FILE)
-  return Promise.all(
-    names.map(
-      async (name): Promise<[string, number]> => [name, (await stat(join(work, name))).size],
-    ),
-  )
+  const found: Array<[string, Uint8Array]> = []
+  let left = allowed
+  for (const name of names) {
+    const read = await readRegular(join(work, name), left)
+    if (read === TOO_BIG) return null
+    if (read) {
+      found.push([name, read])
+      left -= read.length
+    }
+  }
+  return found
+}
+
+const TOO_BIG = Symbol('too big')
+
+async function readRegular(
+  path: string,
+  allowed: number,
+): Promise<Uint8Array | null | typeof TOO_BIG> {
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null)
+  if (!handle) return null
+  try {
+    const found = await handle.stat()
+    if (!found.isFile()) return null
+    return found.size > allowed ? TOO_BIG : await handle.readFile()
+  } finally {
+    await handle.close()
+  }
 }
 
 /** Runs the container, cut at the time and at the output allowed: it never outlives the run. */
@@ -208,6 +245,22 @@ function removeContainer(command: string, state: string, id: string): Promise<vo
     })
     child.on('error', () => resolve())
     child.on('close', () => resolve())
+  })
+}
+
+/** True when the state root of the run knows no container any more: the run is over for good. */
+function noContainerLeft(command: string, state: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const child = spawn(command, [`--root=${state}`, 'list', '--quiet'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    })
+    let listed = ''
+    child.stdout.on('data', (chunk: Buffer) => {
+      listed += chunk.toString('utf8')
+    })
+    child.on('error', () => resolve(false))
+    child.on('close', (code) => resolve(code === 0 && listed.trim() === ''))
   })
 }
 
