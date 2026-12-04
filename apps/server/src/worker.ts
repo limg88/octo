@@ -30,7 +30,7 @@ import {
   viewsFolderOf,
 } from './asking.ts'
 import { runEnvironmentOf, workerConfigOf } from './config.ts'
-import { openAiRunnerOf } from './openai-engine.ts'
+import { openAiEngineOf, openAiPortsOf } from './openai-engine.ts'
 import { serverReadingsOf } from './readings.ts'
 import { projectFolderOf } from './today.ts'
 
@@ -53,12 +53,19 @@ const claude = {
   env: runEnvironmentOf(process.env),
   provider: config.provider,
 }
+// OCTO_ENGINE=openai: the model reads the projects through the tools of the desk, on Postgres.
+const engine =
+  config.engine === 'openai'
+    ? openAiPortsOf(openAiEngineOf(db, config.provider))
+    : {
+        agent: createClaudeCliRunner(claude),
+        judge: createClaudeTodayJudge(claude),
+        reader: createClaudeMeetingReader(claude),
+        advisor: createClaudeTrackerAdvisor(claude),
+        writer: createClaudeDeliverableWriter(claude),
+      }
 const run = {
-  // OCTO_ENGINE=openai: the model reads the projects through the tools of the desk, on Postgres.
-  agent:
-    config.engine === 'openai'
-      ? openAiRunnerOf(db, config.provider)
-      : createClaudeCliRunner(claude),
+  agent: engine.agent,
   views: createFsRunViews(viewsFolderOf(config.dataFolder)),
 }
 
@@ -85,9 +92,9 @@ const advice = sharedAdviceOf(
   shown.sectionsWith,
 )
 const advising = {
-  advisor: createClaudeTrackerAdvisor(claude),
-  judge: createClaudeTodayJudge(claude),
-  reader: createClaudeMeetingReader(claude),
+  advisor: engine.advisor,
+  judge: engine.judge,
+  reader: engine.reader,
   views: run.views,
 }
 const unadvised = await advice.recover()
@@ -110,7 +117,7 @@ const desk = sources === null ? null : await startDeskServer({ report: console.e
 const consulting =
   sources === null || desk === null ? {} : { desk, tools: sources.questionTools.for }
 const asking = { ...run, ...consulting }
-const writing = { writer: createClaudeDeliverableWriter(claude), views: run.views, ...consulting }
+const writing = { writer: engine.writer, views: run.views, ...consulting }
 await queue.work(config.concurrency, (job) => {
   if (job.kind === 'deliverable') return deliverables.run(job, writing)
   return job.kind === 'advice' ? advice.run(job, advising) : ask.run(job, asking)

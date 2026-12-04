@@ -28,7 +28,7 @@ export const FINDING_WORDS = 12
 /** The findings shown at most, the most serious first: five things to put right, not a list. */
 export const MAX_FINDINGS = 5
 
-const redTeamSchema = z.object({
+export const redTeamSchema = z.object({
   verdict: z.enum(RED_TEAM_VERDICTS),
   findings: z.array(
     z.object({
@@ -41,7 +41,7 @@ const redTeamSchema = z.object({
   holds: z.string().max(MAX_FINDING_SENTENCE),
 })
 
-const kindCorrectionSchema = z.object({ instructions: z.string(), summary: z.string() })
+export const kindCorrectionSchema = z.object({ instructions: z.string(), summary: z.string() })
 
 /**
  * The one who corrects a kind writes its instructions again, whole: the PM reads them before
@@ -66,7 +66,7 @@ ${fenced(KIND_OPEN, KIND_CLOSE, kind.instructions)}`
 }
 
 /** What the writer of a kind with numbers gives back: the text and the lines to compute. */
-const estimateDraftSchema = draftAnswerSchema.extend({
+export const estimateDraftSchema = draftAnswerSchema.extend({
   wbs: z.array(
     z.object({
       id: z.string(),
@@ -82,7 +82,7 @@ const estimateDraftSchema = draftAnswerSchema.extend({
   ),
 })
 
-const deckDraftSchema = z.object({
+export const deckDraftSchema = z.object({
   deck: z.object({
     slides: z.array(
       z.object({

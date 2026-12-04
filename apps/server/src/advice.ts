@@ -131,6 +131,8 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
       return {
         ...asked,
         projectFolder: view.folder,
+        // An engine that reads through the desk reads this project, as this person may.
+        place: { projectId, reach: { role, destination: 'interna' as const } },
         // A request may ask Claude more than once: what it used is the sum.
         onUsage: (usage: AgentUsage) => {
           trace.used = trace.used === null ? usage : summed(trace.used, usage)

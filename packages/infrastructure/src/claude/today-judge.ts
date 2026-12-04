@@ -19,7 +19,7 @@ export const MAX_JUDGE_SENTENCE = 160
 /** Risks proposed in one run at most: a register is read, not skimmed. */
 export const MAX_RISKS_PER_RUN = 8
 
-const judgementsSchema = z.object({
+export const judgementsSchema = z.object({
   mails: z.array(
     z.object({
       id: z.string(),
@@ -34,7 +34,7 @@ const judgementsSchema = z.object({
   ),
 })
 
-const summarySchema = z.object({
+export const summarySchema = z.object({
   sentences: z.array(
     z.object({
       key: z.string(),
@@ -45,7 +45,7 @@ const summarySchema = z.object({
   ),
 })
 
-const placesSchema = z.object({
+export const placesSchema = z.object({
   meetings: z.array(
     z.object({
       id: z.string(),
@@ -55,7 +55,7 @@ const placesSchema = z.object({
   ),
 })
 
-const risksSchema = z.object({
+export const risksSchema = z.object({
   risks: z.array(
     z.object({ title: z.string(), why: z.string(), path: z.string(), quote: z.string() }),
   ),

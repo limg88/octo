@@ -158,3 +158,21 @@ export function textOfFile(path: string, content: string): FileText {
   }
   return { kind: 'skipped', reason: 'not_known' }
 }
+
+/**
+ * The id the tools of the desk name the text of a file by, from its path alone: the report or the
+ * transcript of a meeting, the text of a document, a mail. Null for what is never a text of a run.
+ */
+export function documentIdOfPath(path: string): string | null {
+  if (isUncitablePath(path)) return null
+  if (path.startsWith(`${MEETINGS_FOLDER}/`)) {
+    const [folder, file] = path.slice(MEETINGS_FOLDER.length + 1).split('/')
+    if (!folder) return null
+    if (file === MEETING_REPORT_FILE) return `meeting:${folder}`
+    return file === MEETING_TRANSCRIPT_FILE ? `transcript:${folder}` : null
+  }
+  if (path.startsWith(`${EXTRACTED_TEXT_FOLDER}/`) && path.endsWith(MARKDOWN)) {
+    return `document:${path.slice(EXTRACTED_TEXT_FOLDER.length + 1, -MARKDOWN.length)}`
+  }
+  return path.endsWith(MARKDOWN) ? `mail:${path}` : `document:${path}`
+}

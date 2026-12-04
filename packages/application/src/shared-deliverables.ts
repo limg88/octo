@@ -179,7 +179,7 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
         async (path): Promise<[string, Evidence]> => [path, await deps.evidence.read(folder, path)],
       ),
     )
-    return checkAnswer(draft, new Map(read))
+    return checkAnswer(draft, new Map(read), [], draft.read ?? [])
   }
 
   async function written(shared: SharedDeliverable, projectId: string, run: WritingDeps) {
@@ -211,8 +211,10 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
     try {
       const kind = await kindOf(deliverable.kindId)
       const models: NonNullable<Deliverable['models']> = { write: null, review: null }
+      const place = { projectId, reach: { role: asked.role, destination } }
       const draft = await run.writer.draft({
         projectFolder: view.folder,
+        place,
         kind,
         projectInstructions: null,
         inputs: deliverable.inputs,
@@ -231,6 +233,7 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
       const { consultations: _asked, unlinked: _unlinked, ...kept } = deliverable
       const redTeam = await run.writer.redTeam({
         projectFolder: view.folder,
+        place,
         kind,
         text: withoutMarkers(checked.text),
         onModel: (used) => {

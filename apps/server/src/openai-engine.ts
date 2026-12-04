@@ -5,10 +5,19 @@ import {
   type AgentRunner,
   type AskRequest,
   createDeskTools,
+  type DeskPlace,
   MAX_PROJECT_RULES_CHARS,
 } from '@octo/application'
-import type { ReadPassage } from '@octo/domain'
-import { createChatClient, createOpenAiAgentRunner } from '@octo/infrastructure'
+import type { ModelTask, ReadPassage } from '@octo/domain'
+import {
+  createChatClient,
+  createOpenAiAgentRunner,
+  createOpenAiDeliverableWriter,
+  createOpenAiMeetingReader,
+  createOpenAiTodayJudge,
+  createOpenAiTrackerAdvisor,
+  type OpenAiEngineDeps,
+} from '@octo/infrastructure'
 import {
   createPgCompanyRecords,
   createPgEngineSettings,
@@ -22,7 +31,12 @@ import {
 /** Where the provider is: an engine with no address of its own is not set. */
 export type EngineProvider = { apiKey: string; baseUrl: string | null }
 
-export function openAiRunnerOf(db: OctoDatabase, provider: EngineProvider): AgentRunner {
+/**
+ * The engine of the server on the desk: the models of each task as the page sets them, the tools
+ * of the desk for a run of a project, the rules of the project. What every port of the engine
+ * reads through.
+ */
+export function openAiEngineOf(db: OctoDatabase, provider: EngineProvider): OpenAiEngineDeps {
   const settings = createPgEngineSettings(db)
   const client =
     provider.baseUrl === null
@@ -35,8 +49,8 @@ export function openAiRunnerOf(db: OctoDatabase, provider: EngineProvider): Agen
     records: createPgSharedRecords(db),
   })
   const rules = createPgProjectRules(db)
-  return createOpenAiAgentRunner({
-    async engine() {
+  return {
+    async engine(task: ModelTask) {
       const chosen = client === null ? null : await settings.load()
       if (client === null || chosen === null) return null
       return {
@@ -46,18 +60,39 @@ export function openAiRunnerOf(db: OctoDatabase, provider: EngineProvider): Agen
           contextWindow: chosen.contextWindow,
           prices: chosen.prices,
         },
-        tier: chosen.tasks.ask === 'strong' && chosen.strong !== null ? 'strong' : 'standard',
+        tier: chosen.tasks[task] === 'strong' && chosen.strong !== null ? 'strong' : 'standard',
       }
     },
-    async desk(request: AskRequest) {
+    desk(place: DeskPlace) {
       const register: ReadPassage[] = []
-      if (request.place === undefined) return { tools: [], register }
-      const tools = desk.for({ ...request.place, register, trace: [] })
-      return { tools, register }
+      return { tools: desk.for({ ...place, register, trace: [] }), register }
+    },
+    async rules(projectId: string) {
+      return (await rules.load(projectId)).slice(0, MAX_PROJECT_RULES_CHARS)
+    },
+  }
+}
+
+/** Who answers the questions of the server on the desk. */
+export function openAiRunnerOf(engine: OpenAiEngineDeps): AgentRunner {
+  return createOpenAiAgentRunner({
+    engine: () => engine.engine('ask'),
+    async desk(request: AskRequest) {
+      return request.place === undefined ? { tools: [], register: [] } : engine.desk(request.place)
     },
     async rules(request: AskRequest) {
-      if (request.place === undefined) return ''
-      return (await rules.load(request.place.projectId)).slice(0, MAX_PROJECT_RULES_CHARS)
+      return request.place === undefined ? '' : engine.rules(request.place.projectId)
     },
   })
+}
+
+/** The ports of the worker on the server engine: questions, «Oggi», meetings, tracker, deliverables. */
+export function openAiPortsOf(engine: OpenAiEngineDeps) {
+  return {
+    agent: openAiRunnerOf(engine),
+    judge: createOpenAiTodayJudge(engine),
+    reader: createOpenAiMeetingReader(engine),
+    advisor: createOpenAiTrackerAdvisor(engine),
+    writer: createOpenAiDeliverableWriter(engine),
+  }
 }

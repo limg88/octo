@@ -203,6 +203,8 @@ export type ReadPassage = {
   seconds: { from: number; to: number } | null
   text: string
   origin: PassageOrigin | null
+  /** The file of the project folder the text was read from, when it was one. */
+  path?: string
 }
 
 const MINUTE = /^(\d{1,4}):([0-5]\d)$/

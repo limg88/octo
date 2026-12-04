@@ -19,6 +19,7 @@ import {
   type TrackerAdvisor,
 } from '@octo/application'
 import {
+  DEFAULT_TIER_SETTINGS,
   type Identity,
   type JiraFeedConfig,
   NO_OPEN_POINTS,
@@ -35,6 +36,7 @@ import {
 import {
   createPgAcquisitions,
   createPgAuditLog,
+  createPgEngineSettings,
   createPgMemberships,
   createPgModelRequests,
   createPgSharedProjects,
@@ -49,6 +51,10 @@ import {
   startFakeJira,
 } from '../../../packages/connectors/test/support/fake-jira.ts'
 import {
+  callsTool,
+  startFakeOpenAi,
+} from '../../../packages/infrastructure/test/openai/fake-openai.ts'
+import {
   type FakeEntra,
   startFakeEntra,
 } from '../../../packages/infrastructure/test/support/fake-entra.ts'
@@ -59,6 +65,7 @@ import {
 } from '../../../packages/persistence/test/support/test-database.ts'
 import { createSharedAdvice, type SharedAdvice } from '../src/advice.ts'
 import { buildApp } from '../src/app.ts'
+import { openAiEngineOf, openAiPortsOf } from '../src/openai-engine.ts'
 import { serverReadingsOf } from '../src/readings.ts'
 import { createSectionsOnServer, projectFolderOf } from '../src/today.ts'
 
@@ -422,10 +429,10 @@ describe('the readings of the server, with nobody’s computer on', () => {
       'GET',
       'dashboard?from=2026-10-01&to=2026-11-30&granularity=week',
     )
-    const told: Array<{ folder: string; figures: unknown }> = []
+    const told: Array<{ folder: string; figures: unknown; place: unknown }> = []
     const advisor: TrackerAdvisor = {
       async comment(request) {
-        told.push({ folder: request.projectFolder, figures: request.figures })
+        told.push({ folder: request.projectFolder, figures: request.figures, place: request.place })
         request.onModel?.('claude-test')
         request.onUsage?.({ ...NO_TOKENS, costUsd: 0.02 })
         return [
@@ -467,6 +474,11 @@ describe('the readings of the server, with nobody’s computer on', () => {
     expect(done.body.result.dropped).toBe(1)
     // Claude read a view of the project, never its folder; the run is counted for what it used.
     expect(told[0]?.folder).not.toBe(projectFolderOf(dataFolder, 'aurora'))
+    // An engine on the desk is told the project and what who asked may reach of it.
+    expect(told[0]?.place).toEqual({
+      projectId: 'aurora',
+      reach: { role: 'owner', destination: 'interna' },
+    })
     expect(await spent()).toBeCloseTo(0.02)
 
     // A reminder for an item that waits for nothing never reaches Claude, and costs nothing.
@@ -506,6 +518,49 @@ describe('the readings of the server, with nobody’s computer on', () => {
       (inLine.shift() as never as { questionId: string }).questionId,
     )
     expect(await advice.recover()).toBe(1)
+  })
+
+  it('asks the engine of the server through the queue, on the desk (A12.6 on a fake provider)', async () => {
+    const fake = await startFakeOpenAi({
+      models: ['m'],
+      script: [
+        callsTool('final_answer', { sentences: [{ text: 'Il perimetro è stabile.', ids: [] }] }),
+      ],
+    })
+    try {
+      await createPgEngineSettings(database.db).save(
+        {
+          standard: { model: 'm', effort: null },
+          strong: null,
+          contextWindow: 64_000,
+          prices: {},
+          tasks: DEFAULT_TIER_SETTINGS,
+        },
+        PAOLA as never,
+      )
+      const ports = openAiPortsOf(openAiEngineOf(database.db, { apiKey: 'k', baseUrl: fake.url }))
+      const run = {
+        advisor: ports.advisor,
+        judge: ports.judge,
+        reader: ports.reader,
+        views: createFsRunViews(join(dataFolder, 'viste')),
+      }
+      // Paola spent her month on the requests before: a new month, for this test alone.
+      await database.db.deleteFrom('llm_usage').execute()
+      const range = { from: '2026-10-01', to: '2026-11-30', granularity: 'week' }
+      const queued = await call(PAOLA, 'POST', 'dashboard/comments', range)
+      expect(queued.status).toBe(202)
+      await advice.run(inLine.shift() as never, run)
+      const done = (await call(PAOLA, 'GET', `advice/${queued.body.id}`)).body
+      expect(done).toMatchObject({ status: 'done', error: null })
+      expect(done.result.sentences).toEqual([{ text: 'Il perimetro è stabile.', ids: [] }])
+      // The run reads the project through the desk, never a folder.
+      const [posted] = fake.requests.filter(({ method }) => method === 'POST')
+      const system = (posted?.body as { messages?: Array<{ content?: string }> }).messages?.[0]
+      expect(system?.content).toContain('search and read the project with the tools')
+    } finally {
+      await fake.close()
+    }
   })
 
   it('keeps one register of the risks for who works on the project, and takes what Claude proposes in line', async () => {

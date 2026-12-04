@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { chunkText, MAX_PASSAGE_CHARS, pagedPassages, textOfFile } from '../src/index.ts'
+import {
+  chunkText,
+  documentIdOfPath,
+  MAX_PASSAGE_CHARS,
+  MEETINGS_FOLDER,
+  pagedPassages,
+  textOfFile,
+  UNCITABLE_FOLDERS,
+} from '../src/index.ts'
 
 const MAIL = `---
 tipo: "email"
@@ -112,5 +120,17 @@ describe('passages', () => {
     expect(pagedPassages('senza pagine')).toEqual([
       { part: 0, pages: null, seconds: null, text: 'senza pagine' },
     ])
+  })
+})
+
+describe('the id a run names the text of a file by', () => {
+  it('is the one the tools of the desk give, or none for what is never a text', () => {
+    expect(documentIdOfPath(`${MEETINGS_FOLDER}/sal/report.md`)).toBe('meeting:sal')
+    expect(documentIdOfPath(`${MEETINGS_FOLDER}/sal/transcript.md`)).toBe('transcript:sal')
+    expect(documentIdOfPath(`${MEETINGS_FOLDER}/sal/_meta.md`)).toBeNull()
+    expect(documentIdOfPath(`${MEETINGS_FOLDER}/`)).toBeNull()
+    expect(documentIdOfPath(`${UNCITABLE_FOLDERS[0]}/a.md`)).toBeNull()
+    expect(documentIdOfPath('posta/a.md')).toBe('mail:posta/a.md')
+    expect(documentIdOfPath('contratti/aurora.pdf')).toBe('document:contratti/aurora.pdf')
   })
 })

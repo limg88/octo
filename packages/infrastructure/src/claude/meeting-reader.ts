@@ -7,7 +7,7 @@ import { NOT_SOURCES, withContext } from './today-judge.ts'
 /** Points opened by one reading at most: a day opens a few things, not a backlog. */
 export const MAX_POINTS_PER_CLOSING = 6
 
-const closingSchema = z.object({
+export const closingSchema = z.object({
   verdicts: z.array(
     z.object({
       id: z.string(),
@@ -28,7 +28,7 @@ const closingSchema = z.object({
   ),
 })
 
-const prepSchema = z.object({
+export const prepSchema = z.object({
   notes: z.array(
     z.object({ key: z.string(), text: z.string(), path: z.string(), quote: z.string() }),
   ),

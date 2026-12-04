@@ -5,7 +5,7 @@
 // Usage: node demo/115-domanda-motore-openai/demo.ts <empty data folder>
 import { readdir } from 'node:fs/promises'
 import { workerConfigOf } from '../../apps/server/src/config.ts'
-import { openAiRunnerOf } from '../../apps/server/src/openai-engine.ts'
+import { openAiEngineOf, openAiRunnerOf } from '../../apps/server/src/openai-engine.ts'
 import { checkAnswer, DEFAULT_TIER_SETTINGS } from '../../packages/domain/src/index.ts'
 import { FINAL_ANSWER_TOOL } from '../../packages/infrastructure/src/index.ts'
 import {
@@ -86,7 +86,7 @@ try {
     },
     { id: 'admin', username: 'admin', name: 'Admin', email: 'admin@example.test', tenant: 't' },
   )
-  const runner = openAiRunnerOf(db, config.provider)
+  const runner = openAiRunnerOf(openAiEngineOf(db, config.provider))
   const status = await runner.status()
   say(`stato del motore: ${JSON.stringify(status)}`)
   ok(status.available, 'il motore è pronto')

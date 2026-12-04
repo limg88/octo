@@ -9,11 +9,11 @@ export const MAX_COMMENT_SENTENCES = 6
 /** A reminder is a few lines: longer, nobody reads it. */
 export const MAX_REMINDER_CHARS = 1200
 
-const commentSchema = z.object({
+export const commentSchema = z.object({
   sentences: z.array(z.object({ text: z.string(), ids: z.array(z.string()) })),
 })
 
-const reminderSchema = z.object({ to: z.string().nullable(), text: z.string() })
+export const reminderSchema = z.object({ to: z.string().nullable(), text: z.string() })
 
 const NOT_SOURCES = `${UNCITABLE_FOLDERS.map((folder) => `\`${folder}/\``).join(', ')} hold earlier answers, settings and
 internal costs: never read, search or cite them.`

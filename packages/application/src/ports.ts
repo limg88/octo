@@ -161,12 +161,14 @@ export type AskRequest = {
   signal?: AbortSignal
   /** The desk of the worker, when this run may ask it; absent: the files alone. */
   desk?: DeskAccess | undefined
-  /**
-   * On the server: the project the run is of and what it may reach. An engine that reads through
-   * the tools of the desk takes them from here, never from a folder.
-   */
-  place?: { projectId: string; reach: RunReach } | undefined
+  place?: DeskPlace | undefined
 }
+
+/**
+ * On the server: the project a run is of and what it may reach. An engine that reads through the
+ * tools of the desk takes them from here, never from a folder.
+ */
+export type DeskPlace = { projectId: string; reach: RunReach }
 
 /** The model on the PM's own seat. It reads the project folder and proposes an answer. */
 export interface AgentRunner {
@@ -543,6 +545,7 @@ export interface LegacyFeedIndexes {
 /** What the writer of a deliverable is given. */
 export type DraftRequest = {
   projectFolder: string
+  place?: DeskPlace | undefined
   kind: DeliverableKind
   /** The instructions the PM added for this kind in this project, or null. */
   projectInstructions: string | null
@@ -566,6 +569,7 @@ export type DraftRequest = {
 
 export type RedTeamRequest = {
   projectFolder: string
+  place?: DeskPlace | undefined
   kind: DeliverableKind
   /** The text as the reader would get it. The red team never sees how it was written. */
   text: string
@@ -819,6 +823,7 @@ export interface GlossaryStore {
 export interface GlossaryAdvisor {
   propose(request: {
     projectFolder: string
+    place?: DeskPlace | undefined
     known: readonly GlossaryEntry[]
     model?: string | null
     signal?: AbortSignal
@@ -935,6 +940,7 @@ export type ProposedRisk = { title: string; why: string; path: string; quote: st
 
 export type JudgeRequest = {
   projectFolder: string
+  place?: DeskPlace | undefined
   liveSources?: readonly LiveSource[]
   model?: string | null
   onModel?: (model: string) => void

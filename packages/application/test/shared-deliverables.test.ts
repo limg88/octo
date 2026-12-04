@@ -172,6 +172,41 @@ describe('a deliverable of a shared project that may ask Brainy and Galley', () 
     expect(deliverable.unlinked).toEqual(['brainy'])
   })
 
+  it('tells an engine on the desk where it writes, and checks what it cites on what it read', async () => {
+    const made = setup()
+    const asked: unknown[] = []
+    const read = {
+      document: 'mail:posta/a.md',
+      name: 'SAL',
+      pages: null,
+      seconds: null,
+      text: `Il cliente scrive: ${QUOTE}`,
+      origin: null,
+    }
+    const onDesk = made.run({
+      writer: {
+        ...made.run().writer,
+        draft: async (request) => {
+          asked.push(request.place)
+          return {
+            text: 'Fatto [1].',
+            citations: [{ kind: 'document', n: 1, document: read.document, quote: QUOTE }],
+            missing: [],
+            read: [read],
+          }
+        },
+        redTeam: async (request) => {
+          asked.push(request.place)
+          return { verdict: 'deliverable', findings: [], holds: '' }
+        },
+      },
+    })
+    const deliverable = await made.written('sal', onDesk)
+    const place = { projectId: 'aurora', reach: { role: 'owner', destination: 'cliente' } }
+    expect(asked).toEqual([place, place])
+    expect(deliverable.draft?.citations).toMatchObject([{ status: 'verified' }])
+  })
+
   it('tells the tools that a deliverable for the company is not for the client', async () => {
     const made = setup()
     await made.written('nota', made.run())
