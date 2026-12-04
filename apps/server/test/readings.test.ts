@@ -556,7 +556,8 @@ describe('the readings of the server, with nobody’s computer on', () => {
       expect(done.result.sentences).toEqual([{ text: 'Il perimetro è stabile.', ids: [] }])
       // The run reads the project through the desk, never a folder.
       const [posted] = fake.requests.filter(({ method }) => method === 'POST')
-      const system = (posted?.body as { messages?: Array<{ content?: string }> }).messages?.[0]
+      const sent = (posted?.body ?? {}) as { messages?: Array<{ content?: string }> }
+      const system = sent.messages?.[0]
       expect(system?.content).toContain('search and read the project with the tools')
     } finally {
       await fake.close()
