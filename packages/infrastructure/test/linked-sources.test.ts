@@ -98,7 +98,7 @@ async function signIn(service: 'brainy' | 'galley', who: Identity): Promise<void
 
 const under = async (folder: string): Promise<string[]> =>
   (await readdir(join(aurora.folder, folder), { recursive: true }).catch(() => []))
-    .map(String)
+    .map((name) => String(name).replaceAll('\\', '/'))
     .filter((name) => name.endsWith('.md'))
     .sort()
 const textOf = (path: string): Promise<string> => readFile(join(aurora.folder, path), 'utf8')

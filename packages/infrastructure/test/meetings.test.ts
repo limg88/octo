@@ -133,7 +133,7 @@ describe('the meetings of a project, read from its collection in Brainy', () => 
     expect(await meetings.sync(aurora)).toMatchObject({ written: 1, unchanged: 0, error: null })
     const [folder] = await folders()
     expect(folder).toMatch(new RegExp(`^${KICKOFF}_[0-9a-f]{8}$`))
-    expect(await readdir(join(aurora.folder, MEETINGS_FOLDER, folder ?? ''))).toEqual([
+    expect((await readdir(join(aurora.folder, MEETINGS_FOLDER, folder ?? ''))).sort()).toEqual([
       '_meta.md',
       'report.md',
     ])
