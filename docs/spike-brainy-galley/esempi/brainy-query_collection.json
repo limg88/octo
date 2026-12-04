@@ -1,0 +1,49 @@
+{
+  "_nota": "Risposta reale di query_collection (2026-12-02) sulla collection «Logbook 2026» del workspace DEEM, con limit 2. Nomi di persone, clienti e navi sostituiti; testi accorciati con «…».",
+  "collection_id": "01a23640-…-7aa2f65e261b",
+  "data_source_id": "01a23640-…-bac8d479128e",
+  "name": "Logbook 2026",
+  "views": [{ "view_id": "01a23640-…", "name": "Table", "type": "table", "data_source_id": "01a23640-…" }],
+  "properties": [
+    { "name": "Name", "type": "title" },
+    { "name": "Date", "type": "date" },
+    { "name": "Time", "type": "text" },
+    { "name": "Duration (min)", "type": "number" },
+    { "name": "Project", "type": "select", "options": ["Logbook"] },
+    { "name": "Topics", "type": "multi_select", "options": ["Trascrizione in tempo reale", "Screenshot shortcut"] },
+    { "name": "People", "type": "text" },
+    { "name": "Summary", "type": "text" }
+  ],
+  "total_rows": 7,
+  "offset": 0,
+  "rows": [
+    {
+      "page_id": "01a2366b-…-45ab15facebc",
+      "url": "https://brainy.self-en.uk/w/<workspace_id>/<page_id>",
+      "properties": {
+        "Name": "CLIENTE-X - Update Navi (Interno)",
+        "Date": "2026-12-02",
+        "Time": "11:42",
+        "Duration (min)": "19",
+        "Project": "",
+        "Topics": "",
+        "People": "Persona A, Persona B, Persona C, Persona D",
+        "Summary": "Il meeting interno ha fatto il punto sullo stato di aggiornamento delle navi … Si è deciso di comunicare circa 30 giornate complessive …"
+      }
+    },
+    {
+      "page_id": "01a236f7-…-aee351f112ae",
+      "url": "https://brainy.self-en.uk/w/<workspace_id>/<page_id>",
+      "properties": {
+        "Name": "Supporto L2 e ingaggio su ServiceNow",
+        "Date": "2026-12-02",
+        "Time": "14:30",
+        "Duration (min)": "4",
+        "Project": "Logbook",
+        "Topics": "",
+        "People": "Persona A, Persona E",
+        "Summary": "Persona A ha chiamato Persona E per chiarire la richiesta di supporto L2 …"
+      }
+    }
+  ]
+}

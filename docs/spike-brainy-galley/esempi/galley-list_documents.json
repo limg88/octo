@@ -1,0 +1,52 @@
+{
+  "_nota": "Risposte reali (2026-12-02), collection DEEM. list_collections ridotta alla sola DEEM; list_documents con limit 5 (qui 2 voci) e find_documents name «docx» (1 voce). Nomi di persone, clienti e codici sostituiti; id accorciati con «…».",
+  "list_collections": [
+    {
+      "id": "01a2362b-bb38-72ed-9c77-79bd8d90052c", "name": "DEEM", "ocrLanguages": ["en", "it"], "maxVersions": 10,
+      "classificationId": null, "retentionPolicyId": null, "retentionPolicyName": null,
+      "documents": 96, "bytes": 262507082, "byStatus": { "indexed": 96 }, "role": "manager", "awaitingVectors": 0, "granted": false
+    }
+  ],
+  "list_documents": {
+    "documents": [
+      {
+        "id": "01a2362e-d13d-…", "collectionId": "01a2362b-…",
+        "path": ".uploads/Economics/PI4/<ORDINE>_COMPILED.pdf", "filename": "<ORDINE>_COMPILED.pdf",
+        "title": "REGIME FISCALE\\TAX TREATMENT", "kind": "pdf", "size": 286400, "status": "indexed",
+        "pageCount": 7, "durationMs": null, "warnings": [], "error": null,
+        "indexedAt": "2026-12-02T10:56:27.172Z", "updatedAt": "2026-12-02T10:56:27.172Z",
+        "version": 1, "contentAt": "2026-12-02T09:56:07.612Z", "classificationId": null,
+        "preview": null, "previewError": null,
+        "sha256": "240f9c2fa39af25b242542285d5a7692ee5b2ba59cc4c1d13501283c34801888", "awaitingVectors": false
+      },
+      {
+        "id": "01a2362e-d1d2-…", "collectionId": "01a2362b-…",
+        "path": ".uploads/Economics/PI5/GRIGLIA - <FORNITORE> - PI5.xlsx", "kind": "xlsx", "size": 18555, "status": "indexed",
+        "pageCount": null, "version": 1, "contentAt": "2026-12-02T09:56:07.761Z", "updatedAt": "2026-12-02T09:56:13.992Z",
+        "preview": "ready", "sha256": "23255dd3…(uguale a un altro file della collection: copia identica)", "awaitingVectors": false
+      }
+    ],
+    "next": ".uploads/Economics/PI5/GRIGLIA - PI5.xlsx"
+  },
+  "find_documents_docx": {
+    "documents": [
+      {
+        "id": "01a2362d-877c-…", "path": ".uploads/Other Documents/TEMPLATE VERBALE DI CONSEGNA.docx",
+        "title": "TEMPLATE VERBALE DI CONSEGNA", "kind": "docx", "size": 20122, "status": "indexed",
+        "pageCount": null, "version": 1, "contentAt": "2026-12-02T09:54:43.195Z", "updatedAt": "2026-12-02T10:16:28.029Z",
+        "preview": "failed", "previewError": "fetch failed", "sha256": "b1737ec0…", "metadata": {}
+      }
+    ],
+    "next": "01a2362d-877c-…"
+  },
+  "list_folder_uploads": {
+    "entries": [
+      { "type": "folder", "name": "Economics", "path": ".uploads/Economics/", "unfinished": { "queued": 0, "extracting": 0, "failed": 0 } },
+      { "type": "folder", "name": "Functional Documents", "path": ".uploads/Functional Documents/" },
+      { "type": "folder", "name": "Other Documents", "path": ".uploads/Other Documents/" },
+      { "type": "folder", "name": "SAL Docs & Deliverables", "path": ".uploads/SAL Docs & Deliverables/" },
+      { "type": "folder", "name": "SOW", "path": ".uploads/SOW/" }
+    ],
+    "next": null
+  }
+}
