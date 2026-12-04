@@ -408,3 +408,36 @@ Oggi l'agente che risponde legge solo i file della cartella (Read, Grep, Glob) e
 
 Le letture pianificate, lo smistamento, i file di `_octo/riunioni/` e `_octo/testo/galley/`, «Oggi» e la chiusura del giorno. Una domanda fatta senza collegamento risponde come oggi.
 
+
+## 20. Il server senza claude CLI e senza cartella (piano A14, 4/12/2026)
+
+Base: `output/analisi-api-openai-compatibili.md`; piano: `output/piano-a14-openai-senza-cartella.md`; esiti: `docs/esiti-a14.md`.
+
+### Perché
+
+Oggi ogni corsa del modello passa da `runStructured`, che lancia la claude CLI nella cartella del progetto con `Read`/`Grep`/`Glob`. Sul server questo vuol dire la CLI nel container, un volume con le cartelle di tutti i progetti, una vista su file per ogni corsa e niente calcoli (prova S2, `docs/prove-arresto.md`).
+
+### Decisioni (4/12/2026, dal PM)
+
+| Tema | Decisione |
+|---|---|
+| Perimetro | Adattatore, banco, citazioni, regole, modelli, calcoli |
+| Provider | Adattatore generico (indirizzo, chiave, modello), provato solo su un server finto |
+| Convivenza | Solo il server passa al nuovo; il desktop resta sulla CLI e `packages/infrastructure/src/claude` non cambia comportamento |
+| Citazioni | Due forme: percorso + frase (desktop), documento + pagina o minuto (server), verificata sul testo che gli strumenti hanno restituito in quella corsa |
+| Dati | Mail, tracker, economici, deliverable, riunioni e testo dei documenti in Postgres; import una tantum dalla cartella; `OCTO_DATA_FOLDER` e le viste escono da server e worker |
+| Originali | Object storage S3-compatibile, open source, in container nel compose |
+| Regole del progetto | Un campo per progetto nel database, modificabile dal web |
+| Modelli | Due livelli, `standard` e `strong`, ciascuno un modello e un effort; i compiti `ask`, `write`, `review` scelgono un livello |
+| Calcoli | Sandbox di Octo con gVisor `runsc` nel worker, una per corsa |
+
+Scelte tecniche:
+
+- **Solo Chat Completions**, senza streaming del testo. L'uscita a schema è una funzione `final_answer` con lo schema come parametri, imposta con `tool_choice` quando il modello smette di chiamare strumenti. Il client sta dietro un'interfaccia: Responses si aggiunge senza toccare il ciclo.
+- **Niente MCP sul filo**: gli strumenti del banco sono già oggetti con `call` (`DeskTool`); il ciclo li passa come function e li chiama direttamente.
+- **Object storage dietro una porta** (`OriginalStore`): cambiare prodotto è cambiare adattatore.
+- Fino ad A14.9 il server sceglie il motore da configurazione: `OCTO_ENGINE=cli|openai`, predefinito `cli`.
+
+### Inventario dei casi d'uso con `projectFolder`
+
+Si completa in A14.4.

@@ -240,6 +240,24 @@ Ramo `feat/a13-brainy-galley`, da `feat/server-architecture`. Progetto e decisio
 | A13.13 | **fatto il 4/12/2026**: gli stessi strumenti nella stesura dei deliverable, con l'accesso di chi ha chiesto la stesura; la rilettura critica non consulta nulla (lo sportello è già chiuso). In un deliverable per il cliente gli strumenti danno solo ciò che è segnato «per il cliente»: un passaggio di Galley solo se il testo del suo documento in `_octo/testo/galley/` è nella vista, una riunione e la sua trascrizione solo se il resoconto è nella vista. Da questo incremento vale per ogni esecuzione, domande comprese: una riunione si cerca e si legge solo se il suo resoconto è nella vista. Citazioni con «Apri in …», traccia e servizi non collegati restano nel deliverable e si leggono nel pannello di revisione | `demo/108-strumenti-per-il-cliente` |
 | A13.14 | **da fare, tua**: prova sui dati veri di A13.8–A13.13 | — |
 
+### Stato del piano A14 (il server senza claude CLI e senza cartella)
+
+Ramo `feat/a14-openai-senza-cartella`, da `feat/a13-brainy-galley`. Piano in `output/piano-a14-openai-senza-cartella.md`, decisioni in `docs/architettura-server.md` §20, esiti in `docs/esiti-a14.md`. Solo il server passa al motore nuovo: il desktop resta sulla CLI. Nessuna prova con un modello reale.
+
+| # | Stato | Demo |
+|---|---|---|
+| A14.0 | **fatto il 4/12/2026**: ramo, righe del piano, §20 dell'architettura, `docs/esiti-a14.md` | — |
+| A14.1 | da fare: adattatore OpenAI (Chat Completions) e ciclo degli strumenti | `demo/109` |
+| A14.2 | da fare: livelli `standard`/`strong` e pagina «Modello» | `demo/110` |
+| A14.3 | da fare: fonti in due forme (file e documento) | `demo/111` |
+| A14.4 | da fare: ciò che era nella cartella, in Postgres; import una tantum | `demo/112` |
+| A14.5 | da fare: originali nell'object storage | `demo/113` |
+| A14.6 | da fare: il banco copre tutto, permessi come strumenti e righe | `demo/114` |
+| A14.7 | da fare: casi d'uso del server senza cartella, prompt per gli strumenti | `demo/115` |
+| A14.8 | da fare: sandbox di Octo e calcoli sul server | `demo/116` |
+| A14.9 | da fare: il server lascia la CLI e la cartella | `demo/117` |
+| A14.10 | da fare: chiusura | — |
+
 ## Scelte prese durante F1
 - **Claude in modalità ristretta** (`--restricted --strict-mcp-config`), con i soli strumenti Read, Grep e Glob:
   - non legge fuori dalla cartella del progetto;
