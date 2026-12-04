@@ -14,6 +14,7 @@ import {
   createEnvelopeCipher,
   createFsEvidenceContents,
   createFsProjectFiles,
+  createS3OriginalStore,
 } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
@@ -52,6 +53,7 @@ const sources =
         createEnvelopeCipher(config.sources.mainKey),
         config.sources.devEndpoints,
         config.sources.linked,
+        config.originals === null ? null : createS3OriginalStore(config.originals),
       )
 
 const audit = createPgAuditLog(db)

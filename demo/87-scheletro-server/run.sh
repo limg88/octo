@@ -15,6 +15,7 @@ if [ "${1:-}" = "--compose" ]; then
   # Throwaway values: the containers are removed, with their volume, as soon as they answered.
   export COMPOSE_PROJECT_NAME=octo-demo-87
   export OCTO_DB_PASSWORD=demo87soloperlaprova
+  export OCTO_S3_SECRET_KEY=demo87soloperlaprova
   export OCTO_ENTRA_AUTHORITY=https://login.example.test/11111111-2222-3333-4444-555555555555/v2.0
   export OCTO_ENTRA_TENANT_ID=11111111-2222-3333-4444-555555555555
   export OCTO_API_AUDIENCE=octo-api-demo

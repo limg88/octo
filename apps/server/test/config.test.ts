@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { remoteConfigOf, runEnvironmentOf, serverConfigOf, workerConfigOf } from '../src/config.ts'
+import {
+  originalsConfigOf,
+  remoteConfigOf,
+  runEnvironmentOf,
+  serverConfigOf,
+  workerConfigOf,
+} from '../src/config.ts'
 
 const ENV = {
   OCTO_DATABASE_URL: 'postgres://octo:segreto@db:5432/octo',
@@ -13,6 +19,7 @@ describe('the configuration of the server', () => {
   it('is read from the environment, with the defaults that are not secrets', () => {
     expect(serverConfigOf(ENV)).toEqual({
       engine: { kind: 'cli', provider: null, admins: [] },
+      originals: null,
       databaseUrl: ENV.OCTO_DATABASE_URL,
       access: {
         authority: ENV.OCTO_ENTRA_AUTHORITY,
@@ -89,6 +96,7 @@ describe('the configuration of the worker', () => {
   it('is read from the environment: the provider is paid by use, few runs at a time', () => {
     expect(workerConfigOf(WORKER)).toEqual({
       engine: 'cli',
+      originals: null,
       databaseUrl: ENV.OCTO_DATABASE_URL,
       dataFolder: '/dati',
       budget: { monthlyCapUsd: 50, reservationUsd: 0.5 },
@@ -205,5 +213,21 @@ describe('the configuration of the remote reader', () => {
     expect(() =>
       remoteConfigOf({ ...REMOTE, OCTO_PUBLISHER_KEY: 'corta', OCTO_DWSI_SINCE: 'ieri' }),
     ).toThrow('The remote reader is not configured: check OCTO_PUBLISHER_KEY, OCTO_DWSI_SINCE')
+  })
+})
+
+describe('the storage of the originals', () => {
+  it('is kept only with an address and both keys, in the bucket said or the usual one', () => {
+    const keys = { OCTO_S3_ACCESS_KEY: 'k', OCTO_S3_SECRET_KEY: 's' }
+    expect(originalsConfigOf({ OCTO_S3_URL: 'http://objects:8333', ...keys })).toEqual({
+      endpoint: 'http://objects:8333',
+      region: 'us-east-1',
+      bucket: 'octo-originals',
+      accessKey: 'k',
+      secretKey: 's',
+    })
+    expect(originalsConfigOf({ OCTO_S3_URL: 'http://objects:8333' })).toBeNull()
+    expect(originalsConfigOf(keys)).toBeNull()
+    expect(() => originalsConfigOf({ OCTO_S3_URL: 'non un indirizzo' })).toThrow(/OCTO_S3_URL/)
   })
 })

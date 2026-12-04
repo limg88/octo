@@ -1,4 +1,4 @@
-# The server of Octo, its worker and their Postgres, as containers that run the same on any host.
+# The server of Octo, its worker, their Postgres and the storage of the originals, as containers that run the same on any host.
 # Usage, from the root of the repository, with the values of deploy/.env.example set in the
 # environment or in a file given with --env-file (never committed):
 #   docker compose -f deploy/compose.yml up -d --build --wait
@@ -20,6 +20,23 @@ services:
       retries: 30
     restart: unless-stopped
 
+  # The originals of the projects (spreadsheets, attachments, documents as they arrived) in an
+  # S3-compatible storage: SeaweedFS, Apache-2.0. Reached only by the server and the worker.
+  objects:
+    image: chrislusf/seaweedfs:4.56
+    command: server -dir=/data -s3 -s3.port=8333
+    environment:
+      AWS_ACCESS_KEY_ID: ${OCTO_S3_ACCESS_KEY:-octo}
+      AWS_SECRET_ACCESS_KEY: ${OCTO_S3_SECRET_KEY:?set OCTO_S3_SECRET_KEY}
+    volumes:
+      - objects:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -s -o /dev/null http://127.0.0.1:8333/']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+
   server:
     build:
       context: ..
@@ -27,6 +44,9 @@ services:
     environment:
       # The password travels inside an address: letters and digits only, or percent-encoded.
       OCTO_DATABASE_URL: postgres://octo:${OCTO_DB_PASSWORD}@db:5432/octo
+      OCTO_S3_URL: http://objects:8333
+      OCTO_S3_ACCESS_KEY: ${OCTO_S3_ACCESS_KEY:-octo}
+      OCTO_S3_SECRET_KEY: ${OCTO_S3_SECRET_KEY}
       OCTO_ENTRA_AUTHORITY: ${OCTO_ENTRA_AUTHORITY:?set OCTO_ENTRA_AUTHORITY}
       OCTO_ENTRA_TENANT_ID: ${OCTO_ENTRA_TENANT_ID:?set OCTO_ENTRA_TENANT_ID}
       OCTO_API_AUDIENCE: ${OCTO_API_AUDIENCE:?set OCTO_API_AUDIENCE}
@@ -55,6 +75,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      objects:
+        condition: service_healthy
     restart: unless-stopped
 
   # The only container that runs the model and reads the sources. It reaches the provider and the
@@ -66,6 +88,9 @@ services:
       target: worker
     environment:
       OCTO_DATABASE_URL: postgres://octo:${OCTO_DB_PASSWORD}@db:5432/octo
+      OCTO_S3_URL: http://objects:8333
+      OCTO_S3_ACCESS_KEY: ${OCTO_S3_ACCESS_KEY:-octo}
+      OCTO_S3_SECRET_KEY: ${OCTO_S3_SECRET_KEY}
       OCTO_LLM_API_KEY: ${OCTO_LLM_API_KEY:?set OCTO_LLM_API_KEY}
       OCTO_LLM_BASE_URL: ${OCTO_LLM_BASE_URL:-}
       OCTO_LLM_MONTHLY_CAP_USD: ${OCTO_LLM_MONTHLY_CAP_USD:-}
@@ -87,5 +112,7 @@ services:
 
 volumes:
   db: {}
+  # The originals, by project, id and revision.
+  objects: {}
   # The folders of the shared projects and what is of each person.
   data: {}

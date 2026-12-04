@@ -1,7 +1,10 @@
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { ProjectText } from '@octo/domain'
+import { createS3OriginalStore } from '@octo/infrastructure'
 import { createPgAcquisitions, createPgProjectRules, createPgProjectTexts } from '@octo/persistence'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -179,5 +182,29 @@ describe('the texts of the projects in Postgres', () => {
       /no shared project/,
     )
     expect(() => importArgumentsOf(['--project', 'borea'])).toThrow(/usage/)
+  })
+
+  it('keeps the files that are not texts in the storage of the originals', async () => {
+    const env = fileURLToPath(new URL('../../../.env.local', import.meta.url))
+    if (existsSync(env)) process.loadEnvFile(env)
+    const endpoint = process.env.OCTO_TEST_S3_URL
+    if (!endpoint) throw new Error('This test needs OCTO_TEST_S3_URL: run `pnpm db:setup`')
+    const originals = createS3OriginalStore({
+      endpoint,
+      region: 'us-east-1',
+      bucket: 'octo-test',
+      accessKey: 'octo-test',
+      secretKey: 'octo-test-only',
+    })
+    await mkdir(join(folder, 'allegati'), { recursive: true })
+    await writeFile(join(folder, 'allegati/sal.xlsx'), new Uint8Array([80, 75, 3, 4]))
+    const args = importArgumentsOf(['--project', 'borea', '--folder', folder])
+    const done = await importFolderInto(database.db, args, originals)
+    expect(done.originals).toBe(1)
+    expect(reportLines(done)).toContain("Originali nell'archivio: 1.")
+    expect(await originals.list('borea')).toEqual([
+      { id: 'allegati/sal.xlsx', revision: 1, size: 4 },
+    ])
+    expect([...((await originals.get('borea', 'allegati/sal.xlsx')) ?? [])]).toEqual([80, 75, 3, 4])
   })
 })

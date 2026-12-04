@@ -2,7 +2,13 @@
 // contract as the Postgres adapters, with a plain search on words in place of the full text one.
 
 import type { StoredText, TextPassage } from '@octo/domain'
-import type { ProjectRules, ProjectTexts, TextFilter, TextHit } from '../../src/index.ts'
+import type {
+  OriginalStore,
+  ProjectRules,
+  ProjectTexts,
+  TextFilter,
+  TextHit,
+} from '../../src/index.ts'
 
 type Kept = { text: StoredText; passages: TextPassage[]; content: string }
 
@@ -89,6 +95,43 @@ export function createMemoryRules(): ProjectRules {
     load: async (projectId) => rules.get(projectId) ?? '',
     save: async (projectId, text) => {
       rules.set(projectId, text)
+    },
+  }
+}
+
+/** The originals in memory: one entry per revision, the same content is not a new one. */
+export function createMemoryOriginals(): OriginalStore & { keys(): string[] } {
+  const kept = new Map<string, Uint8Array[]>()
+  const keyOf = (projectId: string, id: string) => `${projectId}/${id}`
+  const same = (a: Uint8Array | undefined, b: Uint8Array) =>
+    a !== undefined && a.length === b.length && a.every((byte, at) => byte === b[at])
+  return {
+    keys: () => [...kept.keys()],
+    async put(projectId, id, bytes) {
+      const revisions = kept.get(keyOf(projectId, id)) ?? []
+      const unchanged = same(revisions.at(-1), bytes)
+      if (!unchanged) kept.set(keyOf(projectId, id), [...revisions, bytes])
+      return {
+        revision: unchanged ? revisions.length : revisions.length + 1,
+        sha256: '',
+        size: bytes.length,
+        outcome: unchanged ? 'unchanged' : revisions.length > 0 ? 'changed' : 'added',
+      }
+    },
+    async get(projectId, id, revision) {
+      const revisions = kept.get(keyOf(projectId, id)) ?? []
+      return revisions[(revision ?? revisions.length) - 1] ?? null
+    },
+    async list(projectId) {
+      return [...kept.entries()]
+        .filter(([key]) => key.startsWith(`${projectId}/`))
+        .flatMap(([key, revisions]) =>
+          revisions.map((bytes, at) => ({
+            id: key.slice(projectId.length + 1),
+            revision: at + 1,
+            size: bytes.length,
+          })),
+        )
     },
   }
 }

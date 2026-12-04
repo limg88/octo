@@ -1,5 +1,11 @@
-import { type EvidenceClass, type ProjectText, textOfFile } from '@octo/domain'
-import type { MemoryWriter, ProjectFiles, ProjectRules, ProjectTexts } from './ports.ts'
+import { type EvidenceClass, isUncitablePath, type ProjectText, textOfFile } from '@octo/domain'
+import type {
+  MemoryWriter,
+  OriginalStore,
+  ProjectFiles,
+  ProjectRules,
+  ProjectTexts,
+} from './ports.ts'
 
 /** What the PM wrote for the project in its folder, read once by the import. */
 export const PROJECT_RULES_FILE = 'CLAUDE.md'
@@ -15,8 +21,13 @@ export type TextMirrorDeps = {
   /** The project a folder of the server is of; null for any other folder. */
   projectOf: (folder: string) => string | null
   classesOf: ClassesOf
+  /** Where the originals go (spreadsheets, attachments); absent: they stay in the folder only. */
+  originals?: Pick<OriginalStore, 'put'>
   report?: (error: unknown) => void
 }
+
+/** An original worth keeping: what is never a source stays out, as for the texts. */
+const isOriginal = (path: string): boolean => !isUncitablePath(path)
 
 /**
  * What the readings of the server write, kept in Postgres too: each file that is a text of the
@@ -55,7 +66,13 @@ export function createTextMirror(deps: TextMirrorDeps) {
           await safely(() => keep(folder, path, content))
           return outcome
         },
-        writeBytes: (folder, path, bytes) => inner.writeBytes(folder, path, bytes),
+        async writeBytes(folder, path, bytes) {
+          await inner.writeBytes(folder, path, bytes)
+          const projectId = deps.projectOf(folder)
+          const originals = deps.originals
+          if (projectId === null || originals === undefined || !isOriginal(path)) return
+          await safely(() => originals.put(projectId, path, bytes))
+        },
         claim: (folder) => inner.claim(folder),
       }
     },
@@ -80,13 +97,17 @@ export type ImportReport = {
   unchanged: number
   /** By kind of text: how many texts the folder held. */
   byKind: Record<string, number>
+  /** Files kept as they are in the storage of the originals. */
+  originals: number
   rules: 'imported' | 'none'
   skipped: Array<{ path: string; reason: string }>
 }
 
 export type FolderImportDeps = {
-  files: Pick<ProjectFiles, 'under' | 'readText'>
+  files: Pick<ProjectFiles, 'under' | 'readText' | 'read'>
   texts: Pick<ProjectTexts, 'put'>
+  /** Where the files that are not texts go; absent: they are left out, and said. */
+  originals?: Pick<OriginalStore, 'put'>
   rules: Pick<ProjectRules, 'save'>
   classesOf: ClassesOf
 }
@@ -108,6 +129,7 @@ export function createFolderImport(deps: FolderImportDeps) {
       changed: 0,
       unchanged: 0,
       byKind: {},
+      originals: 0,
       rules: 'none',
       skipped: [],
     }
@@ -122,8 +144,17 @@ export function createFolderImport(deps: FolderImportDeps) {
       }
       const content = path.endsWith('.md') ? await deps.files.readText(folder, path) : null
       const found = content === null ? null : textOfFile(path, content)
+      if (found === null && deps.originals !== undefined && isOriginal(path)) {
+        report.originals += 1
+        if (!options.dryRun)
+          await deps.originals.put(projectId, path, await deps.files.read(folder, path))
+        continue
+      }
       if (found === null || found.kind !== 'text') {
-        report.skipped.push({ path, reason: found?.reason ?? 'not_text' })
+        report.skipped.push({
+          path,
+          reason: found?.reason ?? (isOriginal(path) ? 'not_text' : 'uncitable'),
+        })
         continue
       }
       report.byKind[found.text.kind] = (report.byKind[found.text.kind] ?? 0) + 1

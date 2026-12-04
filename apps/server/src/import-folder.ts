@@ -1,11 +1,17 @@
 // Brings the folder of a shared project into Postgres, once: its mails, meetings and texts of
 // documents with their class, and its rules. Idempotent; `--dry-run` writes nothing.
 // Usage: node apps/server/src/import-folder.ts --project <id> --folder <path> [--dry-run]
-// The database is OCTO_DATABASE_URL, as for the server.
+// The database is OCTO_DATABASE_URL, as for the server; the originals go to the storage of
+// OCTO_S3_URL when it is set, and are left out otherwise.
 import { parseArgs } from 'node:util'
-import { type ClassesOf, createFolderImport, type ImportReport } from '@octo/application'
+import {
+  type ClassesOf,
+  createFolderImport,
+  type ImportReport,
+  type OriginalStore,
+} from '@octo/application'
 import { EVIDENCE_CLASSES, type EvidenceClass } from '@octo/domain'
-import { createFsProjectFiles } from '@octo/infrastructure'
+import { createFsProjectFiles, createS3OriginalStore } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
   createPgProjectRules,
@@ -13,6 +19,7 @@ import {
   type OctoDatabase,
   openDatabase,
 } from '@octo/persistence'
+import { originalsConfigOf } from './config.ts'
 
 export type ImportArguments = { project: string; folder: string; dryRun: boolean }
 
@@ -49,6 +56,7 @@ export const classesFromRegister =
 export async function importFolderInto(
   db: OctoDatabase,
   args: ImportArguments,
+  originals: OriginalStore | null = null,
 ): Promise<ImportReport> {
   const known = await db
     .selectFrom('shared_project')
@@ -61,6 +69,7 @@ export async function importFolderInto(
     texts: createPgProjectTexts(db),
     rules: createPgProjectRules(db),
     classesOf: classesFromRegister(db),
+    ...(originals === null ? {} : { originals }),
   })(args.project, args.folder, { dryRun: args.dryRun })
 }
 
@@ -75,6 +84,7 @@ export function reportLines(report: ImportReport): string[] {
     ...(report.dryRun
       ? []
       : [`Nuovi ${report.added}, cambiati ${report.changed}, invariati ${report.unchanged}.`]),
+    `Originali nell'archivio: ${report.originals}.`,
     `Regole del progetto: ${report.rules === 'imported' ? 'importate' : 'nessuna'}.`,
     `Scartati ${report.skipped.length}:`,
     ...report.skipped.map(({ path, reason }) => `  ${path} (${reason})`),
@@ -87,9 +97,11 @@ if (import.meta.main) {
   const args = importArgumentsOf(process.argv.slice(2))
   const url = process.env[DATABASE_VARIABLE]
   if (!url) throw new Error(`${DATABASE_VARIABLE} is not set`)
+  const storage = originalsConfigOf(process.env)
   const db = openDatabase(url)
   try {
-    for (const line of reportLines(await importFolderInto(db, args))) console.log(line)
+    const originals = storage === null ? null : createS3OriginalStore(storage)
+    for (const line of reportLines(await importFolderInto(db, args, originals))) console.log(line)
   } finally {
     await db.destroy()
   }

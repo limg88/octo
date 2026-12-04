@@ -423,6 +423,29 @@ export interface ProjectRules {
   save(projectId: string, rules: string): Promise<void>
 }
 
+/** One original kept for a project: a revision of a file, by its id. */
+export type StoredOriginal = { id: string; revision: number; size: number }
+
+/** What putting an original did: a content already there is not a new revision. */
+export type OriginalPut = {
+  revision: number
+  sha256: string
+  size: number
+  outcome: 'added' | 'changed' | 'unchanged'
+}
+
+/**
+ * The originals of the projects (spreadsheets, attachments, documents as they arrived), kept in
+ * an object storage by project, id and revision. Their text, when they have one, is in the texts.
+ */
+export interface OriginalStore {
+  put(projectId: string, id: string, bytes: Uint8Array): Promise<OriginalPut>
+  /** The latest revision when none is said; null when there is none. */
+  get(projectId: string, id: string, revision?: number): Promise<Uint8Array | null>
+  /** Every revision of every original of the project, by id and revision. */
+  list(projectId: string): Promise<StoredOriginal[]>
+}
+
 /** The files of a project folder as the conversion needs them. Never leaves the folder. */
 export interface ProjectFiles {
   /** Files with one of the extensions, outside Octo's own folders and hidden ones. */

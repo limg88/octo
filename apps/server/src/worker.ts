@@ -12,6 +12,7 @@ import {
   createEnvelopeCipher,
   createFsProjectFiles,
   createFsRunViews,
+  createS3OriginalStore,
   locateClaude,
   startDeskServer,
 } from '@octo/infrastructure'
@@ -96,6 +97,7 @@ const sources =
         createEnvelopeCipher(config.sources.mainKey),
         config.sources.devEndpoints,
         config.sources.linked,
+        config.originals === null ? null : createS3OriginalStore(config.originals),
       )
 // The desk a question asks Brainy and Galley through: on this computer alone, opened to each
 // question with the tools of who asked and closed with it.

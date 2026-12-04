@@ -16,6 +16,7 @@ import {
   createTicketChanges,
   createTrackerSnapshots,
   type LinkedSources,
+  type OriginalStore,
   type QuestionTools,
   type SecretVault,
   type ServerReadings,
@@ -101,6 +102,7 @@ export function serverReadingsOf(
   cipher: SecretCipher,
   devEndpoints: DevEndpoints = {},
   linkedEndpoints: LinkedEndpoints = {},
+  originals: OriginalStore | null = null,
 ): ServerSources {
   const clock = { now: () => new Date() }
   const credentials = createPgSourceCredentials(db, cipher)
@@ -112,7 +114,8 @@ export function serverReadingsOf(
       return projectFolderOf(dataFolder, projectId) === folder ? projectId : null
     },
     classesOf: classesFromRegister(db),
-    report: (error) => console.error('a text of the project was not kept', error),
+    ...(originals === null ? {} : { originals }),
+    report: (error) => console.error('a text or an original of the project was not kept', error),
   })
   const files = mirror.files(createFsProjectFiles())
   const writer = mirror.writer(createFsMemoryWriter())

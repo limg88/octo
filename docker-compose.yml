@@ -1,5 +1,5 @@
-# A local Postgres used only by the tests of the DWSI connector: each test creates and drops its
-# own fake warehouse in it. Nothing of the app runs here.
+# What the tests need and nothing of the app: a Postgres, where each test creates and drops a
+# database of its own, and an S3-compatible storage for the originals, with test-only keys.
 services:
   test-db:
     image: postgres:17
@@ -16,3 +16,18 @@ services:
       retries: 30
     tmpfs:
       - /var/lib/postgresql/data
+  test-s3:
+    image: chrislusf/seaweedfs:4.56
+    command: server -dir=/data -s3 -s3.port=8333 -master.volumeSizeLimitMB=16 -volume.max=100
+    environment:
+      AWS_ACCESS_KEY_ID: octo-test
+      AWS_SECRET_ACCESS_KEY: octo-test-only
+    ports:
+      - '127.0.0.1:5461:8333'
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -s -o /dev/null http://127.0.0.1:8333/']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    tmpfs:
+      - /data

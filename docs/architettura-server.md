@@ -462,3 +462,12 @@ Dati aziendali già in tabella: `company_timesheet`, `company_orders`. Le regole
 - Lo stesso contenuto rimesso non crea una revisione; la classe di un testo segue quella dell'evidenza dello stesso file (anche quando la si cambia dalla pagina delle evidenze).
 - Le letture del server scrivono anche in Postgres attraverso uno specchio di `MemoryWriter` e `ProjectFiles.remove`: un errore del database non ferma la lettura.
 - Import una tantum: `node apps/server/src/import-folder.ts --project <id> --folder <cartella> [--dry-run]` con `OCTO_DATABASE_URL`; idempotente, riporta che cosa ha scartato e perché.
+
+
+### Originali nell'archivio (A14.5)
+
+- Porta `OriginalStore` (`put`, `get`, `list`): un oggetto per revisione, chiave `progetto/id/revisione` (id = percorso del file, codificato; revisione a sei cifre), con lo sha256 del contenuto nei metadati. Lo stesso contenuto rimesso non è una nuova revisione.
+- Adattatore S3 in `packages/infrastructure/src/storage/` con firma Signature Version 4 scritta nel progetto (nessun SDK) e indirizzi path-style; il bucket si crea alla prima scrittura.
+- Servizio: SeaweedFS 4.56 (`chrislusf/seaweedfs`, licenza Apache-2.0 dichiarata nell'etichetta OCI dell'immagine), servizio `objects` in `deploy/compose.yml`, credenziali da `OCTO_S3_ACCESS_KEY` e `OCTO_S3_SECRET_KEY`; il server e il worker lo raggiungono con `OCTO_S3_URL`. Senza indirizzo e chiavi gli originali restano solo nella cartella.
+- Vi scrivono l'import una tantum (i file che non sono testi, fuori dalle cartelle riservate) e le letture del server (ogni `writeBytes` nella cartella di un progetto, attraverso lo specchio).
+- Prove: `test-s3` in `docker-compose.yml` (porta 5461), avviato da `pnpm db:setup`.

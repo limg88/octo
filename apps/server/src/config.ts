@@ -19,6 +19,10 @@ const MAIN_KEY_BYTES = 32
 const MIN_PUBLISHER_KEY_CHARS = 32
 const isMainKey = (value: string): boolean => Buffer.from(value, 'base64').length === MAIN_KEY_BYTES
 
+const DEFAULT_S3_BUCKET = 'octo-originals'
+/** What SeaweedFS and most S3-compatible storages answer to when they have no regions. */
+const DEFAULT_S3_REGION = 'us-east-1'
+
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 /**
  * An address on this computer. A fake system stands in for a real one only here: an address
@@ -27,6 +31,15 @@ const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 const onThisComputer = z
   .url()
   .refine((address) => LOOPBACK_HOSTS.includes(new URL(address).hostname))
+
+/** The S3-compatible storage of the originals; without its address and keys none is kept. */
+const originalsSchema = z.object({
+  OCTO_S3_URL: z.url().optional(),
+  OCTO_S3_BUCKET: z.string().min(1).default(DEFAULT_S3_BUCKET),
+  OCTO_S3_REGION: z.string().min(1).default(DEFAULT_S3_REGION),
+  OCTO_S3_ACCESS_KEY: z.string().min(1).optional(),
+  OCTO_S3_SECRET_KEY: z.string().min(1).optional(),
+})
 
 /** What the server and the worker both read: the database, the folders, the budget of a person. */
 const commonSchema = z.object({
@@ -37,6 +50,7 @@ const commonSchema = z.object({
   /** What a person may spend on the model in a month, and what a run sets aside, in dollars. */
   OCTO_LLM_MONTHLY_CAP_USD: z.coerce.number().positive().default(DEFAULT_MONTHLY_CAP_USD),
   OCTO_LLM_RESERVATION_USD: z.coerce.number().positive().default(DEFAULT_RESERVATION_USD),
+  ...originalsSchema.shape,
   /**
    * The main key the credentials of the sources are sealed with: 32 bytes in base64, from the
    * secret store of the host. Without it nobody can give a credential and no feed is read.
@@ -103,8 +117,18 @@ const workerSchema = commonSchema.extend({
   OCTO_READINGS_CRON: z.string().min(1).default(DEFAULT_READINGS_CRON),
 })
 
+/** Where the originals are kept; null: nowhere but the folder. */
+export type OriginalsAccess = {
+  endpoint: string
+  region: string
+  bucket: string
+  accessKey: string
+  secretKey: string
+} | null
+
 export type WorkerConfig = {
   engine: Engine
+  originals: OriginalsAccess
   databaseUrl: string
   dataFolder: string
   budget: UsageBudget
@@ -131,6 +155,7 @@ export type EngineAccess = {
 
 export type ServerConfig = {
   engine: EngineAccess
+  originals: OriginalsAccess
   databaseUrl: string
   budget: UsageBudget
   sources: SourcesAccess
@@ -176,6 +201,21 @@ const sourcesOf = (found: z.infer<typeof commonSchema>): SourcesAccess => ({
   },
 })
 
+const originalsOf = (found: z.infer<typeof originalsSchema>): OriginalsAccess =>
+  found.OCTO_S3_URL && found.OCTO_S3_ACCESS_KEY && found.OCTO_S3_SECRET_KEY
+    ? {
+        endpoint: found.OCTO_S3_URL,
+        region: found.OCTO_S3_REGION,
+        bucket: found.OCTO_S3_BUCKET,
+        accessKey: found.OCTO_S3_ACCESS_KEY,
+        secretKey: found.OCTO_S3_SECRET_KEY,
+      }
+    : null
+
+/** The storage of the originals alone, for the commands that need only that. */
+export const originalsConfigOf = (env: Record<string, string | undefined>): OriginalsAccess =>
+  originalsOf(read(originalsSchema, env, 'storage of the originals'))
+
 const budgetOf = (found: z.infer<typeof commonSchema>): UsageBudget => ({
   monthlyCapUsd: found.OCTO_LLM_MONTHLY_CAP_USD,
   reservationUsd: found.OCTO_LLM_RESERVATION_USD,
@@ -202,6 +242,7 @@ export function workerConfigOf(env: Record<string, string | undefined>): WorkerC
   const found = read(workerSchema, env, 'worker')
   return {
     engine: found.OCTO_ENGINE,
+    originals: originalsOf(found),
     databaseUrl: found.OCTO_DATABASE_URL,
     dataFolder: found.OCTO_DATA_FOLDER,
     budget: budgetOf(found),
@@ -226,6 +267,7 @@ export function serverConfigOf(env: Record<string, string | undefined>): ServerC
         .map((id) => id.trim())
         .filter((id) => id !== ''),
     },
+    originals: originalsOf(found),
     databaseUrl: found.OCTO_DATABASE_URL,
     budget: budgetOf(found),
     sources: sourcesOf(found),

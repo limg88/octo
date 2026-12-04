@@ -7,7 +7,11 @@ import {
   type MemoryWriter,
   PROJECT_RULES_FILE,
 } from '../src/index.ts'
-import { createMemoryRules, createMemoryTexts } from './support/memory-texts.ts'
+import {
+  createMemoryOriginals,
+  createMemoryRules,
+  createMemoryTexts,
+} from './support/memory-texts.ts'
 
 const MAIL = `---
 tipo: "email"
@@ -30,6 +34,7 @@ const CONTRACT_TEXT = '_octo/testo/contratti/aurora.pdf.md'
 
 const folderOf = (files: Record<string, string>) => ({
   under: async () => Object.keys(files).sort(),
+  read: async (_folder: string, path: string) => new TextEncoder().encode(files[path] ?? ''),
   readText: async (_folder: string, path: string) => files[path] ?? null,
 })
 
@@ -46,6 +51,7 @@ describe('the import of a project folder into the texts of the server', () => {
     [CONTRACT_TEXT]: '## Pagina 4\n\nArt. 9 — penale.',
     '_octo/riunioni/2026-11-10_kickoff_1a2b/_meta.md': 'id: "x"',
     '_octo/.riservato/costi.md': 'costi',
+    '_octo/.riservato/tariffe.xlsx': 'tariffe',
     'contratti/aurora.pdf': '%PDF',
   }
 
@@ -66,6 +72,7 @@ describe('the import of a project folder into the texts of the server', () => {
     })
     expect(report.skipped.map(({ path, reason }) => `${path}: ${reason}`).sort()).toEqual([
       '_octo/.riservato/costi.md: uncitable',
+      '_octo/.riservato/tariffe.xlsx: uncitable',
       '_octo/riunioni/2026-11-10_kickoff_1a2b/_meta.md: meeting_meta',
       'contratti/aurora.pdf: not_text',
     ])
@@ -98,6 +105,28 @@ describe('the import of a project folder into the texts of the server', () => {
       added: 0,
       unchanged: 3,
     })
+  })
+
+  it('keeps the files that are not texts as originals, and never what is private', async () => {
+    const originals = createMemoryOriginals()
+    const run = createFolderImport({
+      files: folderOf(files),
+      texts: createMemoryTexts(),
+      rules: createMemoryRules(),
+      originals,
+      classesOf: classes(),
+    })
+    expect(await run('aurora', '/dati/aurora', { dryRun: true })).toMatchObject({ originals: 1 })
+    expect(originals.keys()).toEqual([])
+    const done = await run('aurora', '/dati/aurora', { dryRun: false })
+    expect(done.originals).toBe(1)
+    expect(done.skipped.map(({ path }) => path)).not.toContain('contratti/aurora.pdf')
+    expect(originals.keys()).toEqual(['aurora/contratti/aurora.pdf'])
+    expect(
+      new TextDecoder().decode(
+        (await originals.get('aurora', 'contratti/aurora.pdf')) ?? new Uint8Array(),
+      ),
+    ).toBe('%PDF')
   })
 
   it('cuts rules too long for a prompt, and says when there are none', async () => {
@@ -168,6 +197,24 @@ describe('the texts the readings of the server write', () => {
     expect(reported).toEqual([])
   })
 
+  it('keeps the originals the readings write, for the projects only, never what is private', async () => {
+    const originals = createMemoryOriginals()
+    const writer = createTextMirror({
+      texts: createMemoryTexts(),
+      projectOf: (folder) => (folder === '/dati/projects/aurora' ? 'aurora' : null),
+      classesOf: classes(),
+      originals,
+    }).writer(inner())
+    const xlsx = new Uint8Array([1, 2, 3])
+    await writer.writeBytes('/dati/projects/aurora', 'allegati/sal.xlsx', xlsx)
+    await writer.writeBytes('/dati/projects/aurora', '_octo/.riservato/costi.xlsx', xlsx)
+    await writer.writeBytes('/altrove', 'allegati/sal.xlsx', xlsx)
+    expect(originals.keys()).toEqual(['aurora/allegati/sal.xlsx'])
+    expect(await originals.list('aurora')).toEqual([
+      { id: 'allegati/sal.xlsx', revision: 1, size: 3 },
+    ])
+  })
+
   it('stops no reading when a text cannot be kept', async () => {
     const reported: unknown[] = []
     const mirror = createTextMirror({
@@ -181,11 +228,17 @@ describe('the texts the readings of the server write', () => {
       },
       projectOf: () => 'aurora',
       classesOf: classes(),
+      originals: {
+        put: async () => {
+          throw new Error('storage down')
+        },
+      },
       report: (error) => reported.push(error),
     })
     await mirror.writer(inner()).write('/d', REPORT, '# K')
+    await mirror.writer(inner()).writeBytes('/d', 'sal.xlsx', new Uint8Array())
     await mirror.files({ remove: async (_f: string, _p: string) => {} }).remove('/d', REPORT)
-    expect(reported).toHaveLength(2)
+    expect(reported).toHaveLength(3)
   })
 })
 
