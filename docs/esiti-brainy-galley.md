@@ -11,6 +11,18 @@ Stato: **da fare**. Questo documento dice come fare la prova e dove scriverne l'
 | I progetti DEEM e Petrolvalves importati sul web | tu | da zero, come deciso il 4/12/2026 |
 | Docker acceso per i test con Postgres | tu | `pnpm db:setup` |
 
+## In locale
+
+Per provare senza il server vero: un server di Octo su questo computer, con accesso aziendale finto, database e cartella propri, un progetto condiviso vuoto. Di vero c'è solo ciò che colleghi da «Fonti»: Brainy e Galley. Il worker non parte: niente letture pianificate, nessun modello chiamato (quindi «Chiedi» e la chiusura del giorno non si provano così).
+
+```bash
+pnpm db:setup
+pnpm --filter @octo/web build
+node deploy/prove/brainy-galley.ts "DEEM"
+```
+
+Apri `http://localhost:8090`, entra, vai su «Fonti» del progetto. Ctrl-C chiude e butta il database: i collegamenti vanno rifatti a ogni avvio. `OCTO_PORT`, `OCTO_BRAINY_URL` e `OCTO_GALLEY_URL` cambiano porta e indirizzi.
+
 ## Ordine della prova
 
 1. **`move_page` su `demo-integration`** (verifica A13.2). Una riga di prova con tutte le proprietà e una sottopagina «Transcript: …», spostata in una collection creata con `like`. Se perde proprietà, id o sottopagina, lo smistamento non si usa: ci si ferma qui.
@@ -31,10 +43,15 @@ curl -s -X POST -H "authorization: Bearer $T" -H 'content-type: application/json
 
 | # | Passo | Data | Esito | Note |
 |---|---|---|---|---|
-| 1 | `move_page` su `demo-integration` | | | |
-| 2 | Login vero a Brainy e Galley | | | |
-| 3 | Spazio del cliente e che cosa vede un altro PM | | | |
+| 1 | `move_page` su `demo-integration` | | non fatta | saltata: si è passati allo smistamento vero (punto 5), che ne dà l'esito |
+| 2 | Login vero a Brainy e Galley | 4/12/2026 | riuscito | in locale, ritorno su `http://localhost:8090/links/<servizio>/callback`; rinnovo dopo un'ora non ancora provato |
+| 3 | Spazio del cliente e che cosa vede un altro PM | 4/12/2026 | spazio creato | spazio «DEEM» con collection «DEEM» nel workspace Octo; che cosa vede un utente del solo gruppo: da provare |
 | 4 | Prova a vuoto: righe elencate e righe che non dovevano esserci | | | |
-| 5 | Smistamento vero; Logbook dopo lo smistamento | | | |
+| 5 | Smistamento vero; Logbook dopo lo smistamento | 4/12/2026 | riuscito, contenuto da rivedere | Primo giro alle 15:41: 117 righe spostate in circa 10 secondi. Secondo giro alle 15:48: altre 3, fra cui una che alle 15:4x era nell'archivio con `Project` = Fincantieri. Ora 120 righe nello spazio, tutte con `Project` = DEEM; nell'archivio ne restano 75, nessuna DEEM, Viking, SRtP o Fincantieri. Id, proprietà, resoconto e sottopagina della trascrizione conservati (due righe lette per intero). Dai titoli, 9 parlano di Viking, 17 di SRtP, 8 di Fincantieri, 1 di Octo: se stanno sotto DEEM lo decide il PM. Logbook dopo lo smistamento: da provare |
 | 6 | Lettura: riunioni entrate, scartate, tempi | | | |
 | 7 | Galley: documenti letti, citazioni | | | |
+
+## Trovato durante la prova
+
+- **Sottopagina «Transcript: …»: c'è solo sulle riunioni più recenti** (4/12/2026). Su 9 riunioni lette da Brainy con `list_pages`: le 4 registrate il 4/12 dalle 11:32 in poi ce l'hanno (11:32, 11:59, 12:46, 15:01), le 5 precedenti no (fra cui 08:56, 09:34 e 09:48 dello stesso giorno). Inferenza: Logbook ha cominciato a pubblicarla la mattina del 4/12; le riunioni più vecchie non hanno trascrizione da leggere.
+- **Lo spostamento conserva la sottopagina**: le due riunioni spostate che l'avevano (11:32 e 15:01) ce l'hanno ancora nello spazio. Titolo e tipo sono quelli che Octo cerca (`Transcript: …`, `page`); che Octo la legga davvero in «Chiedi» non è provato, perché in locale il worker non parte.
