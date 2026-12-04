@@ -39,8 +39,6 @@ const PROJECT_ID = 'prova'
 const WORKER_FLAG = '--worker'
 /** Once a year: the worker of the trial reads nothing on its own. */
 const NO_SCHEDULED_READINGS = '0 0 1 1 *'
-/** What the worker asks for when a subscription pays: not a credential, the wrapper ignores it. */
-const NO_PROVIDER_KEY = 'prova-con-abbonamento'
 
 const root = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url))
 const port = Number(process.env.OCTO_PORT ?? DEFAULT_PORT)
@@ -65,10 +63,11 @@ async function modelAccess(): Promise<{ paidBy: string; env: Record<string, stri
   if (!token) return null
   return {
     paidBy: 'il tuo abbonamento (OCTO_LLM_OAUTH_TOKEN)',
+    // A run is given the key of the provider and nothing else of the worker: the token travels
+    // as that key, and the wrapper hands it to Claude Code as the sign-in of the subscription.
     env: {
-      OCTO_LLM_API_KEY: NO_PROVIDER_KEY,
-      OCTO_LLM_OAUTH_TOKEN: token,
-      OCTO_CLAUDE_PATH: root('deploy/prove/claude-subscription.sh'),
+      OCTO_LLM_API_KEY: token,
+      OCTO_CLAUDE_PATH: root('deploy/prove/claude-subscription-worker.sh'),
     },
   }
 }
