@@ -25,10 +25,15 @@ describe('the texts of a project, from the files of its folder', () => {
       kind: 'text',
       text: {
         kind: 'mail',
-        id: '<m-1@cliente.example>',
+        // The file, not the Message-ID: the sender chooses that one, and could take another's.
+        id: 'posta/2026-11/2026-11-20_0930_penali.md',
         title: 'Penali del contratto',
         at: '2026-11-20T09:30:00.000Z',
-        meta: { from: 'Marco Neri <marco@cliente.example>', to: 'Paola Verdi <pm@example.test>' },
+        meta: {
+          from: 'Marco Neri <marco@cliente.example>',
+          to: 'Paola Verdi <pm@example.test>',
+          messageId: '<m-1@cliente.example>',
+        },
       },
     })
     // Its header is said in the text's fields, not searched as words.

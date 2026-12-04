@@ -141,11 +141,17 @@ export function textOfFile(path: string, content: string): FileText {
       kind: 'text',
       text: {
         kind: 'mail',
-        id: mail.id,
+        // The file names a mail: its Message-ID is chosen by the sender, and could be another's.
+        id: path,
         title: mail.subject,
         at: mail.date,
         path,
-        meta: { from: mail.from, to: mail.to, ...(mail.cc ? { cc: mail.cc } : {}) },
+        meta: {
+          from: mail.from,
+          to: mail.to,
+          messageId: mail.id,
+          ...(mail.cc ? { cc: mail.cc } : {}),
+        },
       },
       passages: chunkText(content.replace(FRONT_MATTER, '')),
     }

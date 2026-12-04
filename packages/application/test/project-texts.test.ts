@@ -90,7 +90,7 @@ describe('the import of a project folder into the texts of the server', () => {
     expect(await rules.load('aurora')).toBe('Dai sempre del lei al cliente.')
     const contract = await texts.read('aurora', 'document', 'contratti/aurora.pdf')
     expect(contract?.text).toMatchObject({ class: 'cliente', revision: 1, path: CONTRACT_TEXT })
-    expect((await texts.read('aurora', 'mail', '<m-1@cliente.example>'))?.text.class).toBe(
+    expect((await texts.read('aurora', 'mail', 'posta/2026-11/penali.md'))?.text.class).toBe(
       'interna',
     )
     // Again: nothing changed, nothing is a new revision.
