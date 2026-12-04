@@ -376,6 +376,60 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  '0012_project_texts_and_rules': {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .alterTable('shared_project')
+        .addColumn('rules', 'text', (column) => column.notNull().defaultTo(''))
+        .execute()
+      await db.schema
+        .createTable('project_text')
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('kind', 'text', (column) => column.notNull())
+        .addColumn('id', 'text', (column) => column.notNull())
+        .addColumn('revision', 'integer', (column) => column.notNull())
+        .addColumn('sha256', 'text', (column) => column.notNull())
+        .addColumn('title', 'text', (column) => column.notNull())
+        .addColumn('class', 'text', (column) => column.notNull())
+        .addColumn('at', 'timestamptz')
+        .addColumn('url', 'text')
+        .addColumn('path', 'text', (column) => column.notNull())
+        .addColumn('meta', 'jsonb', (column) => column.notNull())
+        .addPrimaryKeyConstraint('project_text_pk', ['project_id', 'kind', 'id'])
+        .execute()
+      await db.schema
+        .createIndex('project_text_path')
+        .on('project_text')
+        .columns(['project_id', 'path'])
+        .execute()
+      await db.schema
+        .createTable('project_passage')
+        .addColumn('project_id', 'text', (column) => column.notNull())
+        .addColumn('kind', 'text', (column) => column.notNull())
+        .addColumn('id', 'text', (column) => column.notNull())
+        .addColumn('part', 'integer', (column) => column.notNull())
+        .addColumn('page_from', 'integer')
+        .addColumn('page_to', 'integer')
+        .addColumn('second_from', 'integer')
+        .addColumn('second_to', 'integer')
+        .addColumn('text', 'text', (column) => column.notNull())
+        .addColumn('words', sql`tsvector`, (column) =>
+          column.generatedAlwaysAs(sql`to_tsvector('italian', text)`).stored(),
+        )
+        .addPrimaryKeyConstraint('project_passage_pk', ['project_id', 'kind', 'id', 'part'])
+        .addForeignKeyConstraint(
+          'project_passage_text',
+          ['project_id', 'kind', 'id'],
+          'project_text',
+          ['project_id', 'kind', 'id'],
+          (constraint) => constraint.onDelete('cascade'),
+        )
+        .execute()
+      await sql`CREATE INDEX project_passage_words ON project_passage USING gin (words)`.execute(db)
+    },
+  },
 }
 
 /** Brings the tables to what this version of the server expects; throws when a step fails. */

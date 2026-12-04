@@ -1,0 +1,154 @@
+import { EXTRACTED_TEXT_FOLDER } from './extracted-document.ts'
+import { parseMailDocument } from './mail/document.ts'
+import { MEETING_REPORT_FILE, MEETING_TRANSCRIPT_FILE, MEETINGS_FOLDER } from './meetings/model.ts'
+import { isUncitablePath } from './question.ts'
+import type { EvidenceClass } from './run-reach.ts'
+
+/**
+ * What the server keeps of a project as text, in place of the files of its folder: mails, the
+ * reports and the transcripts of meetings, the text of documents. Searched, read and cited
+ * through the tools of a run, never as files.
+ */
+export const TEXT_KINDS = ['mail', 'meeting', 'transcript', 'document'] as const
+export type TextKind = (typeof TEXT_KINDS)[number]
+
+/** A range of pages, or of seconds of a recording. */
+export type TextRange = { from: number; to: number }
+
+/** One piece of a text, as it is searched and given to a run. */
+export type TextPassage = {
+  /** Its place in the text, from 0. */
+  part: number
+  pages: TextRange | null
+  seconds: TextRange | null
+  text: string
+}
+
+/** One text of a project, as it is kept: what it is, who may see it, where it came from. */
+export type ProjectText = {
+  kind: TextKind
+  id: string
+  title: string
+  /** Who it may be shown to: a result for the client reads only what is `cliente`. */
+  class: EvidenceClass
+  /** When it was written or held; null when it does not say. */
+  at: string | null
+  /** Where it opens, in the service it was read from; null: nowhere outside Octo. */
+  url: string | null
+  /** The file of the folder it was read from, or would have been written to: its class is that file's. */
+  path: string
+  /** What else is known of it, in words: sender, participants, the document it is the text of. */
+  meta: Record<string, string>
+}
+
+/** A text as it is kept, with its revision: a text that changes is a new revision. */
+export type StoredText = ProjectText & { revision: number }
+
+/** What a file of a project folder is as a text of the server; why not, when it is none. */
+export type FileText =
+  | { kind: 'text'; text: Omit<ProjectText, 'class' | 'url'>; passages: TextPassage[] }
+  | { kind: 'skipped'; reason: 'uncitable' | 'not_text' | 'meeting_meta' | 'not_known' }
+
+/** The longest passage: what one search gives back stays small enough for a run. */
+export const MAX_PASSAGE_CHARS = 4000
+const PAGE_HEADING = /^## Pagina (\d+)\s*$/m
+const MARKDOWN = '.md'
+/** The header of a mail: what it says is in the fields of the text, not in its words. */
+const FRONT_MATTER = /^---\n[\s\S]*?\n---\n/
+
+/** A text in passages no longer than the most, cut at a paragraph when it can be. */
+export function chunkText(text: string, max = MAX_PASSAGE_CHARS): TextPassage[] {
+  const passages: TextPassage[] = []
+  let rest = text.trim()
+  while (rest !== '') {
+    let cut = rest.length <= max ? rest.length : rest.lastIndexOf('\n\n', max)
+    if (cut <= 0) cut = Math.min(max, rest.length)
+    passages.push({
+      part: passages.length,
+      pages: null,
+      seconds: null,
+      text: rest.slice(0, cut).trim(),
+    })
+    rest = rest.slice(cut).trim()
+  }
+  return passages
+}
+
+/**
+ * The text extracted from a document, by page: Octo writes `## Pagina N` before each. Without
+ * pages, in passages of the usual length; a long page is cut, and keeps its number.
+ */
+export function pagedPassages(text: string): TextPassage[] {
+  const parts = text.split(/^(?=## Pagina \d+\s*$)/m)
+  if (!parts.some((part) => PAGE_HEADING.test(part))) return chunkText(text)
+  const passages: TextPassage[] = []
+  for (const part of parts) {
+    const page = Number(PAGE_HEADING.exec(part)?.[1] ?? Number.NaN)
+    const body = part.replace(PAGE_HEADING, '').trim()
+    if (body === '') continue
+    for (const piece of chunkText(body)) {
+      passages.push({
+        ...piece,
+        part: passages.length,
+        pages: Number.isNaN(page) ? null : { from: page, to: page },
+      })
+    }
+  }
+  return passages
+}
+
+const nameOf = (path: string): string => path.split('/').at(-1) ?? path
+const titleOf = (text: string, fallback: string): string =>
+  /^#\s+(.+)$/m.exec(text)?.[1]?.trim() || fallback
+
+/**
+ * What a file of the folder is as a text: a mail, the report or the transcript of a meeting, the
+ * text of a document. What is never a source stays out, as on the desktop.
+ */
+export function textOfFile(path: string, content: string): FileText {
+  if (isUncitablePath(path)) return { kind: 'skipped', reason: 'uncitable' }
+  if (!path.endsWith(MARKDOWN)) return { kind: 'skipped', reason: 'not_text' }
+  if (path.startsWith(`${MEETINGS_FOLDER}/`)) {
+    const [folder, file] = path.slice(MEETINGS_FOLDER.length + 1).split('/')
+    if (!folder || (file !== MEETING_REPORT_FILE && file !== MEETING_TRANSCRIPT_FILE)) {
+      return { kind: 'skipped', reason: 'meeting_meta' }
+    }
+    const kind = file === MEETING_REPORT_FILE ? 'meeting' : 'transcript'
+    return {
+      kind: 'text',
+      text: { kind, id: folder, title: titleOf(content, folder), at: null, path, meta: {} },
+      passages: chunkText(content),
+    }
+  }
+  if (path.startsWith(`${EXTRACTED_TEXT_FOLDER}/`)) {
+    const source = path.slice(EXTRACTED_TEXT_FOLDER.length + 1, -MARKDOWN.length)
+    return {
+      kind: 'text',
+      text: {
+        kind: 'document',
+        id: source,
+        title: titleOf(content, nameOf(source)),
+        at: null,
+        path,
+        meta: { source },
+      },
+      passages: pagedPassages(content),
+    }
+  }
+  const mail = parseMailDocument(path, content)
+  if (mail) {
+    return {
+      kind: 'text',
+      text: {
+        kind: 'mail',
+        id: mail.id,
+        title: mail.subject,
+        at: mail.date,
+        path,
+        meta: { from: mail.from, to: mail.to, ...(mail.cc ? { cc: mail.cc } : {}) },
+      },
+      passages: chunkText(content.replace(FRONT_MATTER, '')),
+    }
+  }
+  return { kind: 'skipped', reason: 'not_known' }
+}

@@ -12,6 +12,7 @@ import {
   createReadings,
   createServerReadings,
   createTeam,
+  createTextMirror,
   createTicketChanges,
   createTrackerSnapshots,
   type LinkedSources,
@@ -43,6 +44,7 @@ import {
 import {
   createPgAcquisitions,
   createPgMemberships,
+  createPgProjectTexts,
   createPgReadingLog,
   createPgServiceLinks,
   createPgSharedProjects,
@@ -51,6 +53,7 @@ import {
   type OctoDatabase,
   type SecretCipher,
 } from '@octo/persistence'
+import { classesFromRegister } from './import-folder.ts'
 import { contentsFolderOf, projectFolderOf, projectOnServer } from './today.ts'
 
 /** What the server does with the sources of the projects: it reads them, and changes one thing. */
@@ -101,14 +104,23 @@ export function serverReadingsOf(
 ): ServerSources {
   const clock = { now: () => new Date() }
   const credentials = createPgSourceCredentials(db, cipher)
-  const files = createFsProjectFiles()
-  const writer = createFsMemoryWriter()
+  const projectIdOf = (folder: string): string => decodeURIComponent(basename(folder))
+  const mirror = createTextMirror({
+    texts: createPgProjectTexts(db),
+    projectOf: (folder) => {
+      const projectId = projectIdOf(folder)
+      return projectFolderOf(dataFolder, projectId) === folder ? projectId : null
+    },
+    classesOf: classesFromRegister(db),
+    report: (error) => console.error('a text of the project was not kept', error),
+  })
+  const files = mirror.files(createFsProjectFiles())
+  const writer = mirror.writer(createFsMemoryWriter())
   const stored = createFsSourceSettings()
   const reader = createConnectorFeedReader({ devEndpoints })
   const indexes = createFsFeedIndexes()
   const shared = createFsSharedReadings()
   const states = createJsonSourceStates(join(dataFolder, STATES_FOLDER))
-  const projectIdOf = (folder: string): string => decodeURIComponent(basename(folder))
   const contents = createFsEvidenceContents({
     projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
     contentsFolder: (projectId) => contentsFolderOf(dataFolder, projectId),

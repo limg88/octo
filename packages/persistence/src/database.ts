@@ -9,6 +9,8 @@ export type Database = {
     codes: string[]
     /** The business unit the project is of, as its owner named it. */
     bu: string | null
+    /** The rules the PM wrote for the project, in the prompt of every run of the server engine. */
+    rules: Generated<string>
     created_at: Generated<Date>
   }
   /** Who manages a project code of the project in the company system, by address. */
@@ -214,6 +216,33 @@ export type Database = {
     action: string
     project_id: string | null
     outcome: string
+  }
+  /** A text of a project (a mail, a meeting, the text of a document), at its last revision. */
+  project_text: {
+    project_id: string
+    kind: string
+    id: string
+    revision: number
+    sha256: string
+    title: string
+    class: string
+    at: Date | null
+    url: string | null
+    path: string
+    meta: unknown
+  }
+  /** One piece of a text, with its words for the full text search. */
+  project_passage: {
+    project_id: string
+    kind: string
+    id: string
+    part: number
+    page_from: number | null
+    page_to: number | null
+    second_from: number | null
+    second_to: number | null
+    text: string
+    words: Generated<string>
   }
   /** How the server engine reaches the model: one row, never the credential of the provider. */
   engine_settings: { id: string; settings: unknown; updated_by: string; updated_at: Date }

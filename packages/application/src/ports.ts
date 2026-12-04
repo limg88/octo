@@ -19,6 +19,7 @@ import type {
   DraftAnswer,
   Evidence,
   EvidenceChange,
+  EvidenceClass,
   EvidencePart,
   Extraction,
   FeedChoices,
@@ -53,6 +54,7 @@ import type {
   Project,
   ProjectEconomics,
   ProjectTeam,
+  ProjectText,
   QuestionRecord,
   Reader,
   RedTeamReport,
@@ -72,6 +74,9 @@ import type {
   SourceState,
   SourcesConfig,
   StarterFile,
+  StoredText,
+  TextKind,
+  TextPassage,
   TicketChange,
   TicketEvent,
   TodayFacts,
@@ -369,6 +374,53 @@ export interface TextExtractor {
   /** The name and version written in every text, so a new version converts again. */
   readonly version: string
   extract(bytes: Uint8Array, fileName: string): Promise<Extraction>
+}
+
+/** A passage found, with the text it is of. */
+export type TextHit = { text: StoredText; passage: TextPassage }
+
+/** Which texts a reading may see: by class (a result for the client: `cliente` only). */
+export type TextFilter = {
+  classes?: readonly EvidenceClass[] | undefined
+  limit?: number | undefined
+}
+
+/**
+ * What the server keeps of a project as text, in place of its folder: searched with the full
+ * text search of the database, read whole, never written by a run of the model.
+ */
+export interface ProjectTexts {
+  /** Keeps a text: the same content is the same revision, another is the next one. */
+  put(
+    projectId: string,
+    text: ProjectText,
+    passages: readonly TextPassage[],
+  ): Promise<{ revision: number; outcome: 'added' | 'changed' | 'unchanged' }>
+  search(
+    projectId: string,
+    kinds: readonly TextKind[],
+    query: string,
+    filter?: TextFilter,
+  ): Promise<TextHit[]>
+  read(
+    projectId: string,
+    kind: TextKind,
+    id: string,
+    filter?: TextFilter,
+  ): Promise<{ text: StoredText; passages: TextPassage[] } | null>
+  /** The texts of a kind, the most recent first. */
+  list(projectId: string, kind: TextKind, filter?: TextFilter): Promise<StoredText[]>
+  /** Forgets the texts read from a file of the folder; how many there were. */
+  removeByPath(projectId: string, path: string): Promise<number>
+  /** Says who the texts of a file may be shown to; how many there were. */
+  classify(projectId: string, path: string, as: EvidenceClass): Promise<number>
+}
+
+/** The rules the PM wrote for a project, in place of the CLAUDE.md of its folder. */
+export interface ProjectRules {
+  /** Empty when there are none. */
+  load(projectId: string): Promise<string>
+  save(projectId: string, rules: string): Promise<void>
 }
 
 /** The files of a project folder as the conversion needs them. Never leaves the folder. */

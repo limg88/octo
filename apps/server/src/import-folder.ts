@@ -1,0 +1,96 @@
+// Brings the folder of a shared project into Postgres, once: its mails, meetings and texts of
+// documents with their class, and its rules. Idempotent; `--dry-run` writes nothing.
+// Usage: node apps/server/src/import-folder.ts --project <id> --folder <path> [--dry-run]
+// The database is OCTO_DATABASE_URL, as for the server.
+import { parseArgs } from 'node:util'
+import { type ClassesOf, createFolderImport, type ImportReport } from '@octo/application'
+import { EVIDENCE_CLASSES, type EvidenceClass } from '@octo/domain'
+import { createFsProjectFiles } from '@octo/infrastructure'
+import {
+  createPgAcquisitions,
+  createPgProjectRules,
+  createPgProjectTexts,
+  type OctoDatabase,
+  openDatabase,
+} from '@octo/persistence'
+
+export type ImportArguments = { project: string; folder: string; dryRun: boolean }
+
+/** The arguments of the command, or an error that says how to call it. */
+export function importArgumentsOf(args: readonly string[]): ImportArguments {
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      project: { type: 'string' },
+      folder: { type: 'string' },
+      'dry-run': { type: 'boolean', default: false },
+    },
+    strict: true,
+  })
+  if (!values.project || !values.folder) {
+    throw new Error('usage: import-folder.ts --project <id> --folder <path> [--dry-run]')
+  }
+  return { project: values.project, folder: values.folder, dryRun: values['dry-run'] }
+}
+
+const isClass = (value: string | undefined): value is EvidenceClass =>
+  EVIDENCE_CLASSES.includes(value as EvidenceClass)
+
+/** Who each file may be shown to, as the register of the project says. */
+export const classesFromRegister =
+  (db: OctoDatabase): ClassesOf =>
+  async (projectId) =>
+    new Map(
+      (await createPgAcquisitions(db).register(projectId)).flatMap((evidence) =>
+        isClass(evidence.class) ? [[evidence.path, evidence.class] as const] : [],
+      ),
+    )
+
+export async function importFolderInto(
+  db: OctoDatabase,
+  args: ImportArguments,
+): Promise<ImportReport> {
+  const known = await db
+    .selectFrom('shared_project')
+    .select('id')
+    .where('id', '=', args.project)
+    .executeTakeFirst()
+  if (!known) throw new Error(`no shared project ${args.project}: create it first`)
+  return createFolderImport({
+    files: createFsProjectFiles(),
+    texts: createPgProjectTexts(db),
+    rules: createPgProjectRules(db),
+    classesOf: classesFromRegister(db),
+  })(args.project, args.folder, { dryRun: args.dryRun })
+}
+
+/** The report as a person reads it, in Italian. */
+export function reportLines(report: ImportReport): string[] {
+  const kinds = Object.entries(report.byKind)
+    .map(([kind, count]) => `${kind} ${count}`)
+    .join(', ')
+  return [
+    report.dryRun ? 'Prova a secco: nulla è stato scritto.' : 'Import eseguito.',
+    `Testi trovati: ${kinds || 'nessuno'}.`,
+    ...(report.dryRun
+      ? []
+      : [`Nuovi ${report.added}, cambiati ${report.changed}, invariati ${report.unchanged}.`]),
+    `Regole del progetto: ${report.rules === 'imported' ? 'importate' : 'nessuna'}.`,
+    `Scartati ${report.skipped.length}:`,
+    ...report.skipped.map(({ path, reason }) => `  ${path} (${reason})`),
+  ]
+}
+
+const DATABASE_VARIABLE = 'OCTO_DATABASE_URL'
+
+if (import.meta.main) {
+  const args = importArgumentsOf(process.argv.slice(2))
+  const url = process.env[DATABASE_VARIABLE]
+  if (!url) throw new Error(`${DATABASE_VARIABLE} is not set`)
+  const db = openDatabase(url)
+  try {
+    for (const line of reportLines(await importFolderInto(db, args))) console.log(line)
+  } finally {
+    await db.destroy()
+  }
+}

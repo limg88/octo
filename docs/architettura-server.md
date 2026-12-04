@@ -440,4 +440,25 @@ Scelte tecniche:
 
 ### Inventario dei casi d'uso con `projectFolder`
 
-Si completa in A14.4.
+Fatto in A14.4, sul codice del 4/12/2026. Per ciascuno: che cosa legge o scrive nella cartella e dove andrà.
+
+| Caso d'uso (`packages/application/src/`) | Usa la cartella per | Dove va |
+|---|---|---|
+| `today.ts` | leggere posta, settimana e previsionale (`readText`, `under`); `checkCitation` sulle evidenze | testi in `project_text` (A14.4), strumenti del banco (A14.6) |
+| `deliverables.ts`, `shared-deliverables.ts` | leggere le fonti citate, scrivere i file del deliverable | i deliverable del server sono già in `shared_record`; le fonti dagli strumenti (A14.6–A14.7) |
+| `scripted.ts` | script e file di lavoro | calcoli nella sandbox (A14.8) |
+| `feeds.ts` | scrivere le letture (posta, riunioni, testi estratti) | scritte anche in `project_text` dallo specchio (A14.4); la cartella cade in A14.9 |
+| `shared-ask.ts`, `ask-question.ts` | viste ed evidenze lette come file | ricerca nei testi e strumenti (A14.6–A14.7) |
+| `ticket-ledger.ts` | leggere l'export dei ticket | `ticket_event` è già in Postgres |
+| `day-closing.ts`, `risks.ts` | `checkCitation` sulle evidenze lette | `checkDocumentCitation` sul registro della corsa (A14.3, A14.7) |
+| `projects.ts`, `retired-plans.ts` (13 usi), `glossary.ts`, `dashboard-advice.ts` | leggere file del progetto | testi e regole in Postgres, strumenti del banco (A14.6–A14.7) |
+
+Dati aziendali già in tabella: `company_timesheet`, `company_orders`. Le regole del progetto (`CLAUDE.md` della cartella) stanno nel campo `shared_project.rules`, al più 60.000 caratteri.
+
+### Testi del progetto in Postgres (A14.4)
+
+- Tabelle `project_text` (chiave progetto, tipo, id; revisione, sha256, titolo, classe, data, indirizzo, percorso d'origine, metadati) e `project_passage` (un passaggio con pagine o secondi, colonna `words` generata con `to_tsvector('italian', …)` e indice GIN). Tipi: `mail`, `meeting`, `transcript`, `document`.
+- La ricerca prende una qualunque delle parole della domanda (`plainto_tsquery` con OR) e ordina per `ts_rank`; il filtro per classe tiene fuori dai risultati per il cliente ciò che non è `cliente`.
+- Lo stesso contenuto rimesso non crea una revisione; la classe di un testo segue quella dell'evidenza dello stesso file (anche quando la si cambia dalla pagina delle evidenze).
+- Le letture del server scrivono anche in Postgres attraverso uno specchio di `MemoryWriter` e `ProjectFiles.remove`: un errore del database non ferma la lettura.
+- Import una tantum: `node apps/server/src/import-folder.ts --project <id> --folder <cartella> [--dry-run]` con `OCTO_DATABASE_URL`; idempotente, riporta che cosa ha scartato e perché.

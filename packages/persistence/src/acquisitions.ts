@@ -103,14 +103,23 @@ export function createPgAcquisitions(db: OctoDatabase): Acquisitions {
     },
 
     async classify(projectId, path, evidenceClass) {
-      const changed = await db
-        .updateTable('evidence')
-        .set({ class: evidenceClass })
-        .where('project_id', '=', projectId)
-        .where('path', '=', path)
-        .returning('id')
-        .execute()
-      return changed.length > 0
+      return db.transaction().execute(async (trx) => {
+        const changed = await trx
+          .updateTable('evidence')
+          .set({ class: evidenceClass })
+          .where('project_id', '=', projectId)
+          .where('path', '=', path)
+          .returning('id')
+          .execute()
+        // The text read from the same file is shown to whom the file is.
+        await trx
+          .updateTable('project_text')
+          .set({ class: evidenceClass })
+          .where('project_id', '=', projectId)
+          .where('path', '=', path)
+          .execute()
+        return changed.length > 0
+      })
     },
 
     async revision(projectId, path, revision) {

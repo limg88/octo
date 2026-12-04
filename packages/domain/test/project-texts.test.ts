@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { chunkText, MAX_PASSAGE_CHARS, pagedPassages, textOfFile } from '../src/index.ts'
+
+const MAIL = `---
+tipo: "email"
+oggetto: "Penali del contratto"
+da: "Marco Neri <marco@cliente.example>"
+a: "Paola Verdi <pm@example.test>"
+cc: ""
+data: "2026-11-20T09:30:00.000Z"
+cartella: "INBOX"
+allegati: ""
+id: "<m-1@cliente.example>"
+---
+
+# Penali del contratto
+
+Confermiamo la penale dello 0,5% per settimana.
+`
+
+describe('the texts of a project, from the files of its folder', () => {
+  it('reads a mail with its sender and its day', () => {
+    const found = textOfFile('posta/2026-11/2026-11-20_0930_penali.md', MAIL)
+    expect(found).toMatchObject({
+      kind: 'text',
+      text: {
+        kind: 'mail',
+        id: '<m-1@cliente.example>',
+        title: 'Penali del contratto',
+        at: '2026-11-20T09:30:00.000Z',
+        meta: { from: 'Marco Neri <marco@cliente.example>', to: 'Paola Verdi <pm@example.test>' },
+      },
+    })
+    // Its header is said in the text's fields, not searched as words.
+    const passages = found.kind === 'text' ? found.passages : []
+    expect(passages.map((passage) => passage.text).join('')).not.toMatch(/tipo:|oggetto:/)
+  })
+
+  it('reads the report and the transcript of a meeting, and leaves its card out', () => {
+    const folder = '_octo/riunioni/2026-11-10_kickoff_1a2b3c4d'
+    expect(textOfFile(`${folder}/report.md`, '# Kickoff Aurora\n\nDecisioni.')).toMatchObject({
+      text: { kind: 'meeting', id: '2026-11-10_kickoff_1a2b3c4d', title: 'Kickoff Aurora' },
+    })
+    expect(textOfFile(`${folder}/transcript.md`, 'Marco: buongiorno')).toMatchObject({
+      text: {
+        kind: 'transcript',
+        id: '2026-11-10_kickoff_1a2b3c4d',
+        title: '2026-11-10_kickoff_1a2b3c4d',
+      },
+    })
+    expect(textOfFile(`${folder}/_meta.md`, 'id: "x"')).toEqual({
+      kind: 'skipped',
+      reason: 'meeting_meta',
+    })
+    expect(textOfFile('_octo/riunioni/report.md', 'x')).toMatchObject({ reason: 'meeting_meta' })
+  })
+
+  it('reads the text of a document by page', () => {
+    const found = textOfFile(
+      '_octo/testo/contratti/aurora.pdf.md',
+      '# Contratto Aurora\n\n## Pagina 1\n\nPremesse.\n\n## Pagina 4\n\nArt. 9 — penale.\n',
+    )
+    if (found.kind !== 'text') throw new Error('not a text')
+    expect(found.text).toMatchObject({
+      kind: 'document',
+      id: 'contratti/aurora.pdf',
+      title: 'Contratto Aurora',
+      meta: { source: 'contratti/aurora.pdf' },
+    })
+    // What comes before the first page has none.
+    expect(found.passages.map((passage) => [passage.pages, passage.text])).toEqual([
+      [null, '# Contratto Aurora'],
+      [{ from: 1, to: 1 }, 'Premesse.'],
+      [{ from: 4, to: 4 }, 'Art. 9 — penale.'],
+    ])
+  })
+
+  it('leaves out what is never a source, what is not text and what it does not know', () => {
+    expect(textOfFile('_octo/.riservato/costi.md', 'x')).toEqual({
+      kind: 'skipped',
+      reason: 'uncitable',
+    })
+    expect(textOfFile('contratti/aurora.pdf', 'x')).toEqual({ kind: 'skipped', reason: 'not_text' })
+    expect(textOfFile('wiki/note.md', 'appunti')).toEqual({ kind: 'skipped', reason: 'not_known' })
+  })
+})
+
+describe('passages', () => {
+  it('cuts a long text at a paragraph, none longer than the most', () => {
+    const paragraph = 'parola '.repeat(300).trim()
+    const passages = chunkText(Array.from({ length: 5 }, () => paragraph).join('\n\n'))
+    expect(passages.length).toBeGreaterThan(1)
+    expect(passages.every((passage) => passage.text.length <= MAX_PASSAGE_CHARS)).toBe(true)
+    expect(passages.map((passage) => passage.part)).toEqual(passages.map((_, index) => index))
+  })
+
+  it('cuts a text with no paragraph where it must', () => {
+    const passages = chunkText('x'.repeat(MAX_PASSAGE_CHARS + 10))
+    expect(passages.map((passage) => passage.text.length)).toEqual([MAX_PASSAGE_CHARS, 10])
+    expect(chunkText('   ')).toEqual([])
+  })
+
+  it('keeps the number of a long page on each of its pieces, and skips empty pages', () => {
+    const long = `## Pagina 3\n\n${'a'.repeat(MAX_PASSAGE_CHARS)}\n\n${'b'.repeat(10)}\n\n## Pagina 4\n\n`
+    const passages = pagedPassages(long)
+    expect(passages.map((passage) => passage.pages?.from)).toEqual([3, 3])
+    expect(pagedPassages('senza pagine')).toEqual([
+      { part: 0, pages: null, seconds: null, text: 'senza pagine' },
+    ])
+  })
+})
