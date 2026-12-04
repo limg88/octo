@@ -34,6 +34,12 @@ import type {
 
 /** Where what a question asked of the desk is written, in its view and nowhere else. */
 export const CONSULTATIONS_FOLDER = '_octo/consultazioni'
+/**
+ * What a service says, kept inside the section it is told in: a line of it that starts like the
+ * header of a section is moved by a space, so that it never names a file of its own.
+ */
+const inSection = (text: string): string => text.replace(/^(?=## )/gm, ' ')
+
 export const SEARCH_DOCUMENTS_TOOL = 'search_documents'
 export const SEARCH_MEETINGS_TOOL = 'search_meetings'
 export const READ_TRANSCRIPT_TOOL = 'read_transcript'
@@ -287,9 +293,8 @@ export function createQuestionTools(deps: QuestionToolsDeps): QuestionTools {
           const meeting = meetings.get(meetingId.toLowerCase())
           if (!meeting || told.length === MAX_MEETINGS_FOUND) continue
           const day = meeting.started.slice(0, 'YYYY-MM-DD'.length)
-          told.push(
-            `## ${meeting.folder}/${MEETING_REPORT_FILE}\n${meeting.title}, ${day}\n\n${snippet}`,
-          )
+          const said = `${meeting.title}, ${day}\n\n${snippet}`
+          told.push(`## ${meeting.folder}/${MEETING_REPORT_FILE}\n${inSection(said)}`)
         }
         note(question, told.length)
         return told.length === 0 ? 'No meeting of this project answers this.' : told.join('\n\n')
