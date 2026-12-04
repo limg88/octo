@@ -120,6 +120,32 @@ describe('Brainy and Galley in the sources of a shared project', () => {
     )
   })
 
+  it('says that a workspace has no space yet, and what the saving still waits for', async () => {
+    const linkedChoices = vi.fn(async (_id: string, ask: LinkedChoiceAsk) =>
+      ok(ask.kind === 'spaces' ? [] : LISTS[ask.kind]),
+    )
+    render(<LinkedSourcesSection api={setup(view(), { linkedChoices })} project={aurora} />)
+
+    fireEvent.click(await screen.findByText(text.configure))
+    expect(
+      screen.getByText(text.missing([text.workspace, text.project, text.space, text.collection])),
+    ).toBeTruthy()
+    await choose(text.workspace, W)
+    await choose(text.archive, ARCHIVE)
+    await choose(text.project, 'Aurora')
+
+    await waitFor(() => expect(screen.getByText(text.noSpaces)).toBeTruthy())
+    expect(screen.getByText(text.missing([text.space, text.collection]))).toBeTruthy()
+    expect((screen.getByText(text.save) as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.click(screen.getByLabelText(text.newSpace))
+    expect(screen.queryByText(text.noSpaces)).toBeNull()
+    expect(screen.getByText(text.missing([text.spaceTitle, text.group]))).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(text.spaceTitle), { target: { value: 'Aurora' } })
+    fireEvent.change(screen.getByLabelText(text.group), { target: { value: 'Aurora' } })
+    expect(screen.queryByText(/^Per salvare manca/)).toBeNull()
+  })
+
   it('shows what a sorting would move before it moves anything', async () => {
     const configured = view({
       brainy: {

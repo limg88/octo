@@ -246,7 +246,8 @@ textarea::placeholder {
   color: var(--muted);
 }
 
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"] {
   width: 15px;
   height: 15px;
   margin: 0;
@@ -256,7 +257,8 @@ input[type="checkbox"] {
 button:focus-visible,
 summary:focus-visible,
 a:focus-visible,
-input[type="checkbox"]:focus-visible {
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

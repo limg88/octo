@@ -1985,6 +1985,11 @@ export const messages = {
       newSpace: 'Un nuovo spazio, creato da Octo',
       space: 'Spazio',
       collection: 'Collection delle riunioni',
+      noChoices: 'Con il tuo accesso qui non c’è nulla da scegliere.',
+      noSpaces:
+        'In questo workspace non c’è ancora nessuno spazio che vedi: scegli «Un nuovo spazio, creato da Octo».',
+      noCollections: 'In questo spazio non c’è nessuna collection.',
+      missing: (fields: string[]) => `Per salvare manca: ${fields.join(', ')}.`,
       spaceTitle: 'Nome del nuovo spazio',
       group: 'Gruppo di Brainy che lo vede',
       groupHint:

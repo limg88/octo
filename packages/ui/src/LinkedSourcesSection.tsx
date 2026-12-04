@@ -44,20 +44,25 @@ function Choice(props: {
   label: string
   value: string
   options: SourceChoice[] | undefined
+  /** What to say when the list came and holds nothing. */
+  none?: string
   onChange: (value: string) => void
 }) {
   return (
-    <label>
-      {props.label}
-      <select value={props.value} onChange={(event) => props.onChange(event.target.value)}>
-        <option value="">{text.choose}</option>
-        {(props.options ?? []).map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      <label>
+        {props.label}
+        <select value={props.value} onChange={(event) => props.onChange(event.target.value)}>
+          <option value="">{text.choose}</option>
+          {(props.options ?? []).map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {props.options?.length === 0 && <p className="hint">{props.none ?? text.noChoices}</p>}
+    </>
   )
 }
 
@@ -162,12 +167,24 @@ export function LinkedSourcesSection({ api, project }: Props) {
 
   const serviceOf = (name: string): LinkedServiceView | undefined =>
     view?.services.find(({ service }) => service === name)
-  const ready =
-    draft.workspaceId !== '' &&
-    draft.option !== '' &&
-    (draft.where === 'new'
-      ? draft.archiveId !== '' && draft.title.trim() !== '' && draft.group.trim() !== ''
-      : draft.spaceId !== '' && draft.collectionId !== '')
+  /** What the saving still waits for, by the label of its field. */
+  const missing = [
+    { label: text.workspace, given: draft.workspaceId !== '' },
+    { label: text.archive, given: draft.where !== 'new' || draft.archiveId !== '' },
+    { label: text.project, given: draft.option !== '' },
+    ...(draft.where === 'new'
+      ? [
+          { label: text.spaceTitle, given: draft.title.trim() !== '' },
+          { label: text.group, given: draft.group.trim() !== '' },
+        ]
+      : [
+          { label: text.space, given: draft.spaceId !== '' },
+          { label: text.collection, given: draft.collectionId !== '' },
+        ]),
+  ]
+    .filter(({ given }) => !given)
+    .map(({ label }) => label)
+  const ready = missing.length === 0
 
   return (
     <div className="panel">
@@ -234,7 +251,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
             {view.brainy ? text.brainyNow(view.brainy.project, view.brainy.since) : text.brainyNone}
           </p>
           {setting === 'brainy' ? (
-            <form onSubmit={(event) => void saveBrainy(event)}>
+            <form className="source-form" onSubmit={(event) => void saveBrainy(event)}>
               <p className="hint">{text.brainyHint}</p>
               <Choice
                 label={text.workspace}
@@ -274,17 +291,19 @@ export function LinkedSourcesSection({ api, project }: Props) {
               </label>
               <fieldset>
                 <legend>{text.where}</legend>
-                <label>
+                <label className="check">
                   <input
                     type="radio"
+                    name="brainy-space"
                     checked={draft.where === 'existing'}
                     onChange={() => chosen({ where: 'existing' }, [])}
                   />
                   {text.existingSpace}
                 </label>
-                <label>
+                <label className="check">
                   <input
                     type="radio"
+                    name="brainy-space"
                     checked={draft.where === 'new'}
                     onChange={() => chosen({ where: 'new' }, [])}
                   />
@@ -297,6 +316,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
                     label={text.space}
                     value={draft.spaceId}
                     options={lists.spaces}
+                    none={text.noSpaces}
                     onChange={(spaceId) =>
                       chosen(
                         { spaceId, collectionId: '' },
@@ -308,6 +328,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
                     label={text.collection}
                     value={draft.collectionId}
                     options={lists.collections}
+                    none={text.noCollections}
                     onChange={(collectionId) => chosen({ collectionId }, [])}
                   />
                 </>
@@ -330,6 +351,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
                   <p className="hint">{text.groupHint}</p>
                 </>
               )}
+              {!ready && <p className="hint">{text.missing(missing)}</p>}
               <div className="actions">
                 <button type="submit" disabled={!ready}>
                   {draft.where === 'new' ? text.createSpace : text.save}
@@ -392,7 +414,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
           <h4>{text.galley}</h4>
           <p className="hint">{view.galley ? text.galleyNow : text.galleyNone}</p>
           {setting === 'galley' ? (
-            <form onSubmit={(event) => void saveGalley(event)}>
+            <form className="source-form" onSubmit={(event) => void saveGalley(event)}>
               <Choice
                 label={text.galleyCollection}
                 value={galleyId}
