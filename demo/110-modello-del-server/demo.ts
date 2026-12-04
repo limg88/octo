@@ -86,7 +86,7 @@ const server = spawn(process.execPath, [root('apps/server/src/main.ts')], {
     OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
     OCTO_LLM_BASE_URL: provider.url,
     OCTO_LLM_API_KEY: 'chiave-di-prova',
-    OCTO_ENGINE_ADMINS: PAOLA.email,
+    OCTO_ENGINE_ADMINS: PAOLA.id,
   },
   stdio: ['ignore', 'ignore', 'inherit'],
 })

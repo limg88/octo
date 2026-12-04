@@ -19,7 +19,7 @@ Incremento A14.2 del piano «Il server senza claude CLI e senza cartella» (`doc
 4. **Senza accesso** — atteso `OK  senza accesso il server non accetta nulla`.
 
 ## Che cosa prova
-La pagina «Modello del server» nelle Impostazioni di un progetto condiviso legge il menu dal fornitore e salva livelli, ragionamento, finestra e livello di ogni compito in Postgres (`engine_settings`). Indirizzo e chiave del fornitore restano nella configurazione del server (`OCTO_LLM_BASE_URL`, `OCTO_LLM_API_KEY`); chi può cambiare il modello lo dice `OCTO_ENGINE_ADMINS`.
+La pagina «Modello del server» nelle Impostazioni di un progetto condiviso legge il menu dal fornitore e salva livelli, ragionamento, finestra e livello di ogni compito in Postgres (`engine_settings`). Indirizzo e chiave del fornitore restano nella configurazione del server (`OCTO_LLM_BASE_URL`, `OCTO_LLM_API_KEY`); chi può cambiare il modello lo dice `OCTO_ENGINE_ADMINS`, con l'id immutabile della persona (non l'indirizzo).
 
 ## Che cosa non prova
 - Il rifiuto di un modello che il fornitore non offre e dei non amministratori: lo provano `apps/server/test/engine.test.ts` e `packages/ui/test/server-engine.test.tsx`.

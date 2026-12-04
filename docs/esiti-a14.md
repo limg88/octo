@@ -7,7 +7,7 @@ Nessun modello reale è stato chiamato: ogni prova del motore nuovo è contro un
 
 - **A14.1** (4/12/2026): adattatore Chat Completions e ciclo degli strumenti, 23 test contro un server finto; suite completa 1.909 test, copertura 96,9% righe / 89,2% rami. Demo 109.
 
-- **A14.2** (4/12/2026): livelli e pagina «Modello del server», provata a schermo in Chromium con il fornitore finto (demo 110). Scelta mia: chi può cambiare il modello lo dice la variabile `OCTO_ENGINE_ADMINS` (indirizzi), perché il server non ha un ruolo di amministratore; la chiave del fornitore non si salva in tabella ma resta nella configurazione, quindi la cassaforte non serve.
+- **A14.2** (4/12/2026): livelli e pagina «Modello del server», provata a schermo in Chromium con il fornitore finto (demo 110). Scelta mia: chi può cambiare il modello lo dice la variabile `OCTO_ENGINE_ADMINS` con gli id immutabili delle persone (corretto dopo la revisione di sicurezza: un indirizzo può passare ad altri), perché il server non ha un ruolo di amministratore; la chiave del fornitore non si salva in tabella ma resta nella configurazione, quindi la cassaforte non serve.
 
 ## Bloccato
 

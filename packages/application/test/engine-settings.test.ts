@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { createEngineSettings, type EngineSettingsStore } from '../src/index.ts'
 
 const person = (email: string): Identity => ({
-  id: email,
+  id: `id-${email}`,
   username: email,
   email,
   name: email,
   tenant: 't',
 })
-const ADMIN = person('Admin@Example.com')
+const ADMIN = person('admin@example.com')
 const PM = person('pm@example.com')
 
 const sent = {
@@ -32,7 +32,7 @@ function setup(models: (() => Promise<string[]>) | null = async () => ['small', 
   const settings = createEngineSettings({
     store,
     catalog: models === null ? null : { models },
-    admins: ['admin@example.com'],
+    admins: ['ID-admin@example.com'],
     report: (error) => reported.push(error),
   })
   return { settings, reported, kept: () => kept }
@@ -69,6 +69,9 @@ describe('the settings of the server engine', () => {
   it('refuses who is not among the admins, and settings that do not hold', async () => {
     const { settings } = setup()
     await expect(settings.save(PM, sent)).rejects.toMatchObject({ code: 'access_denied' })
+    // An address is not an id: who has the admin's address and another id is not the admin.
+    const lookalike = { ...ADMIN, id: 'someone-else' }
+    await expect(settings.save(lookalike, sent)).rejects.toMatchObject({ code: 'access_denied' })
     await expect(settings.save(person(''), sent)).rejects.toMatchObject({ code: 'access_denied' })
     await expect(settings.save(ADMIN, { ...sent, contextWindow: 10 })).rejects.toMatchObject({
       code: 'engine_settings_invalid',

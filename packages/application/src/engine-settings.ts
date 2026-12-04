@@ -33,7 +33,10 @@ export type EngineSettingsDeps = {
   store: EngineSettingsStore
   /** Null when the server has no address or credential of a provider. */
   catalog: ModelCatalog | null
-  /** The addresses of who may change the settings: configuration of the server. */
+  /**
+   * The ids of who may change the settings, as the organization's sign-in gives them (the object
+   * id): an id never changes, an address can be given to somebody else.
+   */
   admins: readonly string[]
   report?: (error: unknown) => void
 }
@@ -49,9 +52,9 @@ export type EngineSettingsCase = {
 }
 
 export function createEngineSettings(deps: EngineSettingsDeps): EngineSettingsCase {
-  const admins = new Set(deps.admins.map((address) => address.trim().toLowerCase()))
+  const admins = new Set(deps.admins.map((id) => id.trim().toLowerCase()).filter((id) => id !== ''))
   const isAdmin = (person: Identity): boolean =>
-    person.email !== '' && admins.has(person.email.toLowerCase())
+    person.id !== '' && admins.has(person.id.toLowerCase())
 
   async function served(): Promise<{ models: string[]; reachable: boolean }> {
     if (deps.catalog === null) return { models: [], reachable: false }

@@ -112,7 +112,7 @@ describe('the model of the server engine, through the server', () => {
       engine: createEngineSettings({
         store: createPgEngineSettings(database.db),
         catalog: createChatClient({ baseUrl: provider.url, apiKey: 'chiave-di-prova' }),
-        admins: [ADMIN.email.toUpperCase()],
+        admins: [ADMIN.id.toUpperCase()],
       }),
     })
     bare = buildApp(base)
@@ -188,12 +188,12 @@ describe('the configuration of the engine', () => {
       OCTO_ENGINE: 'openai',
       OCTO_LLM_API_KEY: 'k',
       OCTO_LLM_BASE_URL: 'https://provider.example/v1',
-      OCTO_ENGINE_ADMINS: ' a@example.test, ,b@example.test ',
+      OCTO_ENGINE_ADMINS: ' 0a1b-oid, ,2c3d-oid ',
     })
     expect(engine).toEqual({
       kind: 'openai',
       provider: { apiKey: 'k', baseUrl: 'https://provider.example/v1' },
-      admins: ['a@example.test', 'b@example.test'],
+      admins: ['0a1b-oid', '2c3d-oid'],
     })
     expect(() => serverConfigOf({ ...required, OCTO_ENGINE: 'other' })).toThrow(/OCTO_ENGINE/)
   })

@@ -81,7 +81,7 @@ const environmentSchema = commonSchema.extend({
   /** The provider, asked here only for the models it serves: the page «Modello». */
   OCTO_LLM_API_KEY: z.string().min(1).optional(),
   OCTO_LLM_BASE_URL: z.url().optional(),
-  /** Who may change the model of the server, by address, separated by commas. */
+  /** Who may change the model of the server, by the object id the sign-in gives, separated by commas. */
   OCTO_ENGINE_ADMINS: z.string().optional(),
 })
 
@@ -223,8 +223,8 @@ export function serverConfigOf(env: Record<string, string | undefined>): ServerC
           : null,
       admins: (found.OCTO_ENGINE_ADMINS ?? '')
         .split(',')
-        .map((address) => address.trim())
-        .filter((address) => address !== ''),
+        .map((id) => id.trim())
+        .filter((id) => id !== ''),
     },
     databaseUrl: found.OCTO_DATABASE_URL,
     budget: budgetOf(found),
