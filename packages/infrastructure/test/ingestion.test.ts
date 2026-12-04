@@ -52,6 +52,9 @@ describe('the contents of the evidence on disk', () => {
   })
 })
 
+const ON_WINDOWS = process.platform === 'win32'
+const BACKSLASH_NAME = 'con\\barra.md'
+
 describe('the import of a project', () => {
   let folder: string
 
@@ -60,7 +63,8 @@ describe('the import of a project', () => {
     await mkdir(join(folder, 'wiki'))
     await writeFile(join(folder, 'wiki/stato.md'), 'piccolo')
     await writeFile(join(folder, 'grande.bin'), 'x'.repeat(100))
-    await writeFile(join(folder, 'con\\barra.md'), 'nome che il server non prende')
+    // On Windows a backslash parts folders: no file can have such a name there.
+    if (!ON_WINDOWS) await writeFile(join(folder, BACKSLASH_NAME), 'nome che il server non prende')
   })
   afterAll(() => rm(folder, { recursive: true, force: true }))
 
@@ -78,7 +82,7 @@ describe('the import of a project', () => {
 
     expect(sent).toEqual(['wiki/stato.md'])
     expect(report.skipped).toEqual([
-      { path: 'con\\barra.md', why: 'name' },
+      ...(ON_WINDOWS ? [] : [{ path: BACKSLASH_NAME, why: 'name' }]),
       { path: 'grande.bin', why: 'too_large' },
     ])
     expect(report.mismatched).toEqual(['wiki/stato.md'])

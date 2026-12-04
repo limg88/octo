@@ -117,23 +117,45 @@ function body(chunks: readonly TextChunk[]): string[] {
   return lines
 }
 
-/**
- * The text of an Office or PDF file as a Markdown file the agent can search and quote: a header
- * that names the original and when it was read, then the text under its pages, slides or sheets.
- */
-export function extractedDocument(stamp: SourceFileStamp, extraction: Extraction): string {
+/** How a text says what it was taken from, before the text itself. */
+export function extractedHead(
+  stamp: SourceFileStamp,
+  extractor: string,
+  warnings: readonly string[],
+): string[] {
   const name = stamp.path.split('/').at(-1) ?? stamp.path
   return [
     '---',
     'tipo: "testo-estratto"',
-    ...stampLines(stamp, extraction.extractor),
-    `avvisi: ${quoted(extraction.warnings.join(', '))}`,
+    ...stampLines(stamp, extractor),
+    `avvisi: ${quoted(warnings.join(', '))}`,
     '---',
     '',
     `# ${name}`,
     '',
     `Testo estratto da \`${stamp.path}\`: per il contenuto vale questo file, l'originale non è leggibile come testo.`,
     '',
+  ]
+}
+
+const HEAD_END = /^Testo estratto da [^\n]*\n\n/m
+
+/** What follows the head of an extracted text: the text itself; null when it has no head. */
+export function extractedBody(text: string): string | null {
+  const end = HEAD_END.exec(text)
+  return end ? text.slice(end.index + end[0].length) : null
+}
+
+/**
+ * The text of an Office or PDF file as a Markdown file the agent can search and quote: a header
+ * that names the original and when it was read, then the text under its pages, slides or sheets.
+ */
+export function extractedDocument(
+  stamp: SourceFileStamp,
+  extraction: Pick<Extraction, 'extractor' | 'chunks'> & { warnings: readonly string[] },
+): string {
+  return [
+    ...extractedHead(stamp, extraction.extractor, extraction.warnings),
     ...body(extraction.chunks),
   ].join('\n')
 }

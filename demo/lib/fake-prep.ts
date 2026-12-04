@@ -36,10 +36,9 @@ const meeting: RecordedMeeting = {
   timezone: 'Europe/Rome',
   durationSeconds: 40 * 60,
   participants: ['Carla Bianchi', 'Paola Verdi'],
-  calendarEventUID: null,
-  onlineMeetingURL: null,
-  exportRevision: 1,
-  exportedAt: lastWeek.toISOString(),
+  url: 'https://brainy.example/demo',
+  summary: '',
+  editedAt: null,
 }
 const folder = `${MEETINGS_FOLDER}/${meetingFolderName(meeting)}`
 const report = `${folder}/report.md`
@@ -57,7 +56,7 @@ mkdirSync(join(project, folder), { recursive: true })
 writeFileSync(join(project, report), lines.join('\n'))
 writeFileSync(
   join(project, folder, '_meta.md'),
-  meetingMeta(meeting, 'Verbale (demo)', ['report.md']),
+  meetingMeta(meeting, 'Riunioni (demo)', { revision: null, transcriptId: null }),
 )
 
 const before = previousWorkday(previousWorkday(lastWeekDay))

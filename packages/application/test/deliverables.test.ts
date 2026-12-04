@@ -492,12 +492,15 @@ describe('approving a deliverable', () => {
       timezone: 'Europe/Rome',
       durationSeconds: 2700,
       participants: [],
-      calendarEventUID: null,
-      onlineMeetingURL: null,
-      exportRevision: null,
-      exportedAt: null,
+      url: 'https://brainy.example/p/1',
+      summary: '',
+      editedAt: null,
     }
-    await memory.write(project.folder, `${folder}/_meta.md`, meetingMeta(meeting, 'export', []))
+    await memory.write(
+      project.folder,
+      `${folder}/_meta.md`,
+      meetingMeta(meeting, 'Riunioni', { revision: null, transcriptId: null }),
+    )
 
     const chosen = await service.start(project, { kindId: 'verbale', inputs: { riunione: folder } })
     // A folder of the meetings that holds no meeting is taken as the words it is.

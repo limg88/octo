@@ -9,9 +9,10 @@ import type {
   SourceStates,
 } from '@octo/application'
 import {
+  cleanBrainySource,
   cleanFeedConfig,
+  cleanGalleySource,
   cleanMailSource,
-  cleanMeetingsSource,
   DOMAIN_ERROR_CODES,
   DomainError,
   type FeedName,
@@ -44,12 +45,16 @@ const mailSchema = z.object({
 })
 
 // A file written before the first day existed takes every meeting.
-const meetingsSchema = z.object({
-  root: z.string(),
+const brainySchema = z.object({
+  workspaceId: z.string(),
+  spaceId: z.string(),
+  collectionId: z.string(),
+  archiveCollectionId: z.string().nullable().default(null),
+  project: z.string(),
   since: z.string().nullable().default(null),
-  released: z.array(z.string()).optional(),
-  kept: z.array(z.string()).optional(),
 })
+
+const galleySchema = z.object({ collectionId: z.string() })
 
 const feedBase = { since: z.string(), targetFolder: z.string() }
 const adoSchema = z.object({
@@ -84,7 +89,8 @@ const dwsiSchema = z.object({
 // A file written before a source existed simply does not name it.
 const sourcesSchema = z.object({
   mail: mailSchema.nullable().default(null),
-  meetings: meetingsSchema.nullable().default(null),
+  brainy: brainySchema.nullable().default(null),
+  galley: galleySchema.nullable().default(null),
   ado: adoSchema.nullable().default(null),
   jira: jiraSchema.nullable().default(null),
   confluence: confluenceSchema.nullable().default(null),
@@ -117,7 +123,6 @@ const sharedSchema = z.object({
 })
 
 const personalSchema = z.object({
-  meetings: z.object({ root: z.string() }).optional(),
   feeds: z.record(z.string(), z.record(z.string(), z.string())).optional(),
 })
 
@@ -203,10 +208,11 @@ export function createFsSourceSettings(): SourceSettings {
     async load(projectFolder): Promise<SourcesConfig> {
       const parsed = sourcesSchema.safeParse(await readJsonOr(fileOf(projectFolder), NO_SOURCES))
       if (!parsed.success) throw new DomainError('source_config_invalid', SOURCES_FILE)
-      const { mail, meetings, ado, jira, confluence, dwsi } = parsed.data
+      const { mail, brainy, galley, ado, jira, confluence, dwsi } = parsed.data
       return {
         mail: mail ? cleanMailSource(mail) : null,
-        meetings: meetings ? cleanMeetingsSource(meetings) : null,
+        brainy: brainy ? cleanBrainySource(brainy) : null,
+        galley: galley ? cleanGalleySource(galley) : null,
         ado: ado ? cleanFeedConfig('ado', ado) : null,
         jira: jira ? cleanFeedConfig('jira', jira) : null,
         confluence: confluence ? cleanFeedConfig('confluence', confluence) : null,
@@ -328,7 +334,7 @@ export function createJsonPersonalSources(
 
 /**
  * The sources of a project as one person reads them on one computer. The folder holds what is
- * of the project; the account each system is entered with and the folder of Verbale are kept
+ * of the project; the account each system is entered with is kept
  * with the app, so two people share a project without changing each other's.
  */
 export function createSplitSourceSettings(

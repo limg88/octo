@@ -25,7 +25,6 @@
     "galleria": "pnpm e2e && node e2e/galleria.mjs",
     "e2e:cruscotto": "pnpm build && node e2e/cruscotto.e2e.mjs",
     "e2e:commessa": "pnpm build && node e2e/commessa.e2e.mjs",
-    "e2e:riunioni": "pnpm build && node e2e/riunioni.e2e.mjs",
     "e2e:recinto": "pnpm build && node e2e/recinto.e2e.mjs",
     "e2e:script": "pnpm build && node e2e/script.e2e.mjs",
     "e2e:catalogo": "pnpm build && node e2e/catalogo.e2e.mjs",

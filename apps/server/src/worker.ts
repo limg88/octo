@@ -13,6 +13,7 @@ import {
   createFsProjectFiles,
   createFsRunViews,
   locateClaude,
+  startDeskServer,
 } from '@octo/infrastructure'
 import {
   createPgSharedProjects,
@@ -68,7 +69,6 @@ const left = await ask.recover()
 if (left > 0) console.log(`closed ${left} question(s) a worker left without an outcome`)
 
 const deliverables = sharedDeliverablesOf(db, config.dataFolder, config.budget, queue)
-const writing = { writer: createClaudeDeliverableWriter(claude), views: run.views }
 const shown = sectionsOf(db, config.dataFolder)
 const advice = sharedAdviceOf(
   db,
@@ -86,23 +86,36 @@ const advising = {
 }
 const unadvised = await advice.recover()
 if (unadvised > 0) console.log(`closed ${unadvised} request(s) a worker left without an outcome`)
+
+const sources =
+  config.sources.mainKey === null
+    ? null
+    : serverReadingsOf(
+        db,
+        config.dataFolder,
+        createEnvelopeCipher(config.sources.mainKey),
+        config.sources.devEndpoints,
+        config.sources.linked,
+      )
+// The desk a question asks Brainy and Galley through: on this computer alone, opened to each
+// question with the tools of who asked and closed with it.
+const desk = sources === null ? null : await startDeskServer({ report: console.error })
+const consulting =
+  sources === null || desk === null ? {} : { desk, tools: sources.questionTools.for }
+const asking = { ...run, ...consulting }
+const writing = { writer: createClaudeDeliverableWriter(claude), views: run.views, ...consulting }
 await queue.work(config.concurrency, (job) => {
   if (job.kind === 'deliverable') return deliverables.run(job, writing)
-  return job.kind === 'advice' ? advice.run(job, advising) : ask.run(job, run)
+  return job.kind === 'advice' ? advice.run(job, advising) : ask.run(job, asking)
 })
 
 // The sources are read here too, at their hours, with nobody's computer on.
-if (config.sources.mainKey === null) console.log('no main key: the sources are not read')
+if (sources === null) console.log('no main key: the sources are not read')
 else {
-  const { readings } = serverReadingsOf(
-    db,
-    config.dataFolder,
-    createEnvelopeCipher(config.sources.mainKey),
-    config.sources.devEndpoints,
-  )
+  const { readings, linked } = sources
   await queue.readEvery(config.readingsCron, async () => {
-    for (const { feed, outcome, by } of await readings.readAll()) {
-      console.log(`read ${feed}: ${outcome} as ${by.name}`)
+    for (const read of [await readings.readAll(), await linked.readAll()].flat()) {
+      console.log(`read ${read.feed}: ${read.outcome} as ${read.by.name}`)
     }
     // What the trackers now say of each ticket enters its history, beside exports and mails.
     for (const project of await projects.all()) {
@@ -118,6 +131,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void queue
       .stop()
+      .then(() => desk?.close())
       .then(() => db.destroy())
       .then(() => process.exit(0))
   })

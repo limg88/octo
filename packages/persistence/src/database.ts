@@ -126,6 +126,19 @@ export type Database = {
     sealed: string
     at: Date
   }
+  /** The link of a person to a service they sign in to: the same for every project. */
+  service_link: {
+    service: string
+    person_id: string
+    person: unknown
+    /** What the link keeps, tokens and all, sealed whole. */
+    sealed: string
+    /** True once the person signed in: the server may read as them. */
+    linked: boolean
+    /** What comes back with a sign-in under way, to find whose it is. */
+    pending_state: string | null
+    at: Date
+  }
   /** How the last reading of a feed of a project went on the server. */
   source_reading: {
     project_id: string

@@ -25,6 +25,7 @@ import {
 import { AnswerChecks, AnswerView } from './AnswerView.tsx'
 import type { ErrorCode, OctoApi, Result } from './api.ts'
 import type { OpenSource } from './CitationPanel.tsx'
+import { Consulted } from './Consulted.tsx'
 import type { Handoff } from './context.ts'
 import { type DataColumn, DataTable } from './DataTable.tsx'
 import { citedPaths, handoffField, handoffText } from './handoff-text.ts'
@@ -610,6 +611,7 @@ function Review({
         <section className="panel-body review-part" aria-label={messages.review.computed}>
           <span className="eyebrow">{messages.review.computed}</span>
           <AnswerChecks answer={deliverable.draft} />
+          <Consulted record={deliverable} />
           {kind?.audience === 'client' && <ClientFilter text={deliverable.draft.text} />}
         </section>
       )}

@@ -35,7 +35,8 @@ import type {
   ShippedCatalog,
   UsageRegister,
 } from './ports.ts'
-import { withRevisions } from './shared-ask.ts'
+import { type ConsultingDeps, openConsultations } from './question-tools.ts'
+import { withOrigins, withRevisions } from './shared-ask.ts'
 
 /** A deliverable of a shared project: what is written, for whom, and who asked the last writing. */
 export type SharedDeliverable = {
@@ -63,8 +64,11 @@ export type SharedDeliverablesDeps = {
   report?: (error: unknown) => void
 }
 
-/** What only who runs the model has: the worker. */
-export type WritingDeps = { writer: DeliverableWriter; views: RunViews }
+/**
+ * What only who runs the model has: the worker. With its desk a draft may ask Brainy and Galley
+ * as who asked the writing; the reading that attacks it reads the same view and asks nothing.
+ */
+export type WritingDeps = ConsultingDeps & { writer: DeliverableWriter; views: RunViews }
 
 /**
  * The deliverables of a shared project. A writing is put in line as a question is; a worker
@@ -192,6 +196,17 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
     const view = await run.views.open(deps.projectFolder(projectId), deliverable.id, (path) =>
       excludedFromRun(path, classes.get(path), { role: asked.role, destination }),
     )
+    // What the tools find for a draft for the client is what is marked for the client alone.
+    const desk = await openConsultations(
+      run,
+      { projectId, personId: asked.by.id },
+      {
+        folder: view.folder,
+        project: deps.projectFolder(projectId),
+        forClient: destination === 'cliente',
+      },
+      deps.report,
+    )
     try {
       const kind = await kindOf(deliverable.kindId)
       const models: NonNullable<Deliverable['models']> = { write: null, review: null }
@@ -204,8 +219,15 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
         onModel: (used) => {
           models.write = used
         },
+        ...(desk.access ? { desk: desk.access } : {}),
       })
-      const checked = withRevisions(await check(view.folder, draft), register)
+      // Nothing more is asked: the reading that follows has the files of the view alone.
+      desk.close()
+      const checked = withOrigins(
+        withRevisions(await check(view.folder, draft), register),
+        desk.outside,
+      )
+      const { consultations: _asked, unlinked: _unlinked, ...kept } = deliverable
       const redTeam = await run.writer.redTeam({
         projectFolder: view.folder,
         kind,
@@ -215,7 +237,8 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
         },
       })
       return {
-        ...deliverable,
+        ...kept,
+        ...desk.noted(),
         status: 'review' as const,
         draft: checked,
         written: draft,
@@ -233,6 +256,7 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
         rounds: [...deliverable.rounds, round(error.code)],
       }
     } finally {
+      desk.close()
       await view.close()
     }
   }

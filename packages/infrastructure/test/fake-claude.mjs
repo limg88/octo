@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -582,7 +583,8 @@ if (args.join(' ').includes('Write an estimate of effort in days')) {
 const MEETINGS_FOLDER = '_octo/riunioni'
 
 /**
- * The first passage of the transcript of a meeting of the memory: the one whose folder the
+ * The first passage of a meeting of the memory, from its transcript when the run was given one
+ * and from its report otherwise: the one whose folder the
  * request names or, for a question marked `#riunione`, the first the project holds.
  */
 function meetingPassage(request) {
@@ -594,9 +596,20 @@ function meetingPassage(request) {
         ? readdirSync(join(process.cwd(), MEETINGS_FOLDER)).find((name) => !name.startsWith('_'))
         : undefined)
     if (!folder) return null
-    const path = `${MEETINGS_FOLDER}/${folder}/transcript.md`
-    const said = /\*\*: (.+)/.exec(readFileSync(join(process.cwd(), path), 'utf8'))?.[1]
-    return said ? { path, quote: said.trim() } : null
+    const transcript = `${MEETINGS_FOLDER}/${folder}/transcript.md`
+    // The transcript is there only when Octo fetched it for this run: otherwise the report.
+    if (existsSync(join(process.cwd(), transcript))) {
+      const said = /\*\*(?:: | · [\d:]+\n)(.+)/.exec(
+        readFileSync(join(process.cwd(), transcript), 'utf8'),
+      )?.[1]
+      return said ? { path: transcript, quote: said.trim() } : null
+    }
+    const path = `${MEETINGS_FOLDER}/${folder}/report.md`
+    const line = readFileSync(join(process.cwd(), path), 'utf8')
+      .split('\n')
+      .map((text) => text.replace(/^[-*] /, '').trim())
+      .find((text) => text !== '' && !text.startsWith('#'))
+    return line ? { path, quote: line } : null
   } catch {
     return null
   }
@@ -742,6 +755,20 @@ if (question.includes('#lento')) {
   if (question.includes('#inventa') && !question.includes('Riscrivi solo questo passo')) {
     answer.text += ' Il budget residuo è di 99.000 euro [2].'
     answer.citations.push({ n: 2, path: 'wiki/stato.md', quote: 'budget residuo di 99.000 euro' })
+  }
+  if (question.includes('#sportello')) {
+    // What the run was given as its connectors: where, readable by whom, and whether the
+    // credential is among the arguments.
+    const file = args[args.indexOf('--mcp-config') + 1]
+    const config = readFileSync(file, 'utf8')
+    const { headers } = JSON.parse(config).mcpServers.octo
+    const credential = headers.Authorization.replace('Bearer ', '')
+    answer.missing = [
+      `file:${file}`,
+      `mode:${(statSync(file).mode & 0o777).toString(8)}`,
+      `in-args:${args.join(' ').includes(credential)}`,
+      `allowed:${args.includes('mcp__octo__search_documents')}`,
+    ]
   }
   if (question.includes('#ambiente')) {
     answer.missing = Object.keys(process.env).filter((name) => /^(ANTHROPIC_|CLAUDE)/.test(name))

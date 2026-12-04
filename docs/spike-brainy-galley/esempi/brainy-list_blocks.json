@@ -1,0 +1,15 @@
+{
+  "_nota": "Risposta reale di list_blocks (2026-12-02), primi blocchi di una riunione. Nomi sostituiti; testi accorciati.",
+  "page_id": "01a2364a-…-387a15588ce7",
+  "blocks": [
+    { "block_id": "01a2364a-…-24d1f2d5aba9", "parent_id": "<page_id>", "depth": 0, "type": "text", "markdown": "Recorded 2026-12-02 11:23 · 3 min · Persona A, Persona C, Unknown speaker" },
+    { "block_id": "…", "parent_id": "<page_id>", "depth": 0, "type": "sub_header", "markdown": "## Riepilogo" },
+    { "block_id": "…", "parent_id": "<page_id>", "depth": 0, "type": "text", "markdown": "Persona A e Persona C confrontano due app di trascrizione …" },
+    { "block_id": "…", "parent_id": "<page_id>", "depth": 0, "type": "sub_header", "markdown": "## Decisioni" },
+    { "block_id": "…", "parent_id": "<page_id>", "depth": 0, "type": "bulleted_list", "markdown": "- Per l'audio impostare una scadenza più breve …" },
+    { "block_id": "…", "parent_id": "<page_id>", "depth": 0, "type": "sub_header", "markdown": "## Azioni" },
+    { "block_id": "…", "parent_id": "<page_id>", "depth": 0, "type": "to_do", "markdown": "- [ ] Aggiungere in Logbook un job di eliminazione automatica dell'audio … — Persona C" },
+    { "block_id": "…", "parent_id": "<page_id>", "depth": 0, "type": "sub_header", "markdown": "## Dettagli" },
+    { "block_id": "…", "parent_id": "<page_id>", "depth": 0, "type": "sub_sub_header", "markdown": "### Confronto tra le due app" }
+  ]
+}

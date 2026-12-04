@@ -6,6 +6,7 @@ import type {
   ArchivedMail,
   Author,
   Backup,
+  BrainySourceConfig,
   CodeEconomics,
   ConversationTurn,
   DashboardSettings,
@@ -40,7 +41,8 @@ import type {
   MailJudgement,
   MailMessage,
   MeetingPlace,
-  MeetingReading,
+  MeetingReport,
+  MeetingRow,
   Membership,
   MissingTicket,
   ModelSettings,
@@ -107,6 +109,31 @@ export type AgentStatus =
   | { available: true; version: string; computes?: boolean }
   | { available: false; reason: 'not_installed' }
 
+/**
+ * A tool of the desk: something the worker reads for a run of the model that asks for it. It
+ * only reads, and it is closed on one project and one person by who builds it.
+ */
+export type DeskTool = {
+  name: string
+  description: string
+  /** What it takes, as a JSON Schema of an object. */
+  input: Record<string, unknown>
+  /** What it found, as text for the model. Throws when it could not read. */
+  call(input: Record<string, unknown>): Promise<string>
+}
+
+/**
+ * How one run reaches the desk: where it listens, the credential that is of this run alone and
+ * ends with it, and the names of the tools it was opened with. Never a token of a service.
+ */
+export type DeskAccess = { url: string; credential: string; tools: readonly string[] }
+
+/** The desk of the worker: the only connector a run of the model is given. */
+export interface Desk {
+  /** Opens the desk to one run with these tools; `close` ends its credential. */
+  open(tools: readonly DeskTool[]): { access: DeskAccess; close(): void }
+}
+
 export type AskRequest = {
   projectFolder: string
   question: string
@@ -124,6 +151,8 @@ export type AskRequest = {
   onUsage?: (usage: AgentUsage) => void
   onProgress?: (progress: AgentProgress) => void
   signal?: AbortSignal
+  /** The desk of the worker, when this run may ask it; absent: the files alone. */
+  desk?: DeskAccess | undefined
 }
 
 /** The model on the PM's own seat. It reads the project folder and proposes an answer. */
@@ -245,33 +274,31 @@ export interface MailArchive {
 }
 
 /**
- * The meetings Verbale exported on this computer, one folder each under a root the PM chose.
+ * The meetings of a project where they are kept: a collection of Brainy, opened as one person.
  * Only read: nothing is ever written there.
  */
-export interface MeetingExports {
-  /** The folder Verbale exports to, when this computer tells it; null when it has to be chosen. */
-  defaultRoot(): Promise<string | null>
+export interface MeetingSource {
   /**
-   * A root in the one form it is kept and compared in: `~` for the home of who uses Octo. Two
-   * projects that read the same folder have the same root, however each was typed.
+   * The rows of the collection of a project: all of them, or with `editedAfter` only those
+   * changed after that instant. Throws a DomainError `feed_*` when Brainy cannot be read.
    */
-  portable(root: string): string
-  /** Whether the root is a folder this computer can open: Verbale exports on one computer. */
-  readable(root: string): Promise<boolean>
+  list(
+    config: BrainySourceConfig,
+    editedAfter: string | null,
+  ): Promise<{ collection: string; rows: MeetingRow[] }>
+  /** The report of a meeting, with its revision and where its transcript is. */
+  report(meetingId: string): Promise<MeetingReport>
+  /** The transcript of a meeting and where it is; null when the page is no longer there. */
+  transcript(transcriptId: string): Promise<MeetingTranscript | null>
   /**
-   * Every export folder under the root, in the order of their names: a finished meeting, or one
-   * left out with its reason. Throws a DomainError `meetings_root_unreadable` when the root
-   * cannot be opened.
+   * The rows of the collection of a project that answer a question, searched in the space of
+   * the client, the best first. Whether a row is of the project is still to be checked.
    */
-  list(root: string): Promise<MeetingReading[]>
-  /**
-   * What one export folder is at this moment, read again; null when it is no longer one of
-   * Verbale's. Asked after the files of a meeting were read, to know they are of one export.
-   */
-  reading(root: string, folder: string): Promise<MeetingReading | null>
-  /** The text of a file of an export folder; null when the export has no such file. */
-  read(root: string, folder: string, file: string): Promise<string | null>
+  search(config: BrainySourceConfig, question: string): Promise<MeetingFound[]>
 }
+
+/** A meeting a search found: its row, and a few words of what matched. */
+export type MeetingFound = { meetingId: string; title: string; snippet: string }
 
 export type WriteOutcome = 'written' | 'unchanged'
 
@@ -302,8 +329,11 @@ export interface SourceSettings {
 
 export type SourceName = 'mail' | 'meetings' | 'documents' | FeedName
 
-/** What takes turns between computers: a source, or the tracker read for the dashboard. */
-export type ReadingName = SourceName | 'tracker'
+/**
+ * What takes turns between computers: a source, the tracker read for the dashboard, or the
+ * documents the server reads from Galley.
+ */
+export type ReadingName = SourceName | 'tracker' | 'galley'
 
 /**
  * What this computer did last with each source, gone well or not, and where the next reading
@@ -415,6 +445,8 @@ export type DraftRequest = {
   /** The words the transcripts hear badly, with their right form: always written in that form. */
   glossary?: readonly GlossaryEntry[]
   liveSources?: readonly LiveSource[]
+  /** The desk of the worker, opened to this draft: the tools it may ask besides reading. */
+  desk?: DeskAccess
   model?: string | null
   onModel?: (model: string) => void
   onProgress?: (progress: AgentProgress) => void
@@ -1215,6 +1247,9 @@ export interface RunQueue {
 }
 
 /** What a worker runs for a person: a question, the writing of a deliverable, an advice. */
+/** The transcript of a meeting as read now: its text, and the address of its page. */
+export type MeetingTranscript = { text: string; url: string }
+
 export type RunKind = 'ask' | 'deliverable' | 'advice'
 
 /**
@@ -1222,11 +1257,12 @@ export type RunKind = 'ask' | 'deliverable' | 'advice'
  * kept out of the run. What is not there cannot be read, quoted or sent.
  */
 export interface RunViews {
-  open(
-    projectFolder: string,
-    runId: string,
-    excluded: (path: string) => boolean,
-  ): Promise<{ folder: string; close(): Promise<void> }>
+  open(projectFolder: string, runId: string, excluded: (path: string) => boolean): Promise<RunView>
+}
+
+export type RunView = {
+  folder: string
+  close(): Promise<void>
 }
 
 /**
@@ -1247,6 +1283,103 @@ export interface SourceCredentials {
   remove(projectId: string, source: string, personId: string): Promise<void>
   /** Who gave a credential for the source of the project, the first who did first. */
   holders(projectId: string, source: string): Promise<Identity[]>
+}
+
+/** Something a person picks from a list: an id is never typed by hand. */
+export type SourceChoice = { id: string; name: string }
+
+/**
+ * Brainy as who sets a project up uses it, as one person: what there is to choose from, and the
+ * three things Octo writes there. Nothing is ever edited, trashed or deleted.
+ */
+export interface MeetingWorkspace {
+  workspaces(): Promise<SourceChoice[]>
+  spaces(workspaceId: string): Promise<SourceChoice[]>
+  /** The collections right under a page: a space, or a private page. */
+  collections(parentId: string): Promise<SourceChoice[]>
+  /** The collections of the private pages of a workspace: where a recorder publishes. */
+  archives(workspaceId: string): Promise<SourceChoice[]>
+  /** The options of the property «Project» of a collection. */
+  projects(collectionId: string): Promise<string[]>
+  /** A space only the people of a group see; refused when the group does not exist. */
+  createSpace(space: { workspaceId: string; title: string; group: string }): Promise<SourceChoice>
+  /** A collection with the properties of another one, and no rows. */
+  createCollection(made: { parentId: string; title: string; like: string }): Promise<SourceChoice>
+  /** Moves a meeting into a collection, with what it holds. */
+  move(meetingId: string, collectionId: string): Promise<void>
+}
+
+/** A document of a collection of Galley, as its list tells it. */
+export type SourceDocument = {
+  id: string
+  /** Where it is in the collection: it changes when the document is moved or renamed. */
+  path: string
+  /** `pdf`, `docx`, `pptx`… */
+  kind: string
+  size: number
+  /** Only an `indexed` document has a text. */
+  status: string
+  /** When its content arrived. */
+  contentAt: string | null
+  sha256: string
+  version: number
+  warnings: string[]
+}
+
+/** Galley as the documents of a project are read from it, as one person. */
+export interface DocumentSource {
+  collections(): Promise<SourceChoice[]>
+  documents(collectionId: string): Promise<SourceDocument[]>
+  /**
+   * Whether anything changed after a cursor, and the cursor to go on from. `reset`: what changed
+   * is no longer known, and the documents are to be listed whole.
+   */
+  changes(
+    collectionId: string,
+    after: string | null,
+  ): Promise<{ changed: number; cursor: string | null; reset: boolean }>
+  /** The text of a document, divided where its pages start; `page` null where it has none. */
+  parts(documentId: string): Promise<Array<{ page: number | null; text: string }>>
+  /** The passages that answer a question, asked of one collection, the best first. */
+  search(collectionId: string, question: string): Promise<DocumentPassage[]>
+}
+
+/** A passage of a document found for a question: its text, where it is, what opens it. */
+export type DocumentPassage = {
+  documentId: string
+  /** The collection the service says it is of: who asks checks it is the one asked. */
+  collectionId: string
+  title: string
+  path: string
+  pageFrom: number | null
+  pageTo: number | null
+  text: string
+  url: string
+}
+
+/**
+ * The links of the people to the services they sign in to (Brainy, Galley): one per person and
+ * service, whatever the project. What a link keeps is a text only its adapter understands,
+ * sealed wherever it is written.
+ */
+export interface ServiceLinks {
+  load(service: string, personId: string): Promise<string | null>
+  save(
+    service: string,
+    person: Identity,
+    kept: {
+      state: string
+      /** True once the person signed in. */
+      linked: boolean
+      /** What comes back with a sign-in under way; null when there is none. */
+      pending: string | null
+    },
+  ): Promise<void>
+  remove(service: string, personId: string): Promise<void>
+  /** Who signed in to the service, the first who did first. */
+  holders(service: string): Promise<Identity[]>
+  /** Whose sign-in a state that came back is; null when it is nobody's. */
+  signingIn(service: string, state: string): Promise<Identity | null>
 }
 
 /** How the last reading of each feed of a project went on the server. */

@@ -116,11 +116,9 @@ export const messages = {
         count === 1 ? '1 riunione da assegnare' : `${count} riunioni da assegnare`,
       hint: 'Non sono in «Oggi» né fra le riunioni del progetto. Una riunione è del progetto quando partecipa una persona della sua squadra; se partecipano altri e nessuno della squadra, non lo è finché non lo dici tu.',
       list: 'Riunioni da assegnare',
-      recorded: 'registrata con Verbale',
       invited: 'dal calendario',
       outside: 'non partecipa nessuno della squadra',
       claude: { other: 'Claude: non è di questo progetto', unknown: 'Claude: non so dirlo' },
-      elsewhere: (project: string) => `I partecipanti sono persone del progetto «${project}».`,
       mine: 'È di questo progetto',
       notMine: 'Non è di questo progetto',
     },
@@ -1746,7 +1744,7 @@ export const messages = {
   guideStepFailed: (label: string) => `${label}: non riuscito.`,
   guideSources: {
     mail: 'Posta',
-    meetings: 'Riunioni (Verbale)',
+    meetings: 'Riunioni (Brainy)',
     ado: 'Azure DevOps',
     jira: 'Jira',
     confluence: 'Confluence',
@@ -1772,46 +1770,22 @@ export const messages = {
   feedChoicesCodesTitle: 'Commesse di cui sei project manager (clic per aggiungere):',
   feedChoicesNoCodes:
     'In NetSuite non risulti project manager di nessuna commessa con questo indirizzo.',
-  meetingsTitle: 'Riunioni (Verbale)',
+  meetingsTitle: 'Riunioni (Brainy)',
   meetingsIntro:
-    'Octo legge la cartella in cui Verbale esporta le riunioni e porta nel progetto quelle concluse: trascrizione, appunti e riepilogo, senza audio né immagini. Una riunione entra da sola se un invito già in memoria cade alla stessa ora, o se il titolo o gli appunti nominano il progetto; le altre aspettano nella pagina «Oggi», dove le assegni tu.',
-  meetingsRoot: 'Cartella in cui Verbale esporta',
-  meetingsRootFound:
-    'È la cartella che Verbale usa su questo computer: salvala, o scegline un’altra.',
-  meetingsRootMissing: 'Non riesco a ricavare la cartella da Verbale: sceglila tu.',
-  meetingsSince: 'Dal giorno',
-  meetingsSinceHint:
-    'Le riunioni registrate prima non vengono considerate. Lascia vuoto per prenderle tutte: quelle che Octo non sa attribuire compaiono in «Oggi».',
+    'Le riunioni si leggono da Brainy, sul server di Octo: dalla collection dello spazio del cliente entrano quelle il cui «Project» è il progetto, con il resoconto. La trascrizione resta in Brainy: Octo la legge quando serve. Si collega dalla pagina «Fonti» del progetto condiviso.',
   meetingsTarget: (folder: string) =>
-    `Le riunioni vengono scritte in ${folder}, una cartella per riunione; ciò che viene saltato è annotato in _lettura.md.`,
-  meetingsSave: 'Salva',
-  meetingsSaved: 'Salvato.',
+    `Le riunioni vengono scritte in ${folder}, una cartella per riunione; ciò che resta fuori è annotato in _lettura.md.`,
   meetingsHeld: {
     title: 'Riunioni di questo progetto',
     intro:
-      'Una riunione finita nel progetto sbagliato si sposta da qui. Con la riunione vanno via i punti aperti che Octo ne aveva tratto; il progetto che la riceve la rilegge alla prossima chiusura della giornata. Questo progetto non la riprenderà più da solo: per riaverla va assegnata di nuovo a mano.',
-    noProject: 'Nessun progetto',
-    targetOf: (title: string) => `Dove va «${title}»`,
-    moveOf: (title: string) => `Sposta o togli «${title}»`,
-    move: 'Sposta',
-    release: 'Togli dal progetto',
-    confirmMove: (name: string) =>
-      `La sposto a «${name}» e tolgo da qui i punti aperti che ne vengono.`,
-    confirmRelease:
-      'La tolgo da questo progetto con i punti aperti che ne vengono: torna fra le riunioni da assegnare.',
-    confirm: 'Conferma',
-    cancel: 'Annulla',
-    moved: (name: string) => `Riunione spostata a «${name}».`,
-    released: 'Riunione tolta dal progetto.',
+      'Di chi è una riunione lo dice Brainy. Se una è finita qui per sbaglio, correggi il suo «Project» in Brainy: alla lettura successiva esce da questo progetto, con i punti aperti che Octo ne aveva tratto.',
   },
-  meetingsSync: 'Leggi ora',
-  meetingsSyncing: 'Sto leggendo le riunioni…',
   meetingsNever: 'Mai lette.',
   meetingsNotConfigured: 'Le riunioni di questo progetto non sono ancora collegate.',
   meetingsLastRun: (at: string, written: number, unchanged: number) =>
     `Ultima lettura ${at}: ${written} nuove o aggiornate, ${unchanged} invariate.`,
   meetingField: {
-    imported: 'Riunioni importate da Verbale',
+    imported: 'Riunioni lette da Brainy',
     other: 'Un’altra riunione (la indico qui sotto)',
   },
   documentsTitle: 'Documenti',
@@ -1980,6 +1954,63 @@ export const messages = {
     renew: 'Rinnova la tua credenziale',
     keep: 'Verifica e custodisci',
     forget: 'Togli la mia',
+    linked: {
+      title: 'Riunioni e documenti',
+      hint: 'Le riunioni si leggono da Brainy, i documenti da Galley. Ognuno entra una volta con il proprio accesso, che vale per tutti i suoi progetti; il server legge il progetto come una delle persone che ci lavorano e sono entrate.',
+      off: 'Su questo server Brainy e Galley non sono collegabili: mancano i loro indirizzi o la chiave con cui custodire gli accessi.',
+      names: { brainy: 'Brainy', galley: 'Galley' } as Record<string, string>,
+      unavailable: 'non configurato su questo server',
+      holders: (names: string[]) => `letto come ${names.join(', ')}`,
+      link: 'Collega',
+      unlink: 'Scollega il mio accesso',
+      linkedMine: 'sei collegato',
+      afterSignIn:
+        'Si è aperta una scheda per entrare. Quando hai finito, torna qui e premi «Aggiorna».',
+      refresh: 'Aggiorna',
+      readNow: 'Leggi ora',
+      reading: 'Leggo…',
+      brainy: 'Riunioni del progetto in Brainy',
+      brainyHint:
+        'Entra nel progetto solo ciò che sta nella collection dello spazio del cliente e ha questa opzione di «Project». Chi partecipa a una riunione non la fa mai entrare.',
+      brainyNow: (project: string, since: string | null) =>
+        `Legge le riunioni con Project «${project}»${since ? ` dal ${since}` : ''}.`,
+      brainyNone: 'Questo progetto non legge ancora riunioni da Brainy.',
+      configure: 'Imposta',
+      workspace: 'Workspace',
+      archive: 'Archivio dove pubblica il registratore',
+      project: 'Opzione di «Project» del progetto',
+      since: 'Dal giorno (facoltativo)',
+      where: 'Spazio del cliente',
+      existingSpace: 'Uno spazio che esiste già',
+      newSpace: 'Un nuovo spazio, creato da Octo',
+      space: 'Spazio',
+      collection: 'Collection delle riunioni',
+      noChoices: 'Con il tuo accesso qui non c’è nulla da scegliere.',
+      noSpaces:
+        'In questo workspace non c’è ancora nessuno spazio che vedi: scegli «Un nuovo spazio, creato da Octo».',
+      noCollections: 'In questo spazio non c’è nessuna collection.',
+      missing: (fields: string[]) => `Per salvare manca: ${fields.join(', ')}.`,
+      spaceTitle: 'Nome del nuovo spazio',
+      group: 'Gruppo di Brainy che lo vede',
+      groupHint:
+        'Il gruppo si crea in Brainy, da Impostazioni → Gruppi: senza gruppo lo spazio non viene creato.',
+      save: 'Salva',
+      createSpace: 'Crea lo spazio e salva',
+      stop: 'Non leggere più',
+      choose: 'Scegli…',
+      sortDry: 'Prova lo smistamento',
+      sortNow: 'Smista ora',
+      sortHint:
+        'Lo smistamento sposta dall’archivio alla collection dello spazio le riunioni con l’opzione del progetto. La prova elenca soltanto.',
+      sortUnseen: 'Con il tuo accesso l’archivio non si vede: lo smistamento lo fa chi lo vede.',
+      sortFound: (count: number) =>
+        count === 0 ? 'Niente da spostare.' : `Da spostare: ${count}.`,
+      sortMoved: (count: number) => `Spostate: ${count}.`,
+      galley: 'Documenti del progetto in Galley',
+      galleyNone: 'Questo progetto non legge ancora documenti da Galley.',
+      galleyNow: 'Legge i documenti di una collection di Galley.',
+      galleyCollection: 'Collection di Galley',
+    },
     delegations: 'Deleghe',
     delegationsHint:
       'Chi è delegato lavora sul progetto come il titolare, tranne delegare. La delega cade se chi l’ha data non è più titolare.',
@@ -2017,6 +2048,37 @@ export const messages = {
     superseded: (read: number, now: number) =>
       `Stai leggendo la revisione ${read}, quella su cui è stata verificata la citazione. Il file è poi cambiato: ora è alla revisione ${now}.`,
   },
+  consulted: {
+    summary: (parts: string[]) => `Consultato: ${parts.join(' · ')}`,
+    tools: {
+      search_documents: (asked: number, found: number) =>
+        `documenti in Galley, ${asked === 1 ? '1 ricerca' : `${asked} ricerche`} (${found === 1 ? '1 passaggio' : `${found} passaggi`})`,
+      search_meetings: (asked: number, found: number) =>
+        `riunioni in Brainy, ${asked === 1 ? '1 ricerca' : `${asked} ricerche`} (${found === 1 ? '1 riunione' : `${found} riunioni`})`,
+      read_transcript: (_asked: number, found: number) =>
+        found === 1 ? '1 trascrizione letta da Brainy' : `${found} trascrizioni lette da Brainy`,
+    } as Record<string, (asked: number, found: number) => string>,
+    otherTool: (tool: string) => (asked: number) => `${tool}, ${asked}`,
+    toolName: {
+      search_documents: 'Ricerca nei documenti',
+      search_meetings: 'Ricerca fra le riunioni',
+      read_transcript: 'Trascrizione',
+    } as Record<string, string>,
+    outcome: {
+      found: (found: number) => (found === 1 ? '1 risultato' : `${found} risultati`),
+      nothing: () => 'nessun risultato',
+      refused: () => 'non fatta: tetto raggiunto',
+      failed: () => 'non riuscita',
+    },
+    failed: (count: number) =>
+      count === 1
+        ? 'Una consultazione non è riuscita: la risposta può essere incompleta.'
+        : `${count} consultazioni non sono riuscite: la risposta può essere incompleta.`,
+    refused: (limit: number) =>
+      `Raggiunto il tetto di ${limit} consultazioni per domanda: le successive non sono state fatte.`,
+    unlinked: (service: string) =>
+      `Non hai collegato ${service}: questa risposta non ha potuto consultarlo. Collegalo da «Fonti».`,
+  },
   citation: {
     panel: 'Fonte citata',
     marker: (n: number) => `Fonte ${n}`,
@@ -2030,6 +2092,9 @@ export const messages = {
     notFoundNote:
       'Questa citazione non regge il controllo: verifica sull’originale prima di usarla.',
     open: 'Apri la fonte',
+    openIn: (place: string) => `Apri in ${place}`,
+    readForAnswer: (place: string) =>
+      `Frase riscontrata sul testo letto da ${place} per questa risposta. Octo non ne tiene copia: per il contesto apri la pagina in ${place}.`,
     opening: 'Apro la fonte…',
     openFailed: 'Non sono riuscito ad aprire il file.',
     path: 'Percorso completo',
@@ -2152,8 +2217,6 @@ const errors: Record<ErrorCode, string> = {
   mail_archive_unreadable:
     'Non riesco a leggere la posta di Mail. In Impostazioni di Sistema › Privacy e sicurezza › Accesso completo al disco, abilita Octo e riaprilo. Dopo un aggiornamento di Octo il permesso va rimesso: togli Octo dall’elenco con «−» e aggiungilo di nuovo con «+».',
   mail_reader_missing: 'Su questo sistema la lettura della posta non è ancora disponibile.',
-  meetings_root_unreadable:
-    'Non riesco ad aprire la cartella in cui Verbale esporta. Controlla in «Impostazioni» che sia quella giusta e che esista su questo computer.',
   meeting_not_found: 'Questa riunione non è più da assegnare: forse è già in un progetto.',
   secret_missing: 'Serve la credenziale: su questo computer non ce n’è una salvata.',
   secret_store_unavailable:

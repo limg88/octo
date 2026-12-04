@@ -9,7 +9,7 @@ import type { Sources } from './sources.ts'
 export type FeedingDeps = {
   writer: Pick<MemoryWriter, 'claim'>
   sources: Sources
-  meetings: Pick<Meetings, 'configured' | 'readableHere' | 'sync'>
+  meetings: Pick<Meetings, 'configured'>
   feeds: Feeds
   documents: Documents
 }
@@ -32,11 +32,11 @@ export type Feeding = {
   status(project: Project): Promise<FeedingStatus>
   /**
    * Feeds the memory of a project from everything this computer can read of what is set up for
-   * it, one source after the other: the mail, the meetings (after the mail: its invitations tell
-   * whose a meeting is), the systems, then the documents (last, so what the others brought is
-   * converted too). A source that fails does not stop the others. A source this computer cannot
-   * read (no mail program, no folder of Verbale, no credential kept here) is left to who can:
-   * what they read is already in the folder. With `maxAgeMs`, what another computer read less
+   * it, one source after the other: the mail, the systems, then the documents (last, so what the
+   * others brought is converted too). The meetings are not read here: the server reads them from
+   * Brainy. A source that fails does not stop the others. A source this computer cannot read (no
+   * mail program, no credential kept here) is left to who can: what they read is already in the
+   * folder. With `maxAgeMs`, what another computer read less
    * than that long ago is not read again.
    */
   fill(
@@ -74,9 +74,6 @@ export function createFeeding(deps: FeedingDeps): Feeding {
     const plan: Array<[SourceName, () => Promise<SourceRun>]> = []
     if (await deps.sources.mailReadableHere(project)) {
       plan.push(['mail', () => deps.sources.syncMail(project, options)])
-    }
-    if (await deps.meetings.readableHere(project)) {
-      plan.push(['meetings', () => deps.meetings.sync(project, options)])
     }
     for (const feed of await deps.feeds.readableHere(project)) {
       plan.push([feed, () => deps.feeds.sync(project, feed, options)])

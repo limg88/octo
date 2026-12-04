@@ -20,9 +20,9 @@ import {
   createForecastReadings,
   createForecasts,
   createGlossary,
+  createHeldMeetings,
   createHours,
   createKeepWork,
-  createMeetings,
   createModels,
   createOpenPoints,
   createPreferences,
@@ -57,7 +57,6 @@ import {
   backupFileName,
   DomainError,
   firstEntered,
-  identityAddresses,
   meetingKey,
   meetingNotices,
   type Project,
@@ -88,7 +87,6 @@ import {
   createFsGlossaryStore,
   createFsHoursSettings,
   createFsKeptSettings,
-  createFsMeetingExports,
   createFsMemoryWriter,
   createFsModelSettings,
   createFsOpenPointStore,
@@ -152,7 +150,6 @@ const KIND_TEMPLATE_DIALOG_TITLE =
   'Scegli il documento Word o la presentazione da usare come modello di questo tipo'
 const DECK_MODEL_DIALOG_TITLE = 'Scegli la presentazione da usare come modello'
 const NEW_PROJECT_DIALOG_TITLE = 'Scegli dove creare la cartella del progetto'
-const MEETINGS_DIALOG_TITLE = 'Scegli la cartella in cui Verbale esporta le riunioni'
 const BACKUP_DIALOGS = {
   saveTitle: 'Scegli dove scrivere la copia di sicurezza',
   openTitle: 'Scegli la copia di sicurezza da ripristinare',
@@ -164,8 +161,6 @@ const BACKUP_DIALOGS = {
 const DATA_FOLDER_VARIABLE = 'OCTO_DATA_DIR'
 /** Points the mail reader at another Mail folder: a demo's fake archive. */
 const MAIL_ROOT_VARIABLE = 'OCTO_MAIL_ROOT'
-/** Demos and tests only: a folder that stands for Verbale's own data on this computer. */
-const VERBALE_FOLDER_VARIABLE = 'OCTO_VERBALE_DIR'
 /** Demos only: the name this computer goes by, to show two computers on one. */
 const COMPUTER_NAME_VARIABLE = 'OCTO_COMPUTER_NAME'
 /** Demos and tests only: a publisher of releases on this computer instead of the real one. */
@@ -543,8 +538,8 @@ function start(seatEnv: Record<string, string | undefined>): void {
     identity,
   })
   const writer = createFsMemoryWriter()
-  // The folder holds what is of the project; the account each system is entered with and the
-  // folder of Verbale are of who reads on this computer. The company system is read as who is
+  // The folder holds what is of the project; the account each system is entered with is of who
+  // reads on this computer. The company system is read as who is
   // signed in, wherever its settings are read from.
   const settings = settingsOwnedBy(
     createSplitSourceSettings(
@@ -581,24 +576,8 @@ function start(seatEnv: Record<string, string | undefined>): void {
     clock,
     files,
   })
-  const verbaleFolder = process.env[VERBALE_FOLDER_VARIABLE]
-  const meetings = createMeetings({
-    settings,
-    readings,
-    exports: createFsMeetingExports({
-      home: homedir(),
-      ...(verbaleFolder ? { verbaleFolder } : {}),
-    }),
-    projects: () => projects.list(),
-    files,
-    writer,
-    clock,
-    // Both are wired below: a meeting is moved long after the composition is done.
-    team: (project) => team.get(project),
-    forget: (project, meeting) => points.forget(project, meeting),
-    pm: () => [identity()?.name ?? '', ...identityAddresses(identity())],
-    glossary: (project) => glossary.entries(project),
-  })
+  // The meetings are read from Brainy by the server: here they are those the folder holds.
+  const meetings = createHeldMeetings({ settings, readings, files })
   const devWarehouse =
     process.env[DEV_WAREHOUSE_VARIABLE] === '1'
       ? {
@@ -902,7 +881,6 @@ function start(seatEnv: Record<string, string | undefined>): void {
     kindTemplateDialogTitle: KIND_TEMPLATE_DIALOG_TITLE,
     deckModelDialogTitle: DECK_MODEL_DIALOG_TITLE,
     newProjectDialogTitle: NEW_PROJECT_DIALOG_TITLE,
-    meetingsDialogTitle: MEETINGS_DIALOG_TITLE,
     team,
     trackerSnapshots,
     dashboardAdvice,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Measures the effective source lines (.ts and .tsx, no blank lines, no comments) against the
-# three ceilings of docs/architettura-server.md §8. Folders that do not exist yet count as zero.
+# Measures the effective source lines (.ts and .tsx, no blank lines, no comments) in the three
+# counts of docs/architettura-server.md §8. Folders that do not exist yet count as zero.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -16,8 +16,7 @@ shared=$(count packages/{domain,application,connectors,infrastructure,ui}/src ap
 interface=$(count packages/ui/src apps/desktop/src apps/web/src)
 server=$(count apps/server/src apps/worker/src packages/persistence/src)
 
-# Both provisional until A12, decided on 21/11/2026: the local mode leaves only then (§8).
-# At the closure of A12 they go back to 50000 and 20000.
-printf 'shared and desktop: %6d / 53000\n' "$shared"
-printf 'interface:          %6d / 22000\n' "$interface"
-printf 'server:             %6d / 12000\n' "$server"
+# The ceilings are suspended since 4/12/2026 (docs/architettura-server.md §8): the counts only.
+printf 'shared and desktop: %6d\n' "$shared"
+printf 'interface:          %6d\n' "$interface"
+printf 'server:             %6d\n' "$server"

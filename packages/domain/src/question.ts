@@ -1,6 +1,7 @@
 import type { CheckedAnswer } from './answer.ts'
 import { DomainError, type DomainErrorCode } from './errors.ts'
 import { OCTO_FOLDER, PRIVATE_FOLDER, SETTINGS_FOLDER, STATE_FOLDER } from './extracted-document.ts'
+import type { LinkedService } from './server-readings.ts'
 
 /**
  * Where an Octo from before a folder could be shared kept the questions of a project, inside its
@@ -61,7 +62,31 @@ export type QuestionRecord = {
   conversationId?: string | undefined
   /** Only for a question answered with calculations: what the run wrote, and where it was kept. */
   work?: QuestionWork | undefined
+  /** Only on the server: what the run asked of Brainy and Galley while it answered, in order. */
+  consultations?: Consultation[] | undefined
+  /** Only on the server: the services of the project that who asked did not link, so not asked. */
+  unlinked?: LinkedService[] | undefined
 }
+
+export const CONSULTATION_OUTCOMES = ['found', 'nothing', 'refused', 'failed'] as const
+export type ConsultationOutcome = (typeof CONSULTATION_OUTCOMES)[number]
+
+/**
+ * One thing a run asked of a service through the desk of the worker: the tool, the words asked,
+ * how much came back. `refused`: over what a question may ask; `failed`: the service gave no
+ * answer. What was read is not kept here.
+ */
+export type Consultation = {
+  tool: string
+  asked: string
+  found: number
+  outcome: ConsultationOutcome
+}
+
+/** What one question may ask of the services: each asking is time, and words the model pays. */
+export const MAX_CONSULTATIONS_PER_QUESTION = 12
+/** How much of what was asked is kept in the trace. */
+export const MAX_CONSULTATION_ASKED_CHARS = 200
 
 /**
  * What a run with calculations left in its work folder, outside the project: the names of the

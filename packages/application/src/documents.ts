@@ -2,6 +2,7 @@ import {
   EXTRACTED_TEXT_FOLDER,
   extractedDocument,
   extractedTextPath,
+  GALLEY_TEXT_FOLDER,
   isCurrentText,
   type Project,
   type SourceFileStamp,
@@ -53,6 +54,8 @@ export function createDocuments(deps: DocumentsDeps): Documents {
   async function removeOrphans(project: Project, sources: ReadonlySet<string>): Promise<void> {
     for (const textPath of await deps.files.under(project.folder, EXTRACTED_TEXT_FOLDER)) {
       const source = sourcePathOf(textPath)
+      // The texts read from Galley have no original in the folder: they are not orphans.
+      if (textPath.startsWith(`${GALLEY_TEXT_FOLDER}/`)) continue
       if (source !== null && !sources.has(source)) {
         await deps.files.remove(project.folder, textPath)
       }

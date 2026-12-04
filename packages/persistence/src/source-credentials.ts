@@ -1,5 +1,6 @@
 import type {
   ReadingLog,
+  ServiceLinks,
   SourceCredentials,
   TicketChangeLog,
   TicketEvents,
@@ -9,7 +10,7 @@ import type {
   FieldPrecedence,
   Identity,
   ReadingOutcome,
-  ServerFeed,
+  ServerSource,
   TicketChangeOutcome,
   TicketEvent,
   TicketOrigin,
@@ -96,6 +97,69 @@ export function createPgSourceCredentials(
   }
 }
 
+/**
+ * The links of the people to the services they sign in to, on Postgres: what a link keeps is
+ * sealed whole, tokens and all. The state of a sign-in under way is written beside it in clear,
+ * to find whose it is when the service sends the person back: it opens nothing by itself.
+ */
+export function createPgServiceLinks(db: OctoDatabase, cipher: SecretCipher): ServiceLinks {
+  return {
+    async load(service, personId) {
+      const row = await db
+        .selectFrom('service_link')
+        .select('sealed')
+        .where('service', '=', service)
+        .where('person_id', '=', personId)
+        .executeTakeFirst()
+      return row ? cipher.open(row.sealed) : null
+    },
+
+    async save(service, person, kept) {
+      const written = {
+        person: JSON.stringify(person),
+        sealed: cipher.seal(kept.state),
+        linked: kept.linked,
+        pending_state: kept.pending,
+      }
+      await db
+        .insertInto('service_link')
+        .values({ service, person_id: person.id, at: new Date(), ...written })
+        .onConflict((conflict) => conflict.columns(['service', 'person_id']).doUpdateSet(written))
+        .execute()
+    },
+
+    async remove(service, personId) {
+      await db
+        .deleteFrom('service_link')
+        .where('service', '=', service)
+        .where('person_id', '=', personId)
+        .execute()
+    },
+
+    async holders(service) {
+      const rows = await db
+        .selectFrom('service_link')
+        .select('person')
+        .where('service', '=', service)
+        .where('linked', '=', true)
+        .orderBy('at')
+        .execute()
+      return rows.map((row) => row.person as Identity)
+    },
+
+    async signingIn(service, state) {
+      if (state === '') return null
+      const row = await db
+        .selectFrom('service_link')
+        .select('person')
+        .where('service', '=', service)
+        .where('pending_state', '=', state)
+        .executeTakeFirst()
+      return row ? (row.person as Identity) : null
+    },
+  }
+}
+
 /** The last reading of each feed of a project, on Postgres. */
 export function createPgReadingLog(db: OctoDatabase): ReadingLog {
   return {
@@ -124,7 +188,7 @@ export function createPgReadingLog(db: OctoDatabase): ReadingLog {
         .orderBy('feed')
         .execute()
       return rows.map((row) => ({
-        feed: row.feed as ServerFeed,
+        feed: row.feed as ServerSource,
         at: row.at.toISOString(),
         outcome: row.outcome as ReadingOutcome,
         written: row.written,

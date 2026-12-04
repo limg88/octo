@@ -928,8 +928,7 @@ export function TodayView({
                 <span>
                   <strong>{meeting.title}</strong>{' '}
                   <span className="hint">
-                    {dateTimeText(meeting.start)} ·{' '}
-                    {meeting.recorded ? text.aside.recorded : text.aside.invited}
+                    {dateTimeText(meeting.start)} · {text.aside.invited}
                     {meeting.said && meeting.said.place !== 'project' && (
                       <>
                         {' '}
@@ -938,9 +937,6 @@ export function TodayView({
                       </>
                     )}
                     {meeting.outside && <> · {text.aside.outside}</>}
-                    {meeting.elsewhere !== null && (
-                      <> · {text.aside.elsewhere(meeting.elsewhere)}</>
-                    )}
                   </span>
                 </span>
                 <span className="actions">

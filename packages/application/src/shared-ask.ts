@@ -7,6 +7,7 @@ import {
   excludedFromRun,
   isUncitablePath,
   mayHaveSpent,
+  type PassageOrigin,
   type QuestionRecord,
   type RegisteredEvidence,
   type Role,
@@ -31,6 +32,7 @@ import type {
   UsageRegister,
   WorkFolders,
 } from './ports.ts'
+import { type ConsultingDeps, openConsultations } from './question-tools.ts'
 
 export type SharedAskDeps = {
   asked: AskedQuestions
@@ -49,7 +51,7 @@ export type SharedAskDeps = {
 }
 
 /** What only who runs the model has: the worker, never the server that takes the questions. */
-export type RunDeps = {
+export type RunDeps = ConsultingDeps & {
   agent: AgentRunner
   views: RunViews
   /** Where a run with calculations writes; without, none is answered with calculations. */
@@ -105,6 +107,20 @@ export function withRevisions(answer: CheckedAnswer, register: readonly Register
   }
 }
 
+/**
+ * Each citation that holds on a file read outside the project for this answer, with where that
+ * passage is: its file went with the view, so it has no revision to open.
+ */
+export function withOrigins(answer: CheckedAnswer, outside: ReadonlyMap<string, PassageOrigin>) {
+  return {
+    ...answer,
+    citations: answer.citations.map((citation) => {
+      const origin = citation.status === 'verified' ? outside.get(citation.path) : undefined
+      return origin ? { ...citation, origin } : citation
+    }),
+  }
+}
+
 export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
   const failed = (asked: AskedQuestion): QuestionRecord => ({
     id: asked.id,
@@ -127,6 +143,14 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     const view = await run.views.open(deps.projectFolder(projectId), id, (path) =>
       excludedFromRun(path, classes.get(path), { role, destination: 'interna' }),
     )
+    // The tools are of who asked: what they find is written in this view, and noted with where
+    // it came from, since the view goes when the run ends.
+    const desk = await openConsultations(
+      run,
+      { projectId, personId: person.id },
+      { folder: view.folder, project: deps.projectFolder(projectId), forClient: false },
+      deps.report,
+    )
     const reached = <Request, Answer>(asking: (request: Request) => Promise<Answer>) => {
       return (request: Request) => {
         trace.reached = true
@@ -138,7 +162,9 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
       const askQuestion = createAskQuestion({
         agent: {
           status: () => run.agent.status(),
-          ask: reached((request: AskRequest) => run.agent.ask(request)),
+          ask: reached((request: AskRequest) =>
+            run.agent.ask(desk.access ? { ...request, desk: desk.access } : request),
+          ),
           compute: reached((request: AskRequest & { workFolder: string }) =>
             run.agent.compute(request),
           ),
@@ -167,13 +193,19 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
         onProgress: (progress: AgentProgress) => void deps.asked.running(projectId, id, progress),
       })
     } finally {
+      desk.close()
       await view.close()
     }
     const written = record as QuestionRecord | null
     if (written === null) throw new Error('the question was asked and left no outcome')
+    const consulted = desk.noted()
     return written.answer
-      ? { ...written, answer: withRevisions(written.answer, register) }
-      : written
+      ? {
+          ...written,
+          ...consulted,
+          answer: withOrigins(withRevisions(written.answer, register), desk.outside),
+        }
+      : { ...written, ...consulted }
   }
 
   /**

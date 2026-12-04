@@ -373,6 +373,9 @@ describe('the page of the day', () => {
       minutes: 45,
       participants: [],
       folder,
+      revision: null,
+      transcriptId: null,
+      editedAt: null,
     }
     let register: OpenPointRegister = NO_OPEN_POINTS
     const points = createOpenPoints({
@@ -393,9 +396,7 @@ describe('the page of the day', () => {
       points,
       meetings: {
         view: async () => ({ config: null }) as never,
-        unassigned: async () => [],
         imported: async () => [recorded],
-        assign: async () => {},
       },
       reader: {
         prep: async (request) => {
@@ -1325,7 +1326,8 @@ describe('the sign-in', () => {
     const dwsi = { ownerEmail: 'scritto@a.mano', projectCodes: ['PRJ000101'] } as never
     const settings = memorySourceSettings({
       mail: null,
-      meetings: null,
+      brainy: null,
+      galley: null,
       ado: null,
       jira: null,
       confluence: null,
@@ -1545,37 +1547,12 @@ describe('whose turn a mail is, on the page of the day', () => {
     }
     const asked: Array<{ model: string | null | undefined; ids: string[] }> = []
     let place: 'project' | 'other' | 'unknown' = 'unknown'
-    const moved: string[] = []
-    const recording = {
-      id: 'rec-1',
-      title: 'Comitato',
-      started: '2026-11-13T09:00:00.000Z',
-      timezone: 'Europe/Rome',
-      durationSeconds: 1800,
-      participants: ['Ospite'],
-      calendarEventUID: null,
-      onlineMeetingURL: null,
-      exportRevision: null,
-      exportedAt: null,
-      outside: false,
-      elsewhere: 'Boreale',
-    }
-    let unassigned = [recording]
     const { today, store } = setup({
       sources: {
         mail: async () =>
           ({ config: { ...mailConfig, keywords: ['Zeta'] }, state: NEVER_READ }) as never,
       },
       team: { get: async () => ({ people: [{ ...person, name: 'Ugo Neri' }], periods: [] }) },
-      meetings: {
-        view: async () => ({ config: null }) as never,
-        unassigned: async () => unassigned,
-        imported: async () => [],
-        assign: async (_project, id) => {
-          moved.push(`in:${id}`)
-          unassigned = []
-        },
-      },
       judge: {
         ...scriptedJudge(),
         meetings: async (request) => {
@@ -1595,42 +1572,32 @@ describe('whose turn a mail is, on the page of the day', () => {
     // Neither on the agenda nor among the signals: they wait aside, and Claude is to be asked.
     expect(before.agenda.today).toEqual([])
     expect(before.items.some((item) => item.facts.kind === 'meeting')).toBe(false)
-    expect(before.toAssign.map((meeting) => [meeting.id, meeting.recorded, meeting.said])).toEqual([
-      ['uid-1', false, null],
-      ['rec-1', true, null],
-    ])
-    expect(before.toAssign[1]?.elsewhere).toBe('Boreale')
+    expect(before.toAssign.map((meeting) => [meeting.id, meeting.said])).toEqual([['uid-1', null]])
     expect(before.evaluationDue).toBe(true)
 
     // Claude cannot tell either: they stay aside with what it said, and it is not asked again.
     const unsure = await today.evaluate(zeta)
-    expect(asked).toEqual([{ model: SMALL_MODEL, ids: ['uid-1', 'rec-1'] }])
+    expect(asked).toEqual([{ model: SMALL_MODEL, ids: ['uid-1'] }])
     expect(unsure.toAssign.map((meeting) => meeting.said)).toEqual([
-      { place: 'unknown', reason: 'Il titolo parla di un altro progetto.' },
       { place: 'unknown', reason: 'Il titolo parla di un altro progetto.' },
     ])
     expect(store.settings.meetings?.['mai-chiesta']).toBeUndefined()
     await today.evaluate(zeta)
     expect(asked).toHaveLength(1)
 
-    // The PM's word: the invitation enters the agenda, the recording is taken in or let go.
+    // The PM's word: the invitation enters the agenda.
     const mine = await today.placeMeeting(zeta, 'uid-1', 'project')
     expect(mine.agenda.today.map((meeting) => meeting.subject)).toEqual(['Collaudo di Aurora'])
-    expect(mine.toAssign.map((meeting) => meeting.id)).toEqual(['rec-1'])
-    const letGo = await today.placeMeeting(zeta, 'rec-1', 'other')
-    expect(letGo.toAssign).toEqual([])
-    expect(moved).toEqual([])
-    await expect(today.placeMeeting(zeta, 'rec-1', 'other')).rejects.toMatchObject({
+    expect(mine.toAssign).toEqual([])
+    await expect(today.placeMeeting(zeta, 'mai-vista', 'other')).rejects.toMatchObject({
       code: 'meeting_not_found',
     })
 
-    // What Claude gives to the project enters by itself: a recording is taken in.
+    // What Claude gives to the project enters by itself.
     store.settings = { ...store.settings, meetings: {} }
-    unassigned = [recording]
     place = 'project'
     const given = await today.evaluate(zeta)
     expect(given.agenda.today).toHaveLength(1)
-    expect(moved).toEqual(['in:rec-1'])
     // Said not of the project by the PM: gone from the page and from the list, for good.
     store.settings = { ...store.settings, meetings: {} }
     const gone = await today.placeMeeting(zeta, 'uid-1', 'other')

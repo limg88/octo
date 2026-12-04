@@ -2184,19 +2184,15 @@ describe('the day as a list with its detail', () => {
         id: 'uid-9',
         title: 'Comitato',
         start: '2026-11-16T14:00:00.000Z',
-        recorded: false,
         said: { place: 'other' as const, reason: 'Parla del budget di Boreale.' },
         outside: false,
-        elsewhere: null,
       },
       {
         id: 'm-1',
         title: 'Allineamento',
         start: '2026-11-13T14:00:00.000Z',
-        recorded: true,
         said: null,
         outside: true,
-        elsewhere: 'Borea',
       },
     ]
     const placeMeeting = vi
@@ -2207,13 +2203,12 @@ describe('the day as a list with its detail', () => {
     const onOpenSection = vi.fn()
     render(<TodayView api={api} project={aurora} canJudge onOpenSection={onOpenSection} />)
 
-    // A line that counts them, with what Claude said and the project their people point to.
+    // A line that counts them, with what Claude said.
     expect(await screen.findByText(text.aside.title(2))).toBeTruthy()
     const list = screen.getByRole('list', { name: text.aside.list, hidden: true })
     expect(list.textContent).toContain(
       `${text.aside.claude.other} («Parla del budget di Boreale.»)`,
     )
-    expect(list.textContent).toContain(text.aside.elsewhere('Borea'))
     const mine = within(list).getAllByRole('button', { name: text.aside.mine, hidden: true })
     fireEvent.click(mine[1] as HTMLElement)
     expect(await screen.findByText(errorText('meeting_not_found'))).toBeTruthy()

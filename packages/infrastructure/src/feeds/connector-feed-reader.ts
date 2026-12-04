@@ -101,7 +101,7 @@ const FAILURES: Partial<Record<SyncErrorCode, DomainErrorCode>> = {
 }
 
 /** A failure of a connector as a code the interface explains; the detail stays a constant name. */
-function failure(error: unknown): unknown {
+export function feedFailure(error: unknown): unknown {
   if (!(error instanceof ConnectorError)) return error
   const detail = error.reason ? `${error.code} (${error.reason})` : error.code
   return new DomainError(FAILURES[error.code] ?? 'feed_failed', detail)
@@ -557,7 +557,7 @@ export function createConnectorFeedReader(options: ConnectorFeedOptions = {}): F
         }
         return await trackerChoices(feed, config, secret)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
     async check(feed, config, secret) {
@@ -574,7 +574,7 @@ export function createConnectorFeedReader(options: ConnectorFeedOptions = {}): F
         const { kind, config: raw, scope } = await tracker(feed, config, secret)
         await trackers.connect(kind, raw, secret, scope)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
     async *read(feed, config, secret, cursor, signal) {
@@ -584,7 +584,7 @@ export function createConnectorFeedReader(options: ConnectorFeedOptions = {}): F
           yield* confluence.read(config as ConfluenceFeedConfig, secret, cursor, signal)
         } else yield* readTracker(feed, config, secret, cursor, signal)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -613,7 +613,7 @@ export function createJiraHoursReader(options: ConnectorFeedOptions = {}): Track
           issue: worklog.issueKey,
         }))
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -641,7 +641,7 @@ export function createTrackerReader(options: ConnectorFeedOptions = {}): Tracker
         const source = await trackers.connect(kind, raw, secret, scope)
         return await trackers.tracker({ kind, ...source, secret }, { detailTypes }, signal)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -664,7 +664,7 @@ export function createWarehouseTimesheetReader(
         )
         return rows.map((row) => ({ ...row }))
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -695,7 +695,7 @@ export function createWarehouseOrdersReader(
           economics: order.economics,
         }))
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -724,7 +724,7 @@ export function createJiraTicketWriter(options: ConnectorFeedOptions = {}): Tick
           'key' in outcome ? outcome : { error: codeOf(outcome.error) },
         )
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -748,7 +748,7 @@ export function createJiraTicketStates(options: ConnectorFeedOptions = {}): Tick
         const source = await sourceOf(config, secret)
         return await trackers.issueState(source, key, new AbortController().signal)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
     async move(config, secret, key, stepId) {
@@ -756,7 +756,7 @@ export function createJiraTicketStates(options: ConnectorFeedOptions = {}): Tick
         const source = await sourceOf(config, secret)
         await trackers.moveIssue(source, key, stepId, new AbortController().signal)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -811,7 +811,7 @@ export function createWarehouseCompanyReader(
     try {
       return await work()
     } catch (error) {
-      throw failure(error)
+      throw feedFailure(error)
     }
   }
   return {

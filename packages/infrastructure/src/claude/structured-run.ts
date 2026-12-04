@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import type { AgentProgress, AgentUsage } from '@octo/application'
+import type { AgentProgress, AgentUsage, DeskAccess } from '@octo/application'
 import { DomainError, type DomainErrorCode } from '@octo/domain'
 import { type z, toJSONSchema as zodToJsonSchema } from 'zod'
 import { parseStreamLine, type ResultEvent, usageOf } from './stream-events.ts'
@@ -115,10 +116,50 @@ function jsonSchemaOf(schema: z.ZodType): string {
 }
 
 /** What a run may use: its tools, the rules that allow them, and what else the CLI is told. */
-export type RunGrant = { tools: readonly string[]; allowed: readonly string[]; more: string[] }
+export type RunGrant = {
+  tools: readonly string[]
+  allowed: readonly string[]
+  more: string[]
+  /**
+   * The connectors of the run, as the JSON the CLI reads. It holds a credential: it is handed
+   * over in a file only this user reads, gone when the run ends, never among the arguments,
+   * which every user of the computer can list.
+   */
+  connectors?: string
+}
 
 /** Read-only: the agent can look at the whole project and change nothing. */
-const READ_ONLY_GRANT: RunGrant = { tools: READ_ONLY_TOOLS, allowed: READ_ONLY_TOOLS, more: [] }
+export const READ_ONLY_GRANT: RunGrant = {
+  tools: READ_ONLY_TOOLS,
+  allowed: READ_ONLY_TOOLS,
+  more: [],
+}
+
+/** How the desk is named to the CLI: its tools are `mcp__<this>__<tool>`. */
+const DESK_SERVER = 'octo'
+
+/**
+ * A grant with the desk of the worker on top: its tools by name, and the desk as the only
+ * connector. The credential is of this run alone; no token of a service travels here.
+ */
+export function deskGrant(grant: RunGrant, desk: DeskAccess | undefined): RunGrant {
+  if (desk === undefined) return grant
+  const config = {
+    mcpServers: {
+      [DESK_SERVER]: {
+        type: 'http',
+        url: desk.url,
+        headers: { Authorization: `Bearer ${desk.credential}` },
+      },
+    },
+  }
+  return {
+    tools: grant.tools,
+    allowed: [...grant.allowed, ...desk.tools.map((tool) => `mcp__${DESK_SERVER}__${tool}`)],
+    more: grant.more,
+    connectors: JSON.stringify(config),
+  }
+}
 
 function runArguments(
   systemPrompt: string,
@@ -141,11 +182,26 @@ function runArguments(
     ...grant.more,
     // File tools confined to the project folder; no settings, hooks or plugins from the PC.
     '--restricted',
-    // No connectors: what is written comes from the project folder only.
+    // No connectors but the desk of the worker, when the grant names it.
     '--strict-mcp-config',
     '--append-system-prompt',
     systemPrompt,
   ]
+}
+
+const CONNECTORS_FOLDER_PREFIX = 'octo-run-'
+const CONNECTORS_FILE = 'connectors.json'
+const OWNER_ONLY = 0o600
+
+/** The connectors of a grant in a file of a folder made for this run, both of this user alone. */
+async function connectorsFile(
+  grant: RunGrant,
+): Promise<{ path: string; remove(): Promise<void> } | null> {
+  if (grant.connectors === undefined) return null
+  const folder = await mkdtemp(join(tmpdir(), CONNECTORS_FOLDER_PREFIX))
+  const path = join(folder, CONNECTORS_FILE)
+  await writeFile(path, grant.connectors, { mode: OWNER_ONLY })
+  return { path, remove: () => rm(folder, { recursive: true, force: true }) }
 }
 
 /** Why a run gave nothing, as far as the CLI's own words tell. */
@@ -170,9 +226,11 @@ export async function runStructured<Output>(
   /** A reason of its own for a run that gave nothing, read in the CLI's words; else the usual. */
   failure: (detail: string) => DomainErrorCode | null = () => null,
 ): Promise<Output> {
+  const connectors = await connectorsFile(grant)
   const args = [
     ...(config.prefixArgs ?? []),
     ...runArguments(run.systemPrompt, jsonSchemaOf(run.schema), run.model ?? null, grant),
+    ...(connectors === null ? [] : ['--mcp-config', connectors.path]),
   ]
   const timeout = AbortSignal.timeout(config.askTimeoutMs ?? DEFAULT_TIMEOUT_MS)
   const signal = run.signal ? AbortSignal.any([run.signal, timeout]) : timeout
@@ -209,7 +267,10 @@ export async function runStructured<Output>(
     child.on('close', (exitCode) => resolve({ result, exitCode, stderr }))
     // The request travels on standard input: no quoting, on any system.
     child.stdin.end(run.input)
-  }).finally(launch.done)
+  }).finally(async () => {
+    await connectors?.remove()
+    await launch.done()
+  })
   if (run.signal?.aborted) throw new DomainError('agent_cancelled')
   const { result } = output
   if (!result || result.is_error) {

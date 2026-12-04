@@ -89,6 +89,7 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note }: P
   }
 
   const verified = citation.status === 'verified'
+  const { origin } = citation
   const others = citations
     .filter((other) => other.path === citation.path && other.n !== citation.n)
     .map((other) => `[${other.n}]`)
@@ -142,21 +143,29 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note }: P
             {citationStatusText(citation.status)}
           </span>
         </p>
-        <p className="hint">{verified ? text.foundNote : text.notFoundNote}</p>
+        <p className="hint">
+          {origin ? text.readForAnswer(origin.name) : verified ? text.foundNote : text.notFoundNote}
+        </p>
         {others.length > 0 && <p className="hint">{text.sameFile(others.join(', '))}</p>}
         <div className="title-row citation-open">
           <details className="path-detail">
             <summary>{text.path}</summary>
             <p className="mono folder-path">{citation.path}</p>
           </details>
-          <BusyButton
-            busy={opening}
-            busyLabel={messages.wait.opening}
-            disabled={CANNOT_OPEN.has(citation.status)}
-            onClick={() => void open(citation.path, citation.quote)}
-          >
-            {text.open}
-          </BusyButton>
+          {origin ? (
+            <button type="button" onClick={() => window.open(origin.url, '_blank', 'noopener')}>
+              {text.openIn(origin.name)}
+            </button>
+          ) : (
+            <BusyButton
+              busy={opening}
+              busyLabel={messages.wait.opening}
+              disabled={CANNOT_OPEN.has(citation.status)}
+              onClick={() => void open(citation.path, citation.quote)}
+            >
+              {text.open}
+            </BusyButton>
+          )}
         </div>
         {opening && (
           <span className="visually-hidden" role="status">

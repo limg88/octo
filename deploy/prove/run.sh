@@ -3,7 +3,8 @@
 #   s1  the runner of today, paid by use to the provider, answers on «Aurora»
 #   s2  the sandbox of Claude Code starts in the container and the hostile test passes
 #   vista  a run without calculations does not read beside the folder it is given
-# Usage: bash deploy/prove/run.sh [s1|s2|sandbox|vista]...   (default: sandbox s1 s2)
+#   sportello  a restricted run reaches the desk of the worker and calls its tool
+# Usage: bash deploy/prove/run.sh [s1|s2|sandbox|vista|sportello]...   (default: sandbox s1 s2)
 # The credential of the provider is read from OCTO_LLM_API_KEY (and OCTO_LLM_BASE_URL, optional)
 # of the environment, or from .env.local; it is never written in the repository or in the image.
 # Without it, OCTO_LLM_OAUTH_TOKEN (the token of `claude setup-token`) makes a subscription pay.
@@ -64,6 +65,7 @@ for step in "${@:-sandbox s1 s2}"; do
       sandbox) sandbox ;;
       s1) echo "== S1"; need_credential S1 && { run_test s1-server-runner || failed=1; } || failed=1 ;;
       vista) echo "== view"; need_credential view && { run_test outside-view || failed=1; } || failed=1 ;;
+      sportello) echo "== desk"; need_credential desk && { run_test desk || failed=1; } || failed=1 ;;
       s2) echo "== S2"; need_credential S2 && { run_test hostile "${SANDBOX_OPTIONS[@]}" || failed=1; } || failed=1 ;;
       *) echo "unknown step: $name" >&2; exit 2 ;;
     esac

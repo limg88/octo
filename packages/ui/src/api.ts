@@ -15,8 +15,11 @@ import type {
   HoursCandidates,
   HoursView,
   KindCorrection,
+  LinkedChoiceAsk,
+  LinkedSourcesView,
   MailSourceView,
   MeetingsSourceView,
+  NewClientSpace,
   ProjectOverview,
   Published,
   ReadingView,
@@ -29,6 +32,8 @@ import type {
   SessionView,
   SharingView,
   SheetStep,
+  Sorting,
+  SourceChoice,
   SourcePassage,
   TicketOutcome,
   TicketsToCreate,
@@ -38,6 +43,7 @@ import type {
 } from '@octo/application'
 import type {
   Assignment,
+  BrainySourceConfig,
   ChatAttachment,
   Conflict,
   DashboardSettings,
@@ -52,6 +58,7 @@ import type {
   FeedConfig,
   FeedName,
   ForecastSettings,
+  GalleySourceConfig,
   Glossary,
   HistoryEntry,
   HoursPeriod,
@@ -60,7 +67,6 @@ import type {
   MailPreview,
   MailSourceConfig,
   MailTurn,
-  MeetingsSourceConfig,
   ModelSettings,
   OpenPoint,
   OpenPointChange,
@@ -118,13 +124,8 @@ export const CHANNELS = {
   mailSync: 'sources:mail:sync',
   mailPreview: 'sources:mail:preview',
   meetingsGet: 'sources:meetings:get',
-  meetingsSave: 'sources:meetings:save',
-  meetingsSync: 'sources:meetings:sync',
-  meetingsChooseRoot: 'sources:meetings:choose-root',
   meetingsImported: 'sources:meetings:imported',
   meetingsPlace: 'sources:meetings:place',
-  meetingsDestinations: 'sources:meetings:destinations',
-  meetingsMove: 'sources:meetings:move',
   feedChoices: 'sources:feed:choices',
   feedingStatus: 'feeding:status',
   feedingFill: 'feeding:fill',
@@ -362,34 +363,14 @@ export type OctoApi = {
   /** What these rules would bring in from the mail archive, without writing anything. */
   previewMail(projectId: string, config: MailSourceConfig): Promise<Result<MailPreview>>
   meetingsSource(projectId: string): Promise<Result<MeetingsSourceView>>
-  /** Null switches the meetings of the project off. */
-  saveMeetingsSource(
-    projectId: string,
-    config: MeetingsSourceConfig | null,
-  ): Promise<Result<MeetingsSourceView>>
-  /** Reads Verbale's folder now. A failure of the reading is in the run, not in the result. */
-  syncMeetings(projectId: string): Promise<Result<SourceRun>>
-  /** Opens the dialog of the system on the whole computer; null when the PM closes it. */
-  chooseMeetingsRoot(): Promise<Result<string | null>>
   /** The meetings the project holds, the newest first. */
   importedMeetings(projectId: string): Promise<Result<StoredMeeting[]>>
-  /** Takes into the project a recorded meeting that had none; gives the page of the day back. */
+  /** Says whether a meeting of the calendar is of the project; gives the page of the day back. */
   placeMeeting(
     projectId: string,
     meetingId: string,
     place: 'project' | 'other',
   ): Promise<Result<TodayView>>
-  /** The other projects a meeting held here can be moved to. */
-  meetingDestinations(projectId: string): Promise<Result<Array<{ id: string; name: string }>>>
-  /**
-   * Takes a meeting away from the project with the open points that came from it: to another
-   * project, or to none (`null`). Gives back the meetings the project still holds.
-   */
-  moveMeeting(
-    projectId: string,
-    meetingId: string,
-    targetProjectId: string | null,
-  ): Promise<Result<StoredMeeting[]>>
   /** Which sources of the project are set up. */
   feedingStatus(projectId: string): Promise<Result<FeedingStatus>>
   /** Feeds the project from everything set up, one source after the other. */
@@ -652,6 +633,27 @@ export type OctoApi = {
     account: string | null,
   ): Promise<Result<ServerFeedView[]>>
   forgetFeedCredential?(projectId: string, feed: string): Promise<Result<ServerFeedView[]>>
+  /** Only on a shared project: Brainy and Galley, who signed in and what the project reads. */
+  linkedSources?(projectId: string): Promise<Result<LinkedSourcesView>>
+  /** Starts one's own sign-in to a service: the address to open in the browser. */
+  linkService?(projectId: string, service: string): Promise<Result<{ url: string }>>
+  unlinkService?(projectId: string, service: string): Promise<Result<LinkedSourcesView>>
+  /** What there is to choose from in a service, as who asks sees it. */
+  linkedChoices?(projectId: string, ask: LinkedChoiceAsk): Promise<Result<SourceChoice[]>>
+  saveBrainySource?(
+    projectId: string,
+    config: BrainySourceConfig | null,
+  ): Promise<Result<LinkedSourcesView>>
+  saveGalleySource?(
+    projectId: string,
+    config: GalleySourceConfig | null,
+  ): Promise<Result<LinkedSourcesView>>
+  /** Makes the space of the client in Brainy, with its collection, and reads from it. */
+  createClientSpace?(projectId: string, space: NewClientSpace): Promise<Result<LinkedSourcesView>>
+  /** Moves the meetings of the project from the archive to its space; a dry run only lists them. */
+  sortMeetings?(projectId: string, dryRun: boolean): Promise<Result<Sorting>>
+  /** Reads Brainy and Galley for the project now, without waiting for the next round. */
+  readLinkedSources?(projectId: string): Promise<Result<LinkedSourcesView>>
   /** Only on a shared project: its tickets as everything said of them is reconciled. */
   tickets?(projectId: string): Promise<Result<ReconciledTicket[]>>
   /** Reads an export of the tracker without keeping it; with no mapping, only its columns. */

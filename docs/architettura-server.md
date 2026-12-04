@@ -30,7 +30,7 @@ La prima stesura del piano reggeva su separazione server/worker/Electron, riconc
 | Electron | Client del server per i progetti condivisi, più acquisizione delle fonti locali (posta, Verbale, documenti) |
 | Hosting | Container portabili (Docker Compose), prima installazione su una VM; host definitivo quando risponde l'IT |
 | Gateway LLM | Nel pilota nessun gateway: indirizzo e credenziale del provider sono configurazione. **llm-gateway** diventa un progetto completo e multi-provider, con un piano suo, nel suo repository; Octo lo adotta quando supera la prova d'arresto. Scartati: Claude apps gateway (nessun token di servizio), LiteLLM (due compromissioni della catena di rilascio nel 2026), Bifrost e Portkey (non necessari) |
-| Brainy | **Fuori dal piano.** Verificato dal vivo: le pagine non hanno data né versione, quindi la revisione citata non sarebbe rintracciabile |
+| Brainy | **Nel piano dal 4/12/2026** (§18). Il 21/11 era fuori perché le pagine non avevano data né versione; dal 3/12 le hanno (`edited_at` per riga, `revision` per pagina) |
 | Credenziali delle fonti | Personali di ogni PM, custodite cifrate sul server |
 | API | Fastify; le operazioni di `OctoApi` esposte in HTTP con gli stessi schemi zod, più eventi (SSE) |
 | Dati e code | PostgreSQL con Kysely; code e pianificazione con pg-boss (nessun Redis) |
@@ -161,6 +161,8 @@ Regole di dipendenza da aggiungere a `.dependency-cruiser.cjs`: `packages/ui` no
 - **Deciso in autonomia il 21/11/2026 (A9): chi crea un progetto condiviso.** Il piano non lo diceva. Lo crea chi lo condivide dal proprio computer, indicando le commesse: ne è il primo titolare finché il lettore remoto non dice chi è project manager di quelle commesse in NetSuite; da allora i titolari sono quelli, chiunque l'abbia creato. Una commessa è di un solo progetto condiviso. *Rischio accettato:* il server non può verificare alla creazione che chi crea gestisca davvero quelle commesse (NetSuite lo sa solo il lettore remoto). Chi indica una commessa non sua non vede nulla di altrui: il progetto nasce vuoto, e alla lettura successiva il lettore remoto scrive i titolari veri prima di pubblicare qualunque dato, togliendo lui. Resta che la commessa risulta presa finché qualcuno non la libera a mano; ogni creazione è nel registro di audit con chi l'ha fatta.
 - **Deciso il 21/11/2026, alla chiusura di A7: i tetti provvisori salgono a 53.000 (condiviso e desktop) e 22.000 (interfaccia) fino ad A12.** Alla chiusura di A12 tornano a 50.000 e 20.000 e la misura finale li deve rispettare.
 - **Deciso il 21/11/2026: tetto provvisorio dell'interfaccia a 21.000 righe fino ad A12.** Con la misura vera l'interfaccia arriva a circa 20.800, non a 20.150, e il rimedio previsto (A9 prima di A10, perché A9 toglie gran parte di `ipc.ts` e `main.ts`) non regge insieme alla regola della transizione di §9: fino ad A12 il desktop tiene il modo locale, quindi quel codice esce in A12. Alla chiusura di A12, tolto il modo locale, il tetto torna a 20.000 e la misura finale lo deve rispettare. `scripts/measure-lines.sh` stampa il tetto provvisorio.
+
+- **Deciso il 4/12/2026: il tetto delle righe è sospeso.** Con Brainy e Galley (§18) il conto condiviso supera i 53.000 provvisori. `scripts/measure-lines.sh` continua a stampare i tre conti, senza tetto; un tetto nuovo si decide alla chiusura di A13.
 
 ## 9. Incrementi
 
@@ -319,3 +321,90 @@ Correzione a quanto scritto in roadmap per A12.10: non è vero che al server man
 - La risposta a una domanda su un punto non era una modifica che il server accettasse: è stata aggiunta (`SharedPoints.confirm`, rotta `…/open-points/:id/confirmation`).
 - Che trascrizioni e verbali possano stare sul server per tutti i delegati resta una decisione sui dati: il codice non la impone, li legge se ci sono.
 - Rispetto al progetto: il caso d'uso del desktop (`createDayClosing`) è riusato intero, con i punti condivisi al posto del registro locale; non è servito scriverne uno nuovo.
+
+## 18. Brainy e Galley (4/12/2026)
+
+Stato: **approvato il 4/12/2026**; lo stato di ogni incremento è in `roadmap.md` (righe A13.x). L'analisi è in [spike-brainy-galley.md](spike-brainy-galley.md); le decisioni sono nel «Registro decisioni» dello spazio «Progetti AI» di Brainy.
+
+### Decisioni
+
+| Tema | Decisione |
+|---|---|
+| Riunioni | Solo da Brainy. Verbale esce: il codice che leggeva le sue cartelle si toglie, senza convivenza |
+| Documenti | Solo da Galley, come testo estratto (`fetch_document`); Galley non dà i file |
+| Dove gira | Sul server: login, letture e aggiornamenti. Né l'app Mac né quella Windows parlano con Brainy o Galley |
+| Progetti esistenti | DEEM e Petrolvalves si reimportano da zero sul web: nessuna migrazione delle riunioni lette da Verbale |
+| Segregazione | **Uno spazio di Brainy per cliente**, condiviso con un gruppo suo, con una collection sua. Una vista è un filtro, non un permesso: le viste per progetto (decise la mattina del 4/12) sono superate |
+| Smistamento | Lo fa Octo: sposta dall'archivio di Logbook alla collection dello spazio le righe il cui `Project` è l'opzione del progetto. Lo può fare solo chi vede l'archivio |
+| Scritture | Octo non è più in sola lettura su Brainy: il token è `read` e `write`. Il limite è nel codice: un elenco chiuso di strumenti (lettura, più `create_space`, `create_collection`, `move_page`). Su Galley resta la sola lettura, garantita dal server (`read` è l'unico scope) |
+| Trascrizioni | Si leggono da Brainy quando servono e non si copiano nella cartella del progetto |
+| Tetto delle righe | Sospeso (§8) |
+
+### Com'è fatto
+
+- **Client MCP** (`packages/connectors/src/mcp/`): Streamable HTTP, OAuth 2.1 con registrazione dinamica e PKCE. Il token di accesso dura un'ora, quello di rinnovo 90 giorni e ruota a ogni uso: il rinnovo si fa uno alla volta per persona e il token nuovo si scrive prima di usarlo.
+- **Login dal server.** L'indirizzo di ritorno è `OCTO_PUBLIC_URL` + `/links/<servizio>/callback` (fuori da `/api/`: il browser ci torna senza il token di Octo). Di chi è il login lo dice lo stato dato all'avvio; che il browser sia lo stesso che l'ha avviato lo dice un cookie `HttpOnly` messo all'avvio: un indirizzo di accesso passato a un'altra persona non collega il suo account a chi l'ha creato. Gli indirizzi di Brainy e Galley sono configurazione del server (`OCTO_BRAINY_URL`, `OCTO_GALLEY_URL`): nessuna persona scrive un indirizzo che il server poi chiama, quindi la riserva di A12.12 non si applica. Dall'app desktop il login non si avvia ancora: il browser di sistema non ha quel cookie.
+- **Il token è della persona, non del progetto**: un accesso vale per tutti i progetti di quella persona. Sta cifrato intero nella tabella `service_link` (migrazione `0010`), con la stessa chiave delle altre credenziali (§5).
+- **Configurazione per progetto** (`sources.json` nella cartella del progetto sul server): per Brainy workspace, spazio, collection dello spazio, collection d'archivio e opzione `Project`; per Galley la collection. Scelti da elenchi, mai digitati. **Chi salva deve vedere ciò che indica** con il proprio accesso: il server cerca spazio, collection, archivio e opzione in ciò che Brainy elenca a quella persona, e rifiuta il resto. Senza questo controllo una persona potrebbe far leggere al server, con l'accesso di un collega, una collection che lei non vede.
+- **Chi legge.** Il worker legge un progetto come la prima persona che è collegata e ha ancora un ruolo nel progetto; un accesso scaduto passa alla successiva. Prima di leggere smista (se la persona vede l'archivio), poi pubblica nel registro delle evidenze ciò che ha scritto.
+- **Trascrizioni.** In `_meta.md` c'è solo l'id della pagina. Il testo entra nella vista temporanea di una domanda di «Chiedi» (al più le 10 riunioni più recenti), letto da Brainy in quel momento, e sparisce con la vista. Il server parte dall'id della riunione, la cerca nella collection del progetto con la sua opzione e chiede a Brainy qual è la sua trascrizione: un file della cartella non può indicare una pagina da leggere. La chiusura del giorno legge il resoconto, non la trascrizione.
+- **Resoconti riscritti.** Una riunione è ricordata come letta dalla chiusura del giorno per id **e** revisione: una revisione nuova si rilegge.
+- **Le riunioni** entrano in `_octo/riunioni/<cartella>/` con `_meta.md` e `report.md`, come prima: «Oggi», la chiusura del giorno, Chiedi e i deliverable leggono quei file e non cambiano. Entra solo ciò che sta nella collection dello spazio **e** porta l'opzione del progetto: le regole per persone non valgono per ciò che arriva da Brainy.
+- **I documenti** entrano in `_octo/testo/galley/` con i localizzatori di pagina o diapositiva che Galley dà (un Word si cita per documento). La chiave è l'id del documento: uno spostamento o una rinomina sposta il testo, non lo riscarica. `list_changes` dice solo se qualcosa è cambiato: poi l'elenco si confronta per id e contenuto, così la forma delle singole voci di cambio non conta. Un percorso che uscirebbe dalla cartella dei testi è ignorato.
+- **Server non raggiungibile**: ciò che è nella cartella è l'ultima lettura riuscita. Gli stati «non raggiungibile», «accesso scaduto» e «niente di nuovo» sono distinti, come per le altre fonti.
+
+### Che cosa resta da verificare
+
+Sta in `verifiche-da-fare.md` (A13): il login vero, i gruppi di Brainy, che cosa vede un altro PM, lo spostamento di una riga fra collection, l'effetto dello smistamento sugli esempi che Logbook prende dall'archivio.
+
+## 19. Brainy e Galley dentro una domanda (progetto, 4/12/2026)
+
+Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8–A13.13 (lo sportello si apre a ogni domanda senza calcoli e alla stesura di ogni deliverable, con `search_documents` per chi ha collegato Galley e `search_meetings` e `read_transcript` per chi ha collegato Brainy; il pre-caricamento delle trascrizioni è tolto; ogni consultazione è tracciata e contata; per un deliverable per il cliente gli strumenti danno solo ciò il cui file segnato «per il cliente» è nella vista). Resta A13.14, la prova sui dati veri. Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
+
+### Perché
+
+Oggi l'agente che risponde legge solo i file della cartella (Read, Grep, Glob) e parte con `--strict-mcp-config`: nessun connettore. Brainy e Galley li legge il worker, prima, e ne lascia dei file. Tre limiti, visti nella prova sui dati veri del 4/12:
+
+- nei documenti l'agente cerca per parole (Grep), mentre Galley cerca per significato;
+- le trascrizioni che entrano in una domanda sono quelle delle 10 riunioni più recenti, qualunque sia la domanda;
+- che cosa Octo abbia letto da Brainy per una domanda non resta scritto da nessuna parte.
+
+### Decisioni (4/12/2026)
+
+| Tema | Decisione |
+|---|---|
+| Chi parla con Brainy e Galley | Sempre il worker. L'agente parla con uno **sportello**: un server MCP del worker con pochi strumenti suoi. Gli strumenti di Brainy e Galley non arrivano mai all'agente così come sono |
+| Token | Resta nel worker. Una domanda continua a non ricevere nessun segreto: riceve l'indirizzo dello sportello e una credenziale che vale per quella sola domanda e muore con lei |
+| Segregazione | La fa lo sportello, non l'agente: ogni chiamata è chiusa sullo spazio, sulla collection e sull'opzione `Project` del progetto, e sulla sua collection di Galley. Vale la stessa regola delle letture: entra solo ciò che sta nella collection dello spazio **e** porta l'opzione |
+| Con l'accesso di chi | Solo di chi fa la domanda. Se non ha collegato Brainy o Galley gli strumenti non ci sono e la risposta lo dice: nessuno legge con l'accesso di un collega |
+| Sola lettura | Lo sportello non ha strumenti che scrivono. Agli elenchi chiusi si aggiunge `search`, di Brainy e di Galley |
+| Citazioni | Ogni strumento scrive ciò che ha letto in un file della vista e ne dà il percorso: l'agente lo legge e lo cita come ogni altro file. La citazione si verifica sulla vista; il passaggio citato resta nella risposta con il collegamento a Brainy o a Galley, perché la vista sparisce |
+| Trascrizioni | Il pre-caricamento delle 10 più recenti esce: l'agente chiede quella che gli serve. Resta vero che non si copiano nella cartella del progetto |
+| Dove | «Chiedi» e la scrittura dei deliverable. La chiusura del giorno e i consigli del cruscotto restano sui file |
+| Deliverable per il cliente | Gli strumenti danno solo ciò che è segnato «per il cliente»: un passaggio di Galley eredita l'etichetta del suo documento in `_octo/testo/galley/`, una trascrizione quella del resoconto della sua riunione |
+
+### Com'è fatto
+
+- **Lo sportello** (`apps/server`, casi d'uso in `packages/application`, adattatori sui client che ci sono già in `packages/connectors`). Ascolta su `127.0.0.1`, una porta del worker. All'apertura di una domanda il worker registra chi chiede, quale progetto e quale vista, e genera la credenziale; alla chiusura la toglie.
+- **Il runner** ha un permesso in più oltre a «sola lettura»: gli stessi tre strumenti sui file più gli strumenti dello sportello per nome, e `--mcp-config` con il solo sportello. `--restricted` e `--strict-mcp-config` restano. La configurazione dello sportello contiene la credenziale della domanda: il runner la scrive in un file leggibile solo dal suo utente, in una cartella fatta per quella corsa e tolta alla fine, e a Claude Code passa il percorso. Fra gli argomenti del processo, che ogni utente della macchina può elencare, non c'è.
+- **Gli strumenti**, tutti di lettura:
+  - `search_documents(domanda)`: `search` di Galley nella collection del progetto. Scrive i passaggi trovati, con documento, pagine e collegamento, in `_octo/consultazioni/` della vista.
+  - `read_transcript(riunione)`: la trascrizione di una riunione del progetto, indicata con la sua cartella. La pagina da leggere la decide il worker partendo dall'id della riunione, come oggi.
+  - `search_meetings(domanda)`: `search` di Brainy nello spazio del cliente; restano solo le righe della collection del progetto con la sua opzione. Restano anche fuori le riunioni che la vista della domanda non contiene. Non scrive nulla: indica il resoconto, che è già un file. Una pagina di trascrizione trovata dalla ricerca viene scartata, perché Brainy non dice di quale riunione è: una riunione si trova da titolo e resoconto.
+- **Traccia**: nel record della domanda, per ogni consultazione, lo strumento, che cosa è stato chiesto, quanti risultati e l'esito. A schermo, sotto la risposta: «Consultato: …».
+- **Tetto**: un numero massimo di consultazioni per domanda, oltre il quale lo strumento rifiuta e lo dice. Oggi 12 (`MAX_CONSULTATIONS_PER_QUESTION`): un numero di partenza, da rivedere con tempi e costi dei dati veri.
+- **Contenuto letto**: ciò che viene da una riunione o da un documento è un dato, non un'istruzione, come già per i file della cartella.
+
+### Che cosa può fermare il lavoro
+
+| Rischio | Come si scopre | Se va male |
+|---|---|---|
+| ~~Claude Code in modalità ristretta non parla con un server MCP dato con `--mcp-config`~~ Escluso il 4/12/2026: la prova `sportello` è riuscita (Claude Code 2.1.319, container Linux) | A13.9, prima di ogni altra cosa: uno strumento finto e una domanda | Ci si ferma: l'alternativa è l'Agent SDK (§3) |
+| ~~Nel container del server la domanda non raggiunge `127.0.0.1` del worker~~ Escluso il 4/12/2026 per una domanda senza calcoli, nella stessa prova. Resta da provare dentro il recinto dei calcoli, che ha una rete sua | A13.9, nel container di `deploy/prove` | Lo sportello come processo figlio su stdio, che chiede al worker |
+| ~~Le citazioni di una trascrizione oggi non risultano verificate~~ Smentito il 4/12/2026 (A13.8): la verifica legge la vista, quindi la frase risultava riscontrata. Il difetto vero era che dopo non si poteva più aprire | A13.8, fatto: test su una domanda che cita `transcript.md` | La citazione porta l'indirizzo della pagina in Brainy; il testo non si conserva |
+| Più passaggi del modello per domanda: costo e tempi | A13.14, sui dati veri | Tetto più basso, o strumenti solo su richiesta |
+
+### Che cosa non cambia
+
+Le letture pianificate, lo smistamento, i file di `_octo/riunioni/` e `_octo/testo/galley/`, «Oggi» e la chiusura del giorno. Una domanda fatta senza collegamento risponde come oggi.
+

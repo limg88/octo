@@ -48,6 +48,7 @@ const sources =
         config.dataFolder,
         createEnvelopeCipher(config.sources.mainKey),
         config.sources.devEndpoints,
+        config.sources.linked,
       )
 
 const audit = createPgAuditLog(db)
@@ -78,6 +79,7 @@ const app = buildApp({
   advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections, sectionsWith),
   readings: sources?.readings ?? null,
   tickets: sources?.tickets ?? null,
+  linked: sources?.linked ?? null,
   company,
   ledger: createTicketLedger({
     events: createPgTicketEvents(db),

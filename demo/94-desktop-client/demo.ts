@@ -1,5 +1,5 @@
-// Demo 94: a project of a computer shared on the server. The computer reads a meeting Verbale
-// exported, as the desktop app does; the project is shared under its project code; what is of
+// Demo 94: a project of a computer shared on the server. Its folder holds a meeting, as a
+// reading left it; the project is shared under its project code; what is of
 // the project goes to the server and the meeting is read from a phone, cited in an answer. A mail
 // found by a word alone is proposed and stays on the computer until the PM lets it go.
 // Fake sign-in, fake Claude, database of its own, synthetic project «Aurora».
@@ -10,28 +10,23 @@ import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { createSharing } from '../../packages/application/src/index.ts'
 import {
-  createMeetings,
-  createReadings,
-  createSharing,
-} from '../../packages/application/src/index.ts'
-import { NO_SOURCES, type Project } from '../../packages/domain/src/index.ts'
+  MEETINGS_FOLDER,
+  meetingFolderName,
+  meetingMeta,
+  NO_SOURCES,
+  type Project,
+  type RecordedMeeting,
+} from '../../packages/domain/src/index.ts'
 import {
-  createFsMeetingExports,
-  createFsMemoryWriter,
   createFsProjectFiles,
-  createFsSharedReadings,
   createFsSourceSettings,
   createHttpSharingServer,
   createJsonSharedLinks,
-  createJsonSourceStates,
   sha256Of,
 } from '../../packages/infrastructure/src/index.ts'
 import { startFakeEntra } from '../../packages/infrastructure/test/support/fake-entra.ts'
-import {
-  publishDestination,
-  writeExport,
-} from '../../packages/infrastructure/test/support/verbale-export.ts'
 import { createPgAcquisitions } from '../../packages/persistence/src/index.ts'
 import { createTestDatabase } from '../../packages/persistence/test/support/test-database.ts'
 
@@ -71,11 +66,9 @@ const mail = (subject: string, from: string, text: string): string =>
     '',
   ].join('\n')
 
-// --- The computer of the PM: a folder of its own, what stands for Verbale, the app's state.
+// --- The computer of the PM: a folder of its own and the app's state.
 const computer = join(work, 'computer')
 const local = join(computer, 'Aurora')
-const verbale = join(computer, 'Verbale')
-const verbaleData = join(computer, 'VerbaleDati')
 const appState = join(computer, 'stato')
 const project: Project = {
   id: 'p-aurora',
@@ -114,18 +107,30 @@ await settings.save(local, {
     keepQuoted: false,
     targetFolder: MAIL,
   },
-  meetings: { root: verbale, since: null },
 })
-await publishDestination(verbaleData, verbale)
-await writeExport(verbale, {
-  id: 'A1A1A1A1-0000-4000-8000-000000000001',
+// A meeting of the project, as a reading of Brainy leaves it in the folder.
+const meeting: RecordedMeeting = {
+  id: 'a1a1a1a1-0000-7000-8000-000000000001',
   title: 'Aurora: punto settimanale',
-  started: '2026-11-19T10:00:00Z',
-  duration: 45 * 60,
-  revision: 1,
-  speakers: { '1': 'Carla Bianchi', '2': 'Paola Verdi' },
-  passages: [SAID, 'Luca conferma l’ambiente di prova entro giovedì.'],
-})
+  started: '2026-11-19T10:00:00.000Z',
+  timezone: 'Europe/Rome',
+  durationSeconds: 45 * 60,
+  participants: ['Carla Bianchi', 'Paola Verdi'],
+  url: 'https://brainy.example/p/punto-settimanale',
+  summary: '',
+  editedAt: null,
+}
+const meetingFolder = `${MEETINGS_FOLDER}/${meetingFolderName(meeting)}`
+const REPORT = `${meetingFolder}/report.md`
+await mkdir(join(local, meetingFolder), { recursive: true })
+await writeFile(
+  join(local, REPORT),
+  `## Decisioni\n\n- ${SAID}\n- Luca conferma l’ambiente di prova entro giovedì.\n`,
+)
+await writeFile(
+  join(local, meetingFolder, '_meta.md'),
+  meetingMeta(meeting, 'Aurora · riunioni', { revision: null, transcriptId: null }),
+)
 
 // --- The server and its worker.
 const port = await freePort()
@@ -184,32 +189,13 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 200))
   }
 
-  console.log('== 1. Il computer legge la riunione che Verbale ha esportato')
-  const clock = { now: () => new Date() }
+  console.log('== 1. La cartella del progetto ha una riunione, letta da Brainy')
   const projectFiles = createFsProjectFiles()
-  const meetings = createMeetings({
-    settings,
-    readings: createReadings({
-      shared: createFsSharedReadings(),
-      states: createJsonSourceStates(appState),
-      clock,
-      me: () => ({ name: PAOLA.name, computer: 'Mac di Paola' }),
-    }),
-    exports: createFsMeetingExports({ home: computer, verbaleFolder: verbaleData }),
-    projects: async () => [project],
-    files: projectFiles,
-    writer: createFsMemoryWriter(),
-    clock,
-  })
-  const read = await meetings.sync(project)
-  const transcript =
-    (await projectFiles.under(local, '_octo/riunioni')).find((path) =>
-      path.endsWith('transcript.md'),
-    ) ?? ''
+  const heldHere = await projectFiles.under(local, MEETINGS_FOLDER)
   check(
     'la riunione è nella cartella del progetto, sul computer',
-    read.error === null && transcript !== '',
-    transcript || String(read.error),
+    heldHere.includes(REPORT),
+    REPORT,
   )
 
   console.log('\n== 2. Paola condivide il progetto sotto la sua commessa')
@@ -235,7 +221,7 @@ try {
   )
   check(
     'sul server ci sono lo stato, la riunione e la mail del cliente',
-    ['wiki/stato.md', transcript, FROM_CLIENT].every((path) => there.includes(path)),
+    ['wiki/stato.md', REPORT, FROM_CLIENT].every((path) => there.includes(path)),
   )
   check(
     'non la mail personale, né la cronologia di questo computer',
@@ -268,7 +254,7 @@ try {
     (await panel.getByText(/riunioni/).count()) > 0,
   )
   await panel.getByRole('button', { name: 'Apri la fonte' }).click()
-  const reader = page.getByRole('dialog', { name: transcript })
+  const reader = page.getByRole('dialog', { name: REPORT })
   await reader.locator('.source-quoted').waitFor()
   const quoted = (await reader.locator('.source-quoted').textContent()) ?? ''
   check(

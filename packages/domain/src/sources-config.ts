@@ -7,7 +7,7 @@ import {
   PERSONAL_FEED_FIELDS,
   type WarehouseFeedConfig,
 } from './feeds.ts'
-import type { MeetingsSourceConfig } from './meetings/model.ts'
+import type { BrainySourceConfig, GalleySourceConfig } from './meetings/model.ts'
 import type { MailSourceConfig } from './sources.ts'
 
 /**
@@ -16,7 +16,10 @@ import type { MailSourceConfig } from './sources.ts'
  */
 export type SourcesConfig = {
   mail: MailSourceConfig | null
-  meetings: MeetingsSourceConfig | null
+  /** The meetings, from the space of the client in Brainy. Read by the server only. */
+  brainy: BrainySourceConfig | null
+  /** The documents, from a collection of Galley. Read by the server only. */
+  galley: GalleySourceConfig | null
   ado: AdoFeedConfig | null
   jira: JiraFeedConfig | null
   confluence: ConfluenceFeedConfig | null
@@ -25,7 +28,8 @@ export type SourcesConfig = {
 
 export const NO_SOURCES: SourcesConfig = {
   mail: null,
-  meetings: null,
+  brainy: null,
+  galley: null,
   ado: null,
   jira: null,
   confluence: null,
@@ -34,11 +38,10 @@ export const NO_SOURCES: SourcesConfig = {
 
 /**
  * What of the sources of a project is of who reads them on a computer, not of the project: the
- * account each system is entered with, and where Verbale exports on that computer. Kept with
- * the app, never in the folder: two people share a project without sharing these.
+ * account each system is entered with. Kept with the app, never in the folder: two people share
+ * a project without sharing these.
  */
 export type PersonalSources = {
-  meetings?: { root: string } | undefined
   feeds?: { readonly [Name in FeedName]?: Readonly<Record<string, string>> | undefined } | undefined
 }
 
@@ -60,16 +63,13 @@ export function mergeSources(shared: SourcesConfig, personal: PersonalSources): 
     const config = shared[feed]
     if (config !== null) merged[feed] = { ...config, ...personal.feeds?.[feed] }
   }
-  if (shared.meetings !== null && personal.meetings) {
-    merged.meetings = { ...shared.meetings, root: personal.meetings.root }
-  }
   return merged as SourcesConfig
 }
 
 /**
  * The sources a person saved, told apart: what goes in the folder and what stays theirs. The
- * folder keeps the account and the export folder it already names, those of who linked the
- * source first, so an Octo that reads only the folder still finds a whole configuration.
+ * folder keeps the account it already names, that of who linked the source first, so an Octo
+ * that reads only the folder still finds a whole configuration.
  */
 export function splitSources(
   config: SourcesConfig,
@@ -84,11 +84,5 @@ export function splitSources(
     feeds[feed] = personalOf(feed, mine)
     shared[feed] = { ...mine, ...(before === null ? {} : personalOf(feed, before)) }
   }
-  const personal: PersonalSources = { feeds }
-  if (config.meetings !== null) {
-    personal.meetings = { root: config.meetings.root }
-    const root = sharedBefore.meetings?.root ?? config.meetings.root
-    shared.meetings = { ...config.meetings, root }
-  }
-  return { shared: shared as SourcesConfig, personal }
+  return { shared: shared as SourcesConfig, personal: { feeds } }
 }
