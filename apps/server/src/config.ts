@@ -103,6 +103,12 @@ const environmentSchema = commonSchema.extend({
 export type WebSignInConfig = { authority: string; clientId: string; scope: string }
 
 /** What only the worker reads: how the model is reached and paid, and how many runs at a time. */
+/** Python in the root of the sandbox, as the official Python images put it. */
+const DEFAULT_SANDBOX_PYTHON = '/usr/local/bin/python3'
+const DEFAULT_CALC_FOLDER = '/var/lib/octo/calcoli'
+/** Who a calculation runs as inside the sandbox: nobody, never root. */
+const SANDBOX_USER = { uid: 65534, gid: 65534 }
+
 const workerSchema = commonSchema.extend({
   /** The credential of the provider, paid by use: never the subscription of a person. */
   OCTO_LLM_API_KEY: z.string().min(1),
@@ -115,7 +121,25 @@ const workerSchema = commonSchema.extend({
     .default(DEFAULT_CONCURRENCY),
   /** When the feeds are read, as a cron line. Default: every quarter of an hour. */
   OCTO_READINGS_CRON: z.string().min(1).default(DEFAULT_READINGS_CRON),
+  /**
+   * The sandbox of the calculations: gVisor's runsc and a read-only root with Python. Without
+   * both, every calculation is refused.
+   */
+  OCTO_RUNSC: z.string().min(1).optional(),
+  OCTO_RUNSC_ROOTFS: z.string().min(1).optional(),
+  OCTO_RUNSC_PYTHON: z.string().min(1).default(DEFAULT_SANDBOX_PYTHON),
+  /** Where a work folder is made for each calculation; it never holds a project. */
+  OCTO_CALC_FOLDER: z.string().min(1).default(DEFAULT_CALC_FOLDER),
 })
+
+/** Where the calculations of the server run; null: nowhere, and they are refused. */
+export type SandboxAccess = {
+  runsc: string
+  rootfs: string
+  python: string
+  workRoot: string
+  user: { uid: number; gid: number }
+} | null
 
 /** Where the originals are kept; null: nowhere but the folder. */
 export type OriginalsAccess = {
@@ -128,6 +152,7 @@ export type OriginalsAccess = {
 
 export type WorkerConfig = {
   engine: Engine
+  sandbox: SandboxAccess
   originals: OriginalsAccess
   databaseUrl: string
   dataFolder: string
@@ -250,6 +275,16 @@ export function workerConfigOf(env: Record<string, string | undefined>): WorkerC
     concurrency: found.OCTO_RUN_CONCURRENCY,
     sources: sourcesOf(found),
     readingsCron: found.OCTO_READINGS_CRON,
+    sandbox:
+      found.OCTO_RUNSC && found.OCTO_RUNSC_ROOTFS
+        ? {
+            runsc: found.OCTO_RUNSC,
+            rootfs: found.OCTO_RUNSC_ROOTFS,
+            python: found.OCTO_RUNSC_PYTHON,
+            workRoot: found.OCTO_CALC_FOLDER,
+            user: SANDBOX_USER,
+          }
+        : null,
   }
 }
 

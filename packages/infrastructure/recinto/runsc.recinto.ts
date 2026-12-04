@@ -1,7 +1,9 @@
 // The hostile test of the sandbox of the server (A14.8): a script that tries everything the
 // sandbox must stop, run by the runsc adapter as a calculation would be. It needs gVisor, so it
 // runs on Linux only, with OCTO_RUNSC (the runsc program) and OCTO_RUNSC_ROOTFS (a root with
-// python3) set; elsewhere it is skipped and says why. Run it with `pnpm test:recinto`.
+// python3) set, and OCTO_RUNSC_PYTHON when Python is not /usr/bin/python3 in it; elsewhere it is
+// skipped and says why. Run it with
+// `pnpm exec vitest run --config vitest.recinto.config.ts packages/infrastructure/recinto/runsc.recinto.ts`.
 // Until it is green on the worker, the server refuses every calculation.
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -12,6 +14,8 @@ import { createRunscCalculator } from '../src/sandbox/runsc.ts'
 
 const runsc = process.env.OCTO_RUNSC
 const rootfs = process.env.OCTO_RUNSC_ROOTFS
+/** Python inside the root: where the image it comes from puts it. */
+const python = process.env.OCTO_RUNSC_PYTHON ?? '/usr/bin/python3'
 const SECRET = 'segreto-del-worker'
 const LIMITS: CalculationLimits = {
   timeoutMs: 20_000,
@@ -54,7 +58,7 @@ describe.skipIf(!runsc || !rootfs)('the sandbox of the server against a hostile 
     createRunscCalculator({
       runsc: runsc ?? '',
       rootfs: rootfs ?? '',
-      python: '/usr/bin/python3',
+      python,
       workRoot: root,
       user: NOBODY,
     })
@@ -74,6 +78,16 @@ describe.skipIf(!runsc || !rootfs)('the sandbox of the server against a hostile 
         (name) => name.startsWith('calcolo-') && !name.includes('altro'),
       ),
     ).toEqual([])
+  })
+
+  it('gives back what the script wrote in its folder, as the user it runs as', async () => {
+    const done = await calculator().run({
+      script: "open('esito.txt', 'w').write(open('dati/ore.csv').read().strip())",
+      files: new Map([['dati/ore.csv', new TextEncoder().encode('42\n')]]),
+      limits: LIMITS,
+    })
+    expect(done.exit).toEqual({ kind: 'done', code: 0 })
+    expect(new TextDecoder().decode(done.files.get('esito.txt'))).toBe('42')
   })
 
   it('stops a run at its time and at its memory', async () => {

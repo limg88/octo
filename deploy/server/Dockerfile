@@ -3,6 +3,12 @@
 # web app is built. The server (the last stage, built by default) serves the API and the web
 # app and never runs the model; the worker (`--target worker`) is the only one that does.
 
+# The root a calculation runs in, read-only inside gVisor: Python and openpyxl, nothing of Octo.
+FROM python:3.12-slim AS calculations
+# A version published at least 14 days before it was pinned here, as for every dependency.
+ARG OPENPYXL_VERSION=3.1.5
+RUN pip install --no-cache-dir "openpyxl==${OPENPYXL_VERSION}"
+
 FROM node:24-bookworm-slim AS base
 # A version published at least 14 days before it was pinned here, as for every dependency.
 ARG PNPM_VERSION=12.10.1
@@ -45,12 +51,22 @@ RUN mkdir /data && chown node:node /data
 VOLUME /data
 ENV NODE_ENV=production OCTO_DATA_FOLDER=/data
 
-# The worker: Claude Code and its search (ripgrep). No sandbox and no interpreter: on the server
-# the model reads and never computes (docs/prove-arresto.md, S2).
+# The worker: Claude Code and its search (ripgrep), and the sandbox of the calculations: gVisor's
+# runsc from its signed repository, with the root of the calculations beside it. The sandbox runs
+# only where deploy/compose.sandbox.yml gives the worker what runsc asks for; elsewhere every
+# calculation is refused.
 FROM runtime AS worker
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ripgrep ca-certificates \
+  && apt-get install -y --no-install-recommends ripgrep ca-certificates curl gnupg \
+  && curl -fsSL https://gvisor.dev/archive.key | gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg \
+  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" > /etc/apt/sources.list.d/gvisor.list \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends runsc \
+  && apt-get purge -y curl gnupg && apt-get autoremove -y \
   && rm -rf /var/lib/apt/lists/*
+COPY --from=calculations / /opt/octo/rootfs
+COPY deploy/server/worker-sandbox.sh /usr/local/bin/octo-worker-sandbox
+RUN mkdir -p /var/lib/octo/calcoli
 # A version published at least 14 days before it was pinned here: the one of the stop tests.
 ARG CLAUDE_CODE_VERSION=2.1.319
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"

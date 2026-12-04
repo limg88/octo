@@ -1,0 +1,24 @@
+# The calculations of the server (A14.8), only where the host accepts what runsc asks for:
+#   docker compose -f deploy/compose.yml -f deploy/compose.sandbox.yml up -d
+# The worker runs as root in a privileged container with a cgroup namespace of its own: those are
+# the privileges of the worker, not of the calculations, which run inside gVisor as nobody, with
+# no capability and no network (docs/richiesta-it-server.md, point 6). Without this file every
+# calculation is refused.
+services:
+  worker:
+    user: '0'
+    privileged: true
+    cgroup: private
+    command: ['/usr/local/bin/octo-worker-sandbox']
+    environment:
+      OCTO_ENGINE: openai
+      OCTO_RUNSC: /usr/bin/runsc
+      OCTO_RUNSC_ROOTFS: /opt/octo/rootfs
+      OCTO_RUNSC_PYTHON: /usr/local/bin/python3
+      OCTO_CALC_FOLDER: /var/lib/octo/calcoli
+    volumes:
+      - calculations:/var/lib/octo/calcoli
+
+volumes:
+  # The work folders of the calculations and the files they left, never a project.
+  calculations: {}

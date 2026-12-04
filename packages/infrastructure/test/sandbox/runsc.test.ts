@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,6 +21,13 @@ const LIMITS: CalculationLimits = {
   fileBytes: 100_000,
 }
 const bytes = (text: string) => new TextEncoder().encode(text)
+const CONFIG = (workRoot: string): RunscConfig => ({
+  runsc: FAKE_RUNSC,
+  rootfs: '/',
+  python: 'python3',
+  workRoot,
+  user: { uid: 65534, gid: 65534 },
+})
 
 describe('the bundle of a calculation', () => {
   const config: RunscConfig = {
@@ -58,13 +65,7 @@ describe('a calculation through the adapter (a stand-in for runsc: no isolation 
 
   beforeAll(async () => {
     workRoot = await mkdtemp(join(tmpdir(), 'octo-calc-'))
-    calculator = createRunscCalculator({
-      runsc: FAKE_RUNSC,
-      rootfs: '/',
-      python: 'python3',
-      workRoot,
-      user: { uid: 65534, gid: 65534 },
-    })
+    calculator = createRunscCalculator(CONFIG(workRoot))
   })
   afterAll(() => rm(workRoot, { recursive: true, force: true }))
 
@@ -122,6 +123,36 @@ describe('a calculation through the adapter (a stand-in for runsc: no isolation 
       expect([...done.files.keys()]).toEqual([])
     } finally {
       await rm(secret, { force: true })
+    }
+  })
+
+  it('refuses a calculation whose container never started, and gives nothing back', async () => {
+    vi.stubEnv('OCTO_FAKE_RUNSC_START_FAILS', '1')
+    await expect(
+      calculator.run({
+        script: "print('mai')",
+        files: new Map([['dati.txt', bytes('x')]]),
+        limits: LIMITS,
+      }),
+    ).rejects.toMatchObject({ code: 'fence_unavailable' })
+    expect(await readdir(workRoot)).toEqual([])
+  })
+
+  it('takes the network namespace runsc leaves in its state off, before throwing the run away', async () => {
+    const unmounted = join(workRoot, '..', `smontati-${process.pid}.txt`)
+    const umount = join(workRoot, '..', `umount-${process.pid}.sh`)
+    await writeFile(umount, `#!/bin/sh\necho "$1" >> ${unmounted}\n`, { mode: 0o755 })
+    try {
+      const done = await createRunscCalculator({ ...CONFIG(workRoot), umount }).run({
+        script: "print('ciao')",
+        files: new Map(),
+        limits: LIMITS,
+      })
+      expect(done.said.trim()).toBe('ciao')
+      expect(await readFile(unmounted, 'utf8')).toMatch(/\/state\/null-netns\n$/)
+    } finally {
+      await rm(unmounted, { force: true })
+      await rm(umount, { force: true })
     }
   })
 

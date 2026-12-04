@@ -36,8 +36,13 @@ const config = JSON.parse(readFileSync(join(bundle, 'config.json'), 'utf8')) as 
 const work = config.mounts.find(({ destination }) => destination === '/work')?.source ?? ''
 const local = (path: string) =>
   path.startsWith('/work') ? `${work}${path.slice('/work'.length)}` : path
-const [, script] = config.process.args
-const child = spawn('python3', [local(script ?? '')], {
+// OCTO_FAKE_RUNSC_START_FAILS: the container never starts, as runsc says when it cannot.
+if (process.env.OCTO_FAKE_RUNSC_START_FAILS) {
+  process.stderr.write('running container: creating container: cannot set up cgroup\n')
+  process.exit(128)
+}
+const [, ...args] = config.process.args
+const child = spawn('python3', args.map(local), {
   cwd: local(config.process.cwd),
   stdio: 'inherit',
 })

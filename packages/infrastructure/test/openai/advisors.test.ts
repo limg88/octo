@@ -90,7 +90,7 @@ describe('«Oggi», meetings, tracker and glossary on the server engine', () => 
   it('speaks of texts and tools, never of a folder or a file', () => {
     for (const [name, value] of Object.entries(prompts)) {
       if (typeof value !== 'string') continue
-      expect(value, name).not.toMatch(/folder|_octo|(?<![\"A-Za-z])files?(?!\")/)
+      expect(value, name).not.toMatch(/folder|_octo|(?<!["A-Za-z])files?(?!")/)
     }
   })
 

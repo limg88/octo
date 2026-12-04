@@ -4,6 +4,7 @@
 import {
   type AgentRunner,
   type AskRequest,
+  type Calculator,
   createDeskTools,
   type DeskPlace,
   MAX_PROJECT_RULES_CHARS,
@@ -74,8 +75,9 @@ export function openAiEngineOf(db: OctoDatabase, provider: EngineProvider): Open
 }
 
 /** Who answers the questions of the server on the desk. */
-export function openAiRunnerOf(engine: OpenAiEngineDeps): AgentRunner {
+export function openAiRunnerOf(engine: OpenAiEngineDeps, calculator?: Calculator): AgentRunner {
   return createOpenAiAgentRunner({
+    calculator,
     engine: () => engine.engine('ask'),
     async desk(request: AskRequest) {
       return request.place === undefined ? { tools: [], register: [] } : engine.desk(request.place)
@@ -87,9 +89,9 @@ export function openAiRunnerOf(engine: OpenAiEngineDeps): AgentRunner {
 }
 
 /** The ports of the worker on the server engine: questions, «Oggi», meetings, tracker, deliverables. */
-export function openAiPortsOf(engine: OpenAiEngineDeps) {
+export function openAiPortsOf(engine: OpenAiEngineDeps, calculator?: Calculator) {
   return {
-    agent: openAiRunnerOf(engine),
+    agent: openAiRunnerOf(engine, calculator),
     judge: createOpenAiTodayJudge(engine),
     reader: createOpenAiMeetingReader(engine),
     advisor: createOpenAiTrackerAdvisor(engine),

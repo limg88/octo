@@ -12,6 +12,8 @@ import {
   createEnvelopeCipher,
   createFsProjectFiles,
   createFsRunViews,
+  createFsWorkFolders,
+  createRunscCalculator,
   createS3OriginalStore,
   locateClaude,
   startDeskServer,
@@ -39,8 +41,8 @@ const db = openDatabase(config.databaseUrl)
 const queue = await openRunQueue(config.databaseUrl)
 const ask = sharedAskOf(db, config.dataFolder, config.budget, queue)
 
-// «Con calcoli» is not offered here: the sandbox keeps a run from writing outside its work folder,
-// not from reading the folders of the other projects (docs/prove-arresto.md, S2). Without a work
+// «Con calcoli» runs in gVisor (A14.8), on the engine of the server alone and only where the
+// sandbox is set (OCTO_RUNSC, OCTO_RUNSC_ROOTFS). The CLI keeps no sandbox here: without a work
 // folder a question with calculations is refused, as on a computer with no sandbox.
 /** Claude Code as the worker starts it: paid by use, with the paths of the system and nothing else. */
 const claude = {
@@ -56,7 +58,10 @@ const claude = {
 // OCTO_ENGINE=openai: the model reads the projects through the tools of the desk, on Postgres.
 const engine =
   config.engine === 'openai'
-    ? openAiPortsOf(openAiEngineOf(db, config.provider))
+    ? openAiPortsOf(
+        openAiEngineOf(db, config.provider),
+        config.sandbox === null ? undefined : createRunscCalculator(config.sandbox),
+      )
     : {
         agent: createClaudeCliRunner(claude),
         judge: createClaudeTodayJudge(claude),
@@ -116,7 +121,12 @@ const sources =
 const desk = sources === null ? null : await startDeskServer({ report: console.error })
 const consulting =
   sources === null || desk === null ? {} : { desk, tools: sources.questionTools.for }
-const asking = { ...run, ...consulting }
+// The files a calculation leaves wait beside the calculations, never inside a project.
+const computing =
+  config.engine === 'openai' && config.sandbox !== null
+    ? { work: createFsWorkFolders(config.sandbox.workRoot) }
+    : {}
+const asking = { ...run, ...consulting, ...computing }
 const writing = { writer: engine.writer, views: run.views, ...consulting }
 await queue.work(config.concurrency, (job) => {
   if (job.kind === 'deliverable') return deliverables.run(job, writing)

@@ -104,6 +104,21 @@ describe('the configuration of the worker', () => {
       concurrency: 2,
       sources: { mainKey: null, devEndpoints: {}, linked: {} },
       readingsCron: '*/15 * * * *',
+      sandbox: null,
+    })
+  })
+
+  it('runs calculations only where both runsc and its root are set, as nobody', () => {
+    expect(workerConfigOf({ ...WORKER, OCTO_RUNSC: '/usr/bin/runsc' }).sandbox).toBeNull()
+    expect(
+      workerConfigOf({ ...WORKER, OCTO_RUNSC: '/usr/bin/runsc', OCTO_RUNSC_ROOTFS: '/opt/py' })
+        .sandbox,
+    ).toEqual({
+      runsc: '/usr/bin/runsc',
+      rootfs: '/opt/py',
+      python: '/usr/local/bin/python3',
+      workRoot: '/var/lib/octo/calcoli',
+      user: { uid: 65534, gid: 65534 },
     })
   })
 

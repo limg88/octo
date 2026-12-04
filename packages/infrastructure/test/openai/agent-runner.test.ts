@@ -1,7 +1,10 @@
-import type { DeskTool } from '@octo/application'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Calculator, DeskTool } from '@octo/application'
 import type { ReadPassage } from '@octo/domain'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createOpenAiAgentRunner } from '../../src/openai/agent-runner.ts'
+import { createOpenAiAgentRunner, RUN_PYTHON_TOOL } from '../../src/openai/agent-runner.ts'
 import { createChatClient } from '../../src/openai/chat-client.ts'
 import { ASK_TOOLS_PROMPT } from '../../src/openai/prompts/ask.ts'
 import { FINAL_ANSWER_TOOL } from '../../src/openai/tool-loop.ts'
@@ -21,7 +24,11 @@ describe('who answers a question on the server, through the tools of the desk', 
   let close: () => Promise<void> = async () => {}
   afterEach(() => close())
 
-  async function runnerWith(script: Parameters<typeof startFakeOpenAi>[0]['script'], rules = '') {
+  async function runnerWith(
+    script: Parameters<typeof startFakeOpenAi>[0]['script'],
+    rules = '',
+    calculator?: Calculator,
+  ) {
     const fake = await startFakeOpenAi({ script, models: ['m'] })
     close = fake.close
     const register: ReadPassage[] = []
@@ -46,6 +53,7 @@ describe('who answers a question on the server, through the tools of the desk', 
       }),
       desk: async () => ({ tools: [read], register }),
       rules: async () => rules,
+      calculator,
     })
     return { runner, fake }
   }
@@ -104,5 +112,48 @@ describe('who answers a question on the server, through the tools of the desk', 
     await expect(unset.ask({ projectFolder: '/d', question: 'Q?' })).rejects.toMatchObject({
       code: 'engine_not_configured',
     })
+  })
+
+  it('computes in the sandbox with run_python, and keeps what the scripts wrote', async () => {
+    const scripts: Array<{ script: string; files: string[] }> = []
+    const calculator: Calculator = {
+      async run({ script, files }) {
+        scripts.push({ script, files: [...files.keys()] })
+        const written = new Map(files)
+        written.set(`totale-${scripts.length}.csv`, new TextEncoder().encode('18'))
+        return { said: '18\n', files: written, exit: { kind: 'done', code: 0 } }
+      },
+    }
+    const { runner, fake } = await runnerWith(
+      [
+        callsTool('read_document', {}),
+        callsTool(RUN_PYTHON_TOOL, { script: 'print(8 + 4 + 6)' }),
+        callsTool(RUN_PYTHON_TOOL, { script: '' }),
+        callsTool(RUN_PYTHON_TOOL, { script: 'print(open("totale-1.csv").read())' }),
+        callsTool(FINAL_ANSWER_TOOL, { text: 'Le ore sono 18.', citations: [], missing: [] }),
+      ],
+      '',
+      calculator,
+    )
+    const workFolder = await mkdtemp(join(tmpdir(), 'octo-calcolo-'))
+    try {
+      expect(await runner.status()).toMatchObject({ computes: true })
+      const draft = await runner.compute({
+        projectFolder: '',
+        question: 'Quante ore?',
+        workFolder,
+      })
+      expect(draft.text).toBe('Le ore sono 18.')
+      expect(scripts).toEqual([
+        { script: 'print(8 + 4 + 6)', files: [] },
+        { script: 'print(open("totale-1.csv").read())', files: ['totale-1.csv'] },
+      ])
+      expect(await readFile(join(workFolder, 'totale-2.csv'), 'utf8')).toBe('18')
+      const posted = fake.requests.filter(({ method }) => method === 'POST')
+      const sent = (posted[0]?.body ?? {}) as Sent
+      expect(sent.messages?.[0]?.content).toContain('run_python')
+    } finally {
+      await rm(workFolder, { recursive: true, force: true })
+    }
   })
 })

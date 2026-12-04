@@ -64,7 +64,7 @@ Alcune risposte e alcuni deliverable fanno calcoli (somme di ore, tabelle da un 
 
 Chiediamo:
 
-- `runsc` installato sull'host (pacchetto del repository ufficiale di gVisor) e il permesso, per il solo container *worker*, di avviarlo: secondo la documentazione di gVisor questo chiede al worker capacità in più (tipicamente `SYS_ADMIN`) e un profilo seccomp e AppArmor meno restrittivo. Sono privilegi del worker, non dei calcoli, che girano dentro gVisor senza capacità. [Da confermare con una prova sull'host: sul Mac di sviluppo `runsc` non è stato provato, vedi `docs/esiti-a14.md`.]
+- Il permesso, per il solo container *worker*, di avviare gVisor: `runsc` è già nell'immagine del worker (pacchetto del repository ufficiale di gVisor). Come lo abbiamo provato, il worker gira come root in un container privilegiato con un suo namespace di cgroup (`deploy/compose.sandbox.yml`). Sono privilegi del worker, non dei calcoli, che girano dentro gVisor come utente senza privilegi, senza capacità e senza rete. La prova è verde in Docker sul Mac di sviluppo (aarch64); va ripetuta sull'host vero, e se preferite un insieme di privilegi più stretto (capacità `SYS_ADMIN` e profili seccomp e AppArmor dedicati invece di `privileged`) lo proviamo insieme.
 - In alternativa, se preferite non dare quei privilegi al worker: il runtime `runsc` registrato in Docker sull'host, così che il worker chieda un contenitore per calcolo all'host. Ci dite voi quale delle due è accettabile.
 
 Finché la prova ostile (`packages/infrastructure/recinto/runsc.recinto.ts`) non è verde su quell'host, Octo rifiuta ogni calcolo: non ne esegue nessuno senza sandbox.

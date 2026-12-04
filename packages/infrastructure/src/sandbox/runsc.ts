@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { mkdir, mkdtemp, open, readdir, rm, writeFile } from 'node:fs/promises'
+import { chown, mkdir, mkdtemp, open, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import type { CalculationExit, CalculationLimits, Calculator } from '@octo/application'
 import { DomainError } from '@octo/domain'
@@ -18,6 +18,8 @@ export type RunscConfig = {
   workRoot: string
   /** Who the script runs as inside: never root. */
   user: { uid: number; gid: number }
+  /** The program that takes a mount off; absent: `umount`. */
+  umount?: string
 }
 
 /** Inside the container: the work folder, and the script in it. */
@@ -26,6 +28,15 @@ const SCRIPT_FILE = '.octo-script.py'
 const BYTES_PER_MB = 1024 * 1024
 const KILLED_BY_KERNEL = 137
 const OCI_VERSION = '1.0.2'
+/** What runsc mounts in its state for a sandbox with no network, and keeps after the run. */
+const NULL_NETNS = 'null-netns'
+const ROOT_UID = 0
+/**
+ * What Python runs first: it says, with a word of this run, that the sandbox started, then runs
+ * the script. A run that ends without that word never ran: its container did not start.
+ */
+const LAUNCHER =
+  "import runpy, sys; print(sys.argv[2], flush=True); runpy.run_path(sys.argv[1], run_name='__main__')"
 
 /** A name of a file given or kept: inside the work folder, never above it. */
 function safeName(name: string): string {
@@ -40,13 +51,18 @@ function safeName(name: string): string {
  * The OCI configuration of one run: a read-only root, the work folder the only place it writes,
  * a user that is not root, no capability, its own namespaces with no network, the memory capped.
  */
-export function bundleConfig(config: RunscConfig, work: string, limits: CalculationLimits) {
+export function bundleConfig(
+  config: RunscConfig,
+  work: string,
+  limits: CalculationLimits,
+  started = '',
+) {
   return {
     ociVersion: OCI_VERSION,
     process: {
       terminal: false,
       user: config.user,
-      args: [config.python, `${WORK_MOUNT}/${SCRIPT_FILE}`],
+      args: [config.python, '-c', LAUNCHER, `${WORK_MOUNT}/${SCRIPT_FILE}`, started],
       env: ['PATH=/usr/local/bin:/usr/bin:/bin', 'HOME=/work', 'LANG=C.UTF-8'],
       cwd: WORK_MOUNT,
       capabilities: { bounding: [], effective: [], permitted: [] },
@@ -121,13 +137,15 @@ export function createRunscCalculator(config: RunscConfig): Calculator {
           await writeFile(path, bytes)
         }
         await writeFile(join(work, SCRIPT_FILE), script)
+        await handOver(work, config.user)
+        const id = `octo-${randomUUID()}`
+        const started = `octo-started-${randomUUID()}`
         await writeFile(
           join(bundle, 'config.json'),
-          JSON.stringify(bundleConfig(config, work, limits)),
+          JSON.stringify(bundleConfig(config, work, limits, started)),
         )
-        const id = `octo-${randomUUID()}`
         const removed = () => removeContainer(config.runsc, state, id)
-        const { said, exit } = await runContainer(
+        const { said: told, exit } = await runContainer(
           config.runsc,
           runscArguments(state, bundle, id),
           limits,
@@ -137,7 +155,9 @@ export function createRunscCalculator(config: RunscConfig): Calculator {
         if (!(await noContainerLeft(config.runsc, state))) {
           throw new DomainError('fence_unavailable')
         }
-        if (exit.kind !== 'done') return { said, files: new Map(), exit }
+        const said = withoutStart(told, started)
+        if (exit.kind !== 'done') return { said: said ?? told, files: new Map(), exit }
+        if (said === null) throw new DomainError('fence_unavailable')
         const listed = await regularFiles(work, limits.fileBytes)
         if (listed === null) {
           return { said, files: new Map(), exit: { kind: 'limit', limit: 'files' } }
@@ -148,10 +168,39 @@ export function createRunscCalculator(config: RunscConfig): Calculator {
           exit,
         }
       } finally {
+        await unmount(config.umount ?? 'umount', join(state, NULL_NETNS))
         await rm(base, { recursive: true, force: true })
       }
     },
   }
+}
+
+/**
+ * The work folder and what Octo laid in it, given to the user the script runs as: it writes there
+ * and nowhere else. Only a worker that runs as root can give it; any other keeps it as it is.
+ */
+async function handOver(work: string, user: RunscConfig['user']): Promise<void> {
+  if (process.getuid?.() !== ROOT_UID) return
+  await chown(work, user.uid, user.gid)
+  for (const entry of await readdir(work, { withFileTypes: true, recursive: true })) {
+    await chown(join(entry.parentPath, entry.name), user.uid, user.gid)
+  }
+}
+
+/** What the run said without the word of its start; null when it never started. */
+function withoutStart(said: string, started: string): string | null {
+  const line = `${started}\n`
+  const at = said.indexOf(line)
+  return at === -1 ? null : said.slice(0, at) + said.slice(at + line.length)
+}
+
+/** Takes a mount off; nothing happens when there is none. */
+function unmount(command: string, path: string): Promise<void> {
+  return new Promise((resolve) => {
+    const child = spawn(command, [path], { stdio: 'ignore', windowsHide: true })
+    child.on('error', () => resolve())
+    child.on('close', () => resolve())
+  })
 }
 
 /**
