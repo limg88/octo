@@ -23,7 +23,15 @@ Nessun modello reale è stato chiamato: ogni prova del motore nuovo è contro un
 - **A14.7, non fatto**: le implementazioni OpenAI di `DeliverableWriter`, `TodayJudge`, `MeetingReader`, `TrackerAdvisor` e `GlossaryAdvisor`. Le loro porte prendono `projectFolder` e i prompt della CLI dicono al modello di leggere la cartella: ognuna chiede un prompt per gli strumenti e un `place` come per le domande. Non le ho fatte per tenere nel tempo della corsa gli incrementi A14.8–A14.10; con `OCTO_ENGINE=openai` deliverable, «Oggi», chiusura del giorno e consigli del tracker restano sulla CLI.
 - **A14.7, non fatto**: la valutazione A12.6 sul server finto (dipende dai cinque adattatori sopra).
 
+## Chiusura (A14.10, 4/12/2026)
+
+- `pnpm typecheck` verde; `pnpm lint`: un solo errore, il file non mio `output/forget-recent-meetings.ts`; `pnpm arch` senza violazioni (669 moduli).
+- `pnpm test:coverage`: 174 file, 2.011 test verdi; copertura 96,95% righe, 89,21% rami, 95,6% istruzioni.
+- `bash scripts/measure-lines.sh`: condiviso e desktop 56.494 righe, interfaccia 22.170, server 4.921. Il server non è sceso perché nulla è stato tolto (A14.9 bloccato).
+- Demo 109–116 fatte; 117 no.
+
 ## Non verificato
+
 - **Sandbox:** che il `runsc` vero risponda a `list --quiet` con le sole righe dei contenitori vivi, e che dopo `run` concluso più `delete --force` non ne resti nessuno: provato solo con il sostituto. Se così non fosse, ogni calcolo sarebbe rifiutato (sbaglia dalla parte sicura).
 
 - A14.1: `tool_choice` imposto e `prompt_tokens_details.cached_tokens` su un provider vero; la regola «4 caratteri per token» usata per i tetti è una stima, non misurata.
