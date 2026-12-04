@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -754,6 +755,20 @@ if (question.includes('#lento')) {
   if (question.includes('#inventa') && !question.includes('Riscrivi solo questo passo')) {
     answer.text += ' Il budget residuo è di 99.000 euro [2].'
     answer.citations.push({ n: 2, path: 'wiki/stato.md', quote: 'budget residuo di 99.000 euro' })
+  }
+  if (question.includes('#sportello')) {
+    // What the run was given as its connectors: where, readable by whom, and whether the
+    // credential is among the arguments.
+    const file = args[args.indexOf('--mcp-config') + 1]
+    const config = readFileSync(file, 'utf8')
+    const { headers } = JSON.parse(config).mcpServers.octo
+    const credential = headers.Authorization.replace('Bearer ', '')
+    answer.missing = [
+      `file:${file}`,
+      `mode:${(statSync(file).mode & 0o777).toString(8)}`,
+      `in-args:${args.join(' ').includes(credential)}`,
+      `allowed:${args.includes('mcp__octo__search_documents')}`,
+    ]
   }
   if (question.includes('#ambiente')) {
     answer.missing = Object.keys(process.env).filter((name) => /^(ANTHROPIC_|CLAUDE)/.test(name))

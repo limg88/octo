@@ -1,9 +1,16 @@
+import { existsSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { DeskAccess, DeskTool } from '@octo/application'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { deskGrant } from '../src/claude/structured-run.ts'
-import { type DeskServer, startDeskServer } from '../src/index.ts'
+import { createClaudeCliRunner, type DeskServer, startDeskServer } from '../src/index.ts'
+
+const FAKE_CLAUDE = fileURLToPath(new URL('./fake-claude.mjs', import.meta.url))
 
 const echo = (name: string, says: string): DeskTool => ({
   name,
@@ -101,10 +108,9 @@ describe('what a run is granted when it has a desk', () => {
 
     expect(grant.tools).toEqual(['Read'])
     expect(grant.allowed).toEqual(['Read', 'mcp__octo__search_documents'])
-    const [, , flag, config] = ['', ...grant.more]
-    expect(grant.more[0]).toBe('--x')
-    expect(flag).toBe('--mcp-config')
-    expect(JSON.parse(config ?? '')).toEqual({
+    // The credential is never among the arguments, which any user of the computer can list.
+    expect(grant.more).toEqual(['--x'])
+    expect(JSON.parse(grant.connectors ?? '')).toEqual({
       mcpServers: {
         octo: {
           type: 'http',
@@ -115,5 +121,24 @@ describe('what a run is granted when it has a desk', () => {
     })
     // Without a desk the grant is what it was.
     expect(deskGrant(base, undefined)).toBe(base)
+  })
+
+  it('hands the credential to the CLI in a file of this user alone, gone when the run ends', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'octo-desk-run-'))
+    const runner = createClaudeCliRunner({
+      command: process.execPath,
+      prefixArgs: [FAKE_CLAUDE],
+      env: process.env,
+    })
+    const draft = await runner.ask({
+      projectFolder: project,
+      question: '#sportello',
+      desk: { url: 'http://127.0.0.1:4100/mcp', credential: 's3cret', tools: ['search_documents'] },
+    })
+    await rm(project, { recursive: true, force: true })
+
+    const [file, ...rest] = draft.missing
+    expect(rest).toEqual(['mode:600', 'in-args:false', 'allowed:true'])
+    expect(existsSync((file ?? '').replace('file:', ''))).toBe(false)
   })
 })

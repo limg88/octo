@@ -80,7 +80,14 @@ try {
   const grant = deskGrant(base, borea.access)
   say(`strumenti permessi: ${grant.allowed.join(', ')}`)
   ok(grant.allowed.includes('mcp__octo__read_transcript'), 'lo strumento dello sportello, per nome')
-  ok(grant.more[0] === '--mcp-config', 'lo sportello come unico connettore (--mcp-config)')
+  ok(
+    grant.connectors?.includes(borea.access.url) === true,
+    'lo sportello come unico connettore (--mcp-config)',
+  )
+  ok(
+    !grant.more.join(' ').includes(borea.access.credential),
+    'la credenziale non sta fra gli argomenti del processo: viaggia in un file solo suo',
+  )
   ok(
     !JSON.stringify(grant).includes('brainy') && !JSON.stringify(grant).includes('galley'),
     'nessun indirizzo e nessun token di Brainy o Galley arriva alla domanda',
