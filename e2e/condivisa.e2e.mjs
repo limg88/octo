@@ -53,7 +53,6 @@ const launch = ({ data, name, mail, computer }) =>
       OCTO_DATA_DIR: data,
       OCTO_CLAUDE_PATH: `${root}demo/lib/fake-claude`,
       OCTO_MAIL_ROOT: `${work}/Mail-assente`,
-      OCTO_VERBALE_DIR: `${work}/Verbale-assente`,
       OCTO_DEV_ADO_URL: ado.server.origin,
       OCTO_DEMO_PLAIN_SECRETS: '1',
       // A person already signed in and a computer name: one of each for each window.

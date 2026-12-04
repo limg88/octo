@@ -582,7 +582,8 @@ if (args.join(' ').includes('Write an estimate of effort in days')) {
 const MEETINGS_FOLDER = '_octo/riunioni'
 
 /**
- * The first passage of the transcript of a meeting of the memory: the one whose folder the
+ * The first passage of a meeting of the memory, from its transcript when the run was given one
+ * and from its report otherwise: the one whose folder the
  * request names or, for a question marked `#riunione`, the first the project holds.
  */
 function meetingPassage(request) {
@@ -594,9 +595,20 @@ function meetingPassage(request) {
         ? readdirSync(join(process.cwd(), MEETINGS_FOLDER)).find((name) => !name.startsWith('_'))
         : undefined)
     if (!folder) return null
-    const path = `${MEETINGS_FOLDER}/${folder}/transcript.md`
-    const said = /\*\*: (.+)/.exec(readFileSync(join(process.cwd(), path), 'utf8'))?.[1]
-    return said ? { path, quote: said.trim() } : null
+    const transcript = `${MEETINGS_FOLDER}/${folder}/transcript.md`
+    // The transcript is there only when Octo fetched it for this run: otherwise the report.
+    if (existsSync(join(process.cwd(), transcript))) {
+      const said = /\*\*(?:: | · [\d:]+\n)(.+)/.exec(
+        readFileSync(join(process.cwd(), transcript), 'utf8'),
+      )?.[1]
+      return said ? { path: transcript, quote: said.trim() } : null
+    }
+    const path = `${MEETINGS_FOLDER}/${folder}/report.md`
+    const line = readFileSync(join(process.cwd(), path), 'utf8')
+      .split('\n')
+      .map((text) => text.replace(/^[-*] /, '').trim())
+      .find((text) => text !== '' && !text.startsWith('#'))
+    return line ? { path, quote: line } : null
   } catch {
     return null
   }

@@ -211,21 +211,14 @@ function fakeApi(overrides: Partial<OctoApi> = {}) {
     meetingsSource: vi.fn(async () =>
       ok({
         config: null,
-        suggestedRoot: null,
         targetFolder: '_octo/riunioni',
         state: { cursor: null, lastRun: null },
         readBy: null,
         readingBy: null,
-        readableHere: true,
       }),
     ),
-    saveMeetingsSource: vi.fn(async () => ({ ok: false as const, code: 'unexpected' as const })),
-    syncMeetings: vi.fn(async () => ({ ok: false as const, code: 'unexpected' as const })),
-    chooseMeetingsRoot: vi.fn(async () => ok(null)),
     importedMeetings: vi.fn(async () => ok([])),
     placeMeeting: vi.fn(async () => ({ ok: false as const, code: 'unexpected' as const })),
-    meetingDestinations: vi.fn(async () => ok([])),
-    moveMeeting: vi.fn(async () => ({ ok: false as const, code: 'unexpected' as const })),
     saveMailSource: vi.fn(async () => ok(mailView)),
     syncMail: vi.fn(async () =>
       ok({ at: '2026-11-14T10:00:00.000Z', written: 0, unchanged: 0, error: null }),

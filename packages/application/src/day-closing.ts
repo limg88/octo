@@ -68,7 +68,6 @@ export const MAX_MEETINGS_PER_CLOSING = 8
 /** The files of a meeting Claude is given, the shortest first: the transcript is the last resort. */
 export const MEETING_FILES_TO_READ = [
   'report.md',
-  'notes.md',
   'transcript.md',
 ] as const satisfies ReadonlyArray<(typeof MEETING_TEXT_FILES)[number]>
 const DAY = /^\d{4}-\d{2}-\d{2}$/

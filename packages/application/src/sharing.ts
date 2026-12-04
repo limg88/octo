@@ -37,7 +37,7 @@ export type Published = { added: number; changed: number; unchanged: number; fil
 
 /**
  * A project of this computer shared on the server. What the computer reads (the mail, the
- * meetings of Verbale, the documents) is published from here through the contract of ingestion.
+ * meetings of Brainy, the documents) is published from here through the contract of ingestion.
  * The mail of a dedicated channel goes by itself; any other mail the rules found is proposed and
  * goes only when the PM says so: personal correspondence never leaves the computer.
  */

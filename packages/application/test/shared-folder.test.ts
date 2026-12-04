@@ -395,8 +395,6 @@ describe('filling the memory from a computer that cannot read everything', () =>
       },
       meetings: {
         configured: async () => true,
-        readableHere: async () => false,
-        sync: taken('meetings'),
       },
       feeds: {
         view: never,

@@ -20,6 +20,14 @@ import { READ_HERE } from './fakes.ts'
 
 const project: Project = { id: 'p-1', name: 'Aurora', folder: '/progetti/Aurora', addedAt: '' }
 const NEVER: SourceState = { cursor: null, lastRun: null }
+const BRAINY = {
+  workspaceId: 'w',
+  spaceId: 's',
+  collectionId: 'c',
+  archiveCollectionId: null,
+  project: 'Aurora',
+  since: null,
+}
 const read = (at: string, error: DomainErrorCode | null = null): SourceState => ({
   cursor: null,
   lastRun: { at, written: 1, unchanged: 0, error },
@@ -60,12 +68,10 @@ function mapWith(options: {
     },
     meetings: {
       view: async () => ({
-        config: options.meetings ? { root: '~/Verbale', since: null } : null,
-        suggestedRoot: null,
+        config: options.meetings ? BRAINY : null,
         targetFolder: MEETINGS_FOLDER,
         state: options.meetings ?? NEVER,
         ...READ_HERE,
-        readableHere: true,
       }),
     },
     feeds: {
@@ -119,10 +125,10 @@ describe('what Octo reads directly for a project', () => {
     ])
   })
 
-  it('names the meetings recorded with Verbale, with the time of their last good reading', async () => {
+  it('names the meetings read from Brainy, with the time of their last good reading', async () => {
     const live = await mapWith({ meetings: read('2026-11-15T11:00:00.000Z') })(project)
     expect(live.map((source) => [source.system, source.path, source.readAt])).toEqual([
-      ['Meetings recorded with Verbale', MEETINGS_FOLDER, '2026-11-15T11:00:00.000Z'],
+      ['Meetings from Brainy', MEETINGS_FOLDER, '2026-11-15T11:00:00.000Z'],
     ])
   })
 

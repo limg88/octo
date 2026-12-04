@@ -15,9 +15,9 @@ import type {
   Feeding,
   Feeds,
   Forecasts,
+  HeldMeetings,
   Hours,
   KeepWork,
-  Meetings,
   Models,
   OpenPoints,
   ProjectGlossary,
@@ -82,7 +82,7 @@ export type IpcDeps = {
   scripted: ScriptedDeliverables
   tickets: AlignmentTickets
   sources: Sources
-  meetings: Meetings
+  meetings: HeldMeetings
   documents: Documents
   feeds: Feeds
   feeding: Feeding
@@ -102,7 +102,6 @@ export type IpcDeps = {
   kindTemplateDialogTitle: string
   deckModelDialogTitle: string
   newProjectDialogTitle: string
-  meetingsDialogTitle: string
   backups: Backups
   models: Models
   preferences: AppPreferences
@@ -185,20 +184,8 @@ const mailConfig = z.object({
 })
 const mailSaveInput = byProject.extend({ config: mailConfig.nullable() })
 const mailPreviewInput = byProject.extend({ config: mailConfig })
-const MAX_PATH_LENGTH = 4000
-const meetingsSaveInput = byProject.extend({
-  config: z
-    .object({
-      root: z.string().max(MAX_PATH_LENGTH),
-      since: z.string().max(MAX_RULE_LENGTH).nullable(),
-    })
-    .nullable(),
-})
 const meetingAssignInput = byProject.extend({ meetingId: z.string().min(1).max(MAX_RULE_LENGTH) })
 const meetingPlaceInput = meetingAssignInput.extend({ place: z.enum(['project', 'other']) })
-const meetingMoveInput = meetingAssignInput.extend({
-  targetProjectId: z.string().min(1).max(MAX_RULE_LENGTH).nullable(),
-})
 
 const MAX_SECRET_LENGTH = 4000
 const rule = z.string().max(MAX_RULE_LENGTH)
@@ -894,25 +881,6 @@ export function registerIpc(deps: IpcDeps): void {
     deps.meetings.view(await deps.projects.get(projectId)),
   )
 
-  handle(CHANNELS.meetingsSave, meetingsSaveInput, async ({ projectId, config }) => {
-    const view = await deps.meetings.save(await deps.projects.get(projectId), config)
-    sourcesChanged(projectId)
-    return view
-  })
-
-  handle(CHANNELS.meetingsSync, byProject, async ({ projectId }) =>
-    deps.meetings.sync(await deps.projects.get(projectId)),
-  )
-
-  // Verbale exports wherever its user chose: the folder is picked on the whole computer.
-  handle(CHANNELS.meetingsChooseRoot, none, async () => {
-    const choice = await dialog.showOpenDialog(deps.window, {
-      title: deps.meetingsDialogTitle,
-      properties: ['openDirectory'],
-    })
-    return choice.canceled ? null : (choice.filePaths[0] ?? null)
-  })
-
   handle(CHANNELS.meetingsImported, byProject, async ({ projectId }) =>
     deps.meetings.imported(await deps.projects.get(projectId)),
   )
@@ -921,18 +889,6 @@ export function registerIpc(deps: IpcDeps): void {
     const view = await deps.today.placeMeeting(await deps.projects.get(projectId), meetingId, place)
     sourcesChanged(projectId)
     return view
-  })
-
-  handle(CHANNELS.meetingsDestinations, byProject, async ({ projectId }) =>
-    deps.meetings.destinations(await deps.projects.get(projectId)),
-  )
-
-  handle(CHANNELS.meetingsMove, meetingMoveInput, async (input) => {
-    const project = await deps.projects.get(input.projectId)
-    await deps.meetings.move(project, input.meetingId, input.targetProjectId)
-    sourcesChanged(input.projectId)
-    if (input.targetProjectId !== null) sourcesChanged(input.targetProjectId)
-    return deps.meetings.imported(project)
   })
 
   handle(CHANNELS.feedingStatus, byProject, async ({ projectId }) =>

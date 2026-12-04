@@ -615,7 +615,7 @@ describe('DeliverablesView', () => {
     expect(api.restoreKind).toHaveBeenCalledWith('p-1', 'verbale')
   })
 
-  it('offers the meetings imported from Verbale for the minutes, or any other told in words', async () => {
+  it('offers the meetings read from Brainy for the minutes, or any other told in words', async () => {
     const folder = '_octo/riunioni/2026-11-10_kickoff-aurora_ab12cd34'
     const kickoff: StoredMeeting = {
       id: 'ab12cd34-0000-4000-8000-000000000001',
@@ -624,6 +624,9 @@ describe('DeliverablesView', () => {
       minutes: 45,
       participants: ['Anna'],
       folder,
+      revision: null,
+      transcriptId: null,
+      editedAt: null,
     }
     const { api } = fakeApi({ importedMeetings: vi.fn(async () => ok([kickoff])) })
     render(<DeliverablesView api={api} project={project} />)

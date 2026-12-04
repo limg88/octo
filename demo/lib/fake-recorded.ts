@@ -1,4 +1,4 @@
-// Writes into the demo project a meeting as Octo keeps it once Verbale recorded it: the weekly
+// Writes into the demo project a meeting as Octo keeps it once read from Brainy: the weekly
 // review of today, with a report that closes one open point, talks about another and opens one.
 // Usage: node demo/lib/fake-recorded.ts <project folder>
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -32,10 +32,9 @@ const meeting: RecordedMeeting = {
   timezone: 'Europe/Rome',
   durationSeconds: 50 * 60,
   participants: ['Carla Bianchi', 'Paola Verdi', 'Luca Neri'],
-  calendarEventUID: null,
-  onlineMeetingURL: null,
-  exportRevision: 1,
-  exportedAt: new Date().toISOString(),
+  url: 'https://brainy.example/demo',
+  summary: '',
+  editedAt: null,
 }
 
 const report = [
@@ -51,19 +50,11 @@ const report = [
   `- Azione: Aggiornare il piano dei test dopo la consegna dell’ambiente (Anna Bianchi) entro ${due}.`,
   '',
 ].join('\n')
-const transcript = [
-  '**Luca Neri**: l’ambiente di prova è su da stamattina, potete entrare.',
-  '**Carla Bianchi**: bene, allora il collaudo resta il 17 dicembre.',
-  '**Paola Verdi**: per la variante CR-12 rispondo dopo il comitato.',
-  '',
-].join('\n')
-
 const folder = join(project, MEETINGS_FOLDER, meetingFolderName(meeting))
 mkdirSync(folder, { recursive: true })
 writeFileSync(join(folder, 'report.md'), report)
-writeFileSync(join(folder, 'transcript.md'), transcript)
 writeFileSync(
   join(folder, '_meta.md'),
-  meetingMeta(meeting, 'Verbale (demo)', ['transcript.md', 'report.md']),
+  meetingMeta(meeting, 'Riunioni (demo)', { revision: null, transcriptId: null }),
 )
 console.log(`Riunione registrata scritta in ${folder}`)

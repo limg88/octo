@@ -30,6 +30,9 @@ const recorded = (id: string, started: string, folder = SAL): StoredMeeting => (
   minutes: 55,
   participants: [],
   folder,
+  revision: null,
+  transcriptId: null,
+  editedAt: null,
 })
 const held = (uid: string, start: string, attendees: string[] = []): DayMeeting => ({
   uid,

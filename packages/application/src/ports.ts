@@ -6,6 +6,7 @@ import type {
   ArchivedMail,
   Author,
   Backup,
+  BrainySourceConfig,
   CodeEconomics,
   ConversationTurn,
   DashboardSettings,
@@ -40,7 +41,8 @@ import type {
   MailJudgement,
   MailMessage,
   MeetingPlace,
-  MeetingReading,
+  MeetingReport,
+  MeetingRow,
   Membership,
   MissingTicket,
   ModelSettings,
@@ -245,32 +247,22 @@ export interface MailArchive {
 }
 
 /**
- * The meetings Verbale exported on this computer, one folder each under a root the PM chose.
+ * The meetings of a project where they are kept: a collection of Brainy, opened as one person.
  * Only read: nothing is ever written there.
  */
-export interface MeetingExports {
-  /** The folder Verbale exports to, when this computer tells it; null when it has to be chosen. */
-  defaultRoot(): Promise<string | null>
+export interface MeetingSource {
   /**
-   * A root in the one form it is kept and compared in: `~` for the home of who uses Octo. Two
-   * projects that read the same folder have the same root, however each was typed.
+   * The rows of the collection of a project: all of them, or with `editedAfter` only those
+   * changed after that instant. Throws a DomainError `feed_*` when Brainy cannot be read.
    */
-  portable(root: string): string
-  /** Whether the root is a folder this computer can open: Verbale exports on one computer. */
-  readable(root: string): Promise<boolean>
-  /**
-   * Every export folder under the root, in the order of their names: a finished meeting, or one
-   * left out with its reason. Throws a DomainError `meetings_root_unreadable` when the root
-   * cannot be opened.
-   */
-  list(root: string): Promise<MeetingReading[]>
-  /**
-   * What one export folder is at this moment, read again; null when it is no longer one of
-   * Verbale's. Asked after the files of a meeting were read, to know they are of one export.
-   */
-  reading(root: string, folder: string): Promise<MeetingReading | null>
-  /** The text of a file of an export folder; null when the export has no such file. */
-  read(root: string, folder: string, file: string): Promise<string | null>
+  list(
+    config: BrainySourceConfig,
+    editedAfter: string | null,
+  ): Promise<{ collection: string; rows: MeetingRow[] }>
+  /** The report of a meeting, with its revision and where its transcript is. */
+  report(meetingId: string): Promise<MeetingReport>
+  /** The transcript of a meeting, as text; null when the page is no longer there. */
+  transcript(transcriptId: string): Promise<string | null>
 }
 
 export type WriteOutcome = 'written' | 'unchanged'
@@ -302,8 +294,11 @@ export interface SourceSettings {
 
 export type SourceName = 'mail' | 'meetings' | 'documents' | FeedName
 
-/** What takes turns between computers: a source, or the tracker read for the dashboard. */
-export type ReadingName = SourceName | 'tracker'
+/**
+ * What takes turns between computers: a source, the tracker read for the dashboard, or the
+ * documents the server reads from Galley.
+ */
+export type ReadingName = SourceName | 'tracker' | 'galley'
 
 /**
  * What this computer did last with each source, gone well or not, and where the next reading

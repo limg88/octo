@@ -37,11 +37,6 @@ function feeding(options: {
     },
     meetings: {
       configured: async () => options.meetings ?? false,
-      readableHere: async () => options.meetings ?? false,
-      sync: async () => {
-        calls.push('meetings')
-        return run(3)
-      },
     },
     feeds: {
       view: never,
@@ -89,13 +84,13 @@ describe('filling a project from all its sources', () => {
     })
   })
 
-  it('reads the meetings after the mail, whose invitations tell whose a meeting is', async () => {
+  it('leaves the meetings to the server, which reads them from Brainy, and says they are set up', async () => {
     const { service, calls } = feeding({ mail: true, meetings: true, feeds: ['ado'] })
 
     const steps = await service.fill(project)
 
-    expect(calls).toEqual(['claim', 'mail', 'meetings', 'ado', 'documents'])
-    expect(steps[1]).toEqual({ source: 'meetings', run: run(3), error: null })
+    expect(calls).toEqual(['claim', 'mail', 'ado', 'documents'])
+    expect(steps.map((step) => step.source)).toEqual(['mail', 'ado', 'documents'])
     expect((await service.status(project)).meetings).toBe(true)
   })
 

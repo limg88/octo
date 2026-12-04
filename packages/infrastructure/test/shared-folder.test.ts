@@ -14,7 +14,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { removeFile, whileHeld, writeAtomic } from '../src/fs/json-file.ts'
 import {
   createFsFeedIndexes,
-  createFsMeetingExports,
   createFsMemoryWriter,
   createFsProjectFiles,
   createFsSharedReadings,
@@ -215,7 +214,6 @@ describe('the sources of a project two people read, each with their own account'
     await his.save(folder, {
       ...NO_SOURCES,
       jira,
-      meetings: { root: '~/Documents/Verbale', since: null },
     })
     // She finds the source linked, with the account of who linked it until she enters her own.
     expect((await hers.load(folder)).jira).toEqual(jira)
@@ -223,21 +221,17 @@ describe('the sources of a project two people read, each with their own account'
     await hers.save(folder, {
       ...(await hers.load(folder)),
       jira: { ...jira, email: 'giovanna@example.test', projects: ['DEEM', 'OPS'] },
-      meetings: { root: 'C:/Verbale', since: null },
     })
 
     // Hers is hers, his is still his; the wider perimeter is of the project, so of both.
     expect(await hers.load(folder)).toMatchObject({
       jira: { email: 'giovanna@example.test', projects: ['DEEM', 'OPS'] },
-      meetings: { root: 'C:/Verbale' },
     })
     expect(await his.load(folder)).toMatchObject({
       jira: { email: 'giovanni@example.test', projects: ['DEEM', 'OPS'] },
-      meetings: { root: '~/Documents/Verbale' },
     })
     const inFolder = await readFile(join(folder, '_octo', '.impostazioni', 'sources.json'), 'utf8')
     expect(inFolder).not.toContain('giovanna@example.test')
-    expect(inFolder).not.toContain('C:/Verbale')
     expect(await his.suggestFeedFolder(folder, 'jira')).toBe('_octo/fonti/Jira')
   })
 
@@ -283,18 +277,5 @@ describe('what one person keeps of a project, with the app', () => {
     await writeFile(join(folder, '_octo', 'a.json'), '{}')
     await unlisted.fileOf(folder, 'a.json', '_octo/a.json')
     expect(await readdir(join(folder, '_octo'))).toEqual(['a.json'])
-  })
-})
-
-describe('the folder of Verbale on a computer that may not have it', () => {
-  it('tells whether this computer can open it', async () => {
-    const home = await newFolder('casa')
-    await mkdir(join(home, 'Verbale'))
-    await writeFile(join(home, 'nota.txt'), 'x')
-    const exports = createFsMeetingExports({ home })
-    expect(await exports.readable('~/Verbale')).toBe(true)
-    expect(await exports.readable(join(home, 'Verbale'))).toBe(true)
-    expect(await exports.readable('~/Documents/Verbale')).toBe(false)
-    expect(await exports.readable('~/nota.txt')).toBe(false)
   })
 })

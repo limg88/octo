@@ -119,8 +119,8 @@ export type TodayDeps = {
   deliverables: Pick<Deliverables, 'list'>
   sources: Pick<Sources, 'mail'>
   feeds: Pick<Feeds, 'view'>
-  /** With the meetings, those recorded that no project could be told for wait on the page. */
-  meetings?: Pick<Meetings, 'view' | 'unassigned' | 'imported' | 'assign'>
+  /** The meetings the project holds: what was recorded of the day. */
+  meetings?: Pick<Meetings, 'view' | 'imported'>
   /** With who reads the meetings, Claude adds to each card of the day what to bring. */
   reader?: Pick<MeetingReader, 'prep'>
   team: Pick<Team, 'get'>
@@ -198,18 +198,15 @@ export type TodayView = {
   addedAddresses: string[]
 }
 
-/** A meeting left out of the page: of the calendar or recorded, with what Claude said of it. */
+/** A meeting of the calendar left out of the page, with what Claude said of it. */
 export type MeetingAside = {
   id: string
   title: string
   start: string
-  recorded: boolean
   /** What Claude said when it was asked, with the sentence it stands on; null when not asked. */
   said: Pick<MeetingChoice, 'place' | 'reason'> | null
   /** True when others take part and nobody of the team: Octo says it, Claude is not asked. */
   outside: boolean
-  /** The other project its people point to, when one stands out. */
-  elsewhere: string | null
 }
 
 /** The meetings the PM prepares: those of today, and those of the next working day. */
@@ -284,7 +281,7 @@ const TREND_WEEKS = 8
 /** The signals of a project shown in the page of all the projects. */
 export const OVERVIEW_ITEMS = 3
 /** The meetings as the page of the day names their source. */
-export const MEETINGS_SOURCE = 'Riunioni (Verbale)'
+export const MEETINGS_SOURCE = 'Riunioni (Brainy)'
 /** The last recording of the series of a meeting, with its files that are there. */
 type LastFiles = (StoredMeeting & { files: string[] }) | null
 const NOTHING = (): void => {}
@@ -470,12 +467,8 @@ export function createToday(deps: TodayDeps): Today {
       today: ofProject(invited.today),
       next: { day: nextDay, meetings: ofProject(invited.next) },
     }
-    const recordedAside = await attempt(
-      async () => (await deps.meetings?.unassigned(project)) ?? [],
-      NOTHING,
-    )
-    const toAssign: MeetingAside[] = [
-      ...[...invited.today, ...invited.next].flatMap((meeting): MeetingAside[] => {
+    const toAssign: MeetingAside[] = [...invited.today, ...invited.next].flatMap(
+      (meeting): MeetingAside[] => {
         const { place, why, reason } = placed(meeting)
         // What the PM said is not of the project is not asked again.
         if (place === 'project' || why === 'pm') return []
@@ -484,35 +477,17 @@ export function createToday(deps: TodayDeps): Today {
             id: asideId(meeting),
             title: meeting.subject,
             start: meeting.start,
-            recorded: false,
             said: why === 'claude' ? { place, reason } : null,
             outside: why === 'outside',
-            elsewhere: null,
           },
         ]
-      }),
-      ...recordedAside.flatMap((meeting): MeetingAside[] => {
-        const choice = said[meeting.id]
-        if (choice?.by === 'pm') return []
-        return [
-          {
-            id: meeting.id,
-            title: meeting.title,
-            start: meeting.started,
-            recorded: true,
-            said: choice ? { place: choice.place, reason: choice.reason } : null,
-            outside: meeting.outside,
-            elsewhere: meeting.elsewhere,
-          },
-        ]
-      }),
-    ]
-    const asideParticipants = new Map<string, readonly string[]>([
-      ...[...invited.today, ...invited.next].map(
+      },
+    )
+    const asideParticipants = new Map<string, readonly string[]>(
+      [...invited.today, ...invited.next].map(
         (meeting) => [asideId(meeting), meeting.attendees] as const,
       ),
-      ...recordedAside.map((meeting) => [meeting.id, meeting.participants] as const),
-    ])
+    )
     const sprint = await deps.sprint(project).catch((error: unknown) => {
       if (!isDomainError(error)) throw error
       return ''
@@ -931,9 +906,6 @@ export function createToday(deps: TodayDeps): Today {
         by: 'claude',
         reason: verdict.reason,
       })
-      if (meeting.recorded && verdict.place === 'project') {
-        await deps.meetings?.assign(project, meeting.id)
-      }
     }
     const settings = await deps.store.load(project.folder)
     await deps.store.save(project.folder, { ...settings, meetings: choices })
@@ -946,11 +918,6 @@ export function createToday(deps: TodayDeps): Today {
       const computed = await compute(project)
       const meeting = computed.toAssign.find((candidate) => candidate.id === id)
       if (!meeting) throw new DomainError('meeting_not_found', id)
-      // A recording of the project is taken in; one that is not is only no longer asked about.
-      if (meeting.recorded && place === 'project') {
-        await deps.meetings?.assign(project, id)
-        return view(project)
-      }
       const meetings = withMeetingChoice(computed.settings.meetings ?? {}, id, {
         place,
         by: 'pm',

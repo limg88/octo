@@ -66,3 +66,32 @@ export function romeDateString(at: Date): string {
   for (const part of DAY.formatToParts(at)) p[part.type] = part.value
   return [p.year, p.month, p.day].join('-')
 }
+
+const WALL_DAY = /^(\d{4})-(\d{2})-(\d{2})$/
+const WALL_TIME = /^(\d{1,2}):(\d{2})$/
+const HOURS_PER_DAY = 24
+const MINUTES_PER_HOUR = 60
+const MINUTE_MS = 60_000
+
+/**
+ * The instant a clock in Italy showed a day and an hour written without a zone (`YYYY-MM-DD`,
+ * `HH:MM`); midnight when no hour is given. Null when the day or the hour is not a real one. In
+ * the hour that comes twice when the clocks go back, the first of the two.
+ */
+export function romeInstant(day: string, time: string | null): Date | null {
+  const date = WALL_DAY.exec(day.trim())
+  if (!date) return null
+  const [year, month, dayOfMonth] = [Number(date[1]), Number(date[2]), Number(date[3])]
+  if (!isCalendarDate(year, month, dayOfMonth)) return null
+  const clock = time === null || time.trim() === '' ? ['', '0', '0'] : WALL_TIME.exec(time.trim())
+  if (!clock) return null
+  const [hours, minutes] = [Number(clock[1]), Number(clock[2])]
+  if (hours >= HOURS_PER_DAY || minutes >= MINUTES_PER_HOUR) return null
+  const wallAsUtc = Date.UTC(year, month - 1, dayOfMonth, hours, minutes)
+  const firstGuess = wallAsUtc - romeOffsetMs(new Date(wallAsUtc))
+  const instant = new Date(wallAsUtc - romeOffsetMs(new Date(firstGuess)))
+  // The hour that comes twice: the offset of an hour earlier gives the first passage.
+  const earlier = new Date(instant.getTime() - MINUTES_PER_HOUR * MINUTE_MS)
+  const sameWall = earlier.getTime() + romeOffsetMs(earlier) === wallAsUtc
+  return sameWall ? earlier : instant
+}

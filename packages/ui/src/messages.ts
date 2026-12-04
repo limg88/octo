@@ -116,11 +116,9 @@ export const messages = {
         count === 1 ? '1 riunione da assegnare' : `${count} riunioni da assegnare`,
       hint: 'Non sono in «Oggi» né fra le riunioni del progetto. Una riunione è del progetto quando partecipa una persona della sua squadra; se partecipano altri e nessuno della squadra, non lo è finché non lo dici tu.',
       list: 'Riunioni da assegnare',
-      recorded: 'registrata con Verbale',
       invited: 'dal calendario',
       outside: 'non partecipa nessuno della squadra',
       claude: { other: 'Claude: non è di questo progetto', unknown: 'Claude: non so dirlo' },
-      elsewhere: (project: string) => `I partecipanti sono persone del progetto «${project}».`,
       mine: 'È di questo progetto',
       notMine: 'Non è di questo progetto',
     },
@@ -1746,7 +1744,7 @@ export const messages = {
   guideStepFailed: (label: string) => `${label}: non riuscito.`,
   guideSources: {
     mail: 'Posta',
-    meetings: 'Riunioni (Verbale)',
+    meetings: 'Riunioni (Brainy)',
     ado: 'Azure DevOps',
     jira: 'Jira',
     confluence: 'Confluence',
@@ -1772,46 +1770,22 @@ export const messages = {
   feedChoicesCodesTitle: 'Commesse di cui sei project manager (clic per aggiungere):',
   feedChoicesNoCodes:
     'In NetSuite non risulti project manager di nessuna commessa con questo indirizzo.',
-  meetingsTitle: 'Riunioni (Verbale)',
+  meetingsTitle: 'Riunioni (Brainy)',
   meetingsIntro:
-    'Octo legge la cartella in cui Verbale esporta le riunioni e porta nel progetto quelle concluse: trascrizione, appunti e riepilogo, senza audio né immagini. Una riunione entra da sola se un invito già in memoria cade alla stessa ora, o se il titolo o gli appunti nominano il progetto; le altre aspettano nella pagina «Oggi», dove le assegni tu.',
-  meetingsRoot: 'Cartella in cui Verbale esporta',
-  meetingsRootFound:
-    'È la cartella che Verbale usa su questo computer: salvala, o scegline un’altra.',
-  meetingsRootMissing: 'Non riesco a ricavare la cartella da Verbale: sceglila tu.',
-  meetingsSince: 'Dal giorno',
-  meetingsSinceHint:
-    'Le riunioni registrate prima non vengono considerate. Lascia vuoto per prenderle tutte: quelle che Octo non sa attribuire compaiono in «Oggi».',
+    'Le riunioni si leggono da Brainy, sul server di Octo: dalla collection dello spazio del cliente entrano quelle il cui «Project» è il progetto, con il resoconto. La trascrizione resta in Brainy: Octo la legge quando serve. Si collega dalla pagina «Fonti» del progetto condiviso.',
   meetingsTarget: (folder: string) =>
-    `Le riunioni vengono scritte in ${folder}, una cartella per riunione; ciò che viene saltato è annotato in _lettura.md.`,
-  meetingsSave: 'Salva',
-  meetingsSaved: 'Salvato.',
+    `Le riunioni vengono scritte in ${folder}, una cartella per riunione; ciò che resta fuori è annotato in _lettura.md.`,
   meetingsHeld: {
     title: 'Riunioni di questo progetto',
     intro:
-      'Una riunione finita nel progetto sbagliato si sposta da qui. Con la riunione vanno via i punti aperti che Octo ne aveva tratto; il progetto che la riceve la rilegge alla prossima chiusura della giornata. Questo progetto non la riprenderà più da solo: per riaverla va assegnata di nuovo a mano.',
-    noProject: 'Nessun progetto',
-    targetOf: (title: string) => `Dove va «${title}»`,
-    moveOf: (title: string) => `Sposta o togli «${title}»`,
-    move: 'Sposta',
-    release: 'Togli dal progetto',
-    confirmMove: (name: string) =>
-      `La sposto a «${name}» e tolgo da qui i punti aperti che ne vengono.`,
-    confirmRelease:
-      'La tolgo da questo progetto con i punti aperti che ne vengono: torna fra le riunioni da assegnare.',
-    confirm: 'Conferma',
-    cancel: 'Annulla',
-    moved: (name: string) => `Riunione spostata a «${name}».`,
-    released: 'Riunione tolta dal progetto.',
+      'Di chi è una riunione lo dice Brainy. Se una è finita qui per sbaglio, correggi il suo «Project» in Brainy: alla lettura successiva esce da questo progetto, con i punti aperti che Octo ne aveva tratto.',
   },
-  meetingsSync: 'Leggi ora',
-  meetingsSyncing: 'Sto leggendo le riunioni…',
   meetingsNever: 'Mai lette.',
   meetingsNotConfigured: 'Le riunioni di questo progetto non sono ancora collegate.',
   meetingsLastRun: (at: string, written: number, unchanged: number) =>
     `Ultima lettura ${at}: ${written} nuove o aggiornate, ${unchanged} invariate.`,
   meetingField: {
-    imported: 'Riunioni importate da Verbale',
+    imported: 'Riunioni lette da Brainy',
     other: 'Un’altra riunione (la indico qui sotto)',
   },
   documentsTitle: 'Documenti',
@@ -2152,8 +2126,6 @@ const errors: Record<ErrorCode, string> = {
   mail_archive_unreadable:
     'Non riesco a leggere la posta di Mail. In Impostazioni di Sistema › Privacy e sicurezza › Accesso completo al disco, abilita Octo e riaprilo. Dopo un aggiornamento di Octo il permesso va rimesso: togli Octo dall’elenco con «−» e aggiungilo di nuovo con «+».',
   mail_reader_missing: 'Su questo sistema la lettura della posta non è ancora disponibile.',
-  meetings_root_unreadable:
-    'Non riesco ad aprire la cartella in cui Verbale esporta. Controlla in «Impostazioni» che sia quella giusta e che esista su questo computer.',
   meeting_not_found: 'Questa riunione non è più da assegnare: forse è già in un progetto.',
   secret_missing: 'Serve la credenziale: su questo computer non ce n’è una salvata.',
   secret_store_unavailable:
