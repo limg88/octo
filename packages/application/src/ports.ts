@@ -118,6 +118,8 @@ export type DeskTool = {
   description: string
   /** What it takes, as a JSON Schema of an object. */
   input: Record<string, unknown>
+  /** What a run is told it is doing while the tool works; absent: searching. */
+  kind?: AgentProgress['kind']
   /** What it found, as text for the model. Throws when it could not read. */
   call(input: Record<string, unknown>): Promise<string>
 }

@@ -247,7 +247,7 @@ Ramo `feat/a14-openai-senza-cartella`, da `feat/a13-brainy-galley`. Piano in `ou
 | # | Stato | Demo |
 |---|---|---|
 | A14.0 | **fatto il 4/12/2026**: ramo, righe del piano, §20 dell'architettura, `docs/esiti-a14.md` | — |
-| A14.1 | da fare: adattatore OpenAI (Chat Completions) e ciclo degli strumenti | `demo/109` |
+| A14.1 | **fatto il 4/12/2026**: `packages/infrastructure/src/openai/` con client Chat Completions (`/chat/completions`, `/models`, tempo massimo per richiesta, annullo), ciclo `runTools` (strumenti come funzioni chiamate dal worker, `final_answer` con lo schema imposta con `tool_choice`, una riparazione, 24 giri, uscita di uno strumento ≤ 30% della finestra, storia ≤ 70%), errori sui codici HTTP, uso e costo da listino per modello (`null` fuori listino). Server finto in `packages/infrastructure/test/openai/` | `bash demo/109-ciclo-openai/run.sh` |
 | A14.2 | da fare: livelli `standard`/`strong` e pagina «Modello» | `demo/110` |
 | A14.3 | da fare: fonti in due forme (file e documento) | `demo/111` |
 | A14.4 | da fare: ciò che era nella cartella, in Postgres; import una tantum | `demo/112` |
