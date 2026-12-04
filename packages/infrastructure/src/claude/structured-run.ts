@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import type { AgentProgress, AgentUsage } from '@octo/application'
+import type { AgentProgress, AgentUsage, DeskAccess } from '@octo/application'
 import { DomainError, type DomainErrorCode } from '@octo/domain'
 import { type z, toJSONSchema as zodToJsonSchema } from 'zod'
 import { parseStreamLine, type ResultEvent, usageOf } from './stream-events.ts'
@@ -118,7 +118,36 @@ function jsonSchemaOf(schema: z.ZodType): string {
 export type RunGrant = { tools: readonly string[]; allowed: readonly string[]; more: string[] }
 
 /** Read-only: the agent can look at the whole project and change nothing. */
-const READ_ONLY_GRANT: RunGrant = { tools: READ_ONLY_TOOLS, allowed: READ_ONLY_TOOLS, more: [] }
+export const READ_ONLY_GRANT: RunGrant = {
+  tools: READ_ONLY_TOOLS,
+  allowed: READ_ONLY_TOOLS,
+  more: [],
+}
+
+/** How the desk is named to the CLI: its tools are `mcp__<this>__<tool>`. */
+const DESK_SERVER = 'octo'
+
+/**
+ * A grant with the desk of the worker on top: its tools by name, and the desk as the only
+ * connector. The credential is of this run alone; no token of a service travels here.
+ */
+export function deskGrant(grant: RunGrant, desk: DeskAccess | undefined): RunGrant {
+  if (desk === undefined) return grant
+  const config = {
+    mcpServers: {
+      [DESK_SERVER]: {
+        type: 'http',
+        url: desk.url,
+        headers: { Authorization: `Bearer ${desk.credential}` },
+      },
+    },
+  }
+  return {
+    tools: grant.tools,
+    allowed: [...grant.allowed, ...desk.tools.map((tool) => `mcp__${DESK_SERVER}__${tool}`)],
+    more: [...grant.more, '--mcp-config', JSON.stringify(config)],
+  }
+}
 
 function runArguments(
   systemPrompt: string,
@@ -141,7 +170,7 @@ function runArguments(
     ...grant.more,
     // File tools confined to the project folder; no settings, hooks or plugins from the PC.
     '--restricted',
-    // No connectors: what is written comes from the project folder only.
+    // No connectors but the desk of the worker, when the grant names it.
     '--strict-mcp-config',
     '--append-system-prompt',
     systemPrompt,

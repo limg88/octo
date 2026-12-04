@@ -110,6 +110,31 @@ export type AgentStatus =
   | { available: true; version: string; computes?: boolean }
   | { available: false; reason: 'not_installed' }
 
+/**
+ * A tool of the desk: something the worker reads for a run of the model that asks for it. It
+ * only reads, and it is closed on one project and one person by who builds it.
+ */
+export type DeskTool = {
+  name: string
+  description: string
+  /** What it takes, as a JSON Schema of an object. */
+  input: Record<string, unknown>
+  /** What it found, as text for the model. Throws when it could not read. */
+  call(input: Record<string, unknown>): Promise<string>
+}
+
+/**
+ * How one run reaches the desk: where it listens, the credential that is of this run alone and
+ * ends with it, and the names of the tools it was opened with. Never a token of a service.
+ */
+export type DeskAccess = { url: string; credential: string; tools: readonly string[] }
+
+/** The desk of the worker: the only connector a run of the model is given. */
+export interface Desk {
+  /** Opens the desk to one run with these tools; `close` ends its credential. */
+  open(tools: readonly DeskTool[]): { access: DeskAccess; close(): void }
+}
+
 export type AskRequest = {
   projectFolder: string
   question: string
@@ -127,6 +152,8 @@ export type AskRequest = {
   onUsage?: (usage: AgentUsage) => void
   onProgress?: (progress: AgentProgress) => void
   signal?: AbortSignal
+  /** The desk of the worker, when this run may ask it; absent: the files alone. */
+  desk?: DeskAccess | undefined
 }
 
 /** The model on the PM's own seat. It reads the project folder and proposes an answer. */

@@ -310,6 +310,9 @@ importers:
 
   packages/infrastructure:
     dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
       '@octo/application':
         specifier: workspace:*
         version: link:../application

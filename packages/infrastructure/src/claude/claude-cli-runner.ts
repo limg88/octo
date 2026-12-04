@@ -11,7 +11,9 @@ import {
 import { canFence, runFenced } from './fenced-run.ts'
 import {
   type ClaudeCliConfig,
+  deskGrant,
   projectRules,
+  READ_ONLY_GRANT,
   runEnvironment,
   runStructured,
 } from './structured-run.ts'
@@ -40,20 +42,24 @@ export function createClaudeCliRunner(config: ClaudeCliConfig): AgentRunner {
   return {
     status,
     ask: async (request) =>
-      runStructured(config, {
-        projectFolder: request.projectFolder,
-        input: askInput(request.question, request.history, request.attachments),
-        systemPrompt: askSystemPrompt(
-          await projectRules(request.projectFolder),
-          request.liveSources,
-        ),
-        schema: draftAnswerSchema,
-        onProgress: request.onProgress,
-        signal: request.signal,
-        model: request.model,
-        onModel: request.onModel,
-        onUsage: request.onUsage,
-      }),
+      runStructured(
+        config,
+        {
+          projectFolder: request.projectFolder,
+          input: askInput(request.question, request.history, request.attachments),
+          systemPrompt: askSystemPrompt(
+            await projectRules(request.projectFolder),
+            request.liveSources,
+          ),
+          schema: draftAnswerSchema,
+          onProgress: request.onProgress,
+          signal: request.signal,
+          model: request.model,
+          onModel: request.onModel,
+          onUsage: request.onUsage,
+        },
+        deskGrant(READ_ONLY_GRANT, request.desk),
+      ),
     async compute(request) {
       if (!config.interpreter) throw new DomainError('fence_interpreter_missing')
       const rules = await projectRules(request.projectFolder)

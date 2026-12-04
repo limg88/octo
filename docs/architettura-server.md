@@ -359,7 +359,7 @@ Sta in `verifiche-da-fare.md` (A13): il login vero, i gruppi di Brainy, che cosa
 
 ## 19. Brainy e Galley dentro una domanda (progetto, 4/12/2026)
 
-Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8. Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
+Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8 e A13.9 (lo sportello c'è, il worker non lo apre ancora a nessuna domanda). Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
 
 ### Perché
 
@@ -399,8 +399,8 @@ Oggi l'agente che risponde legge solo i file della cartella (Read, Grep, Glob) e
 
 | Rischio | Come si scopre | Se va male |
 |---|---|---|
-| Claude Code in modalità ristretta non parla con un server MCP dato con `--mcp-config` | A13.9, prima di ogni altra cosa: uno strumento finto e una domanda | Ci si ferma: l'alternativa è l'Agent SDK (§3) |
-| Nel container del server la domanda non raggiunge `127.0.0.1` del worker | A13.9, nel container di `deploy/prove` | Lo sportello come processo figlio su stdio, che chiede al worker |
+| ~~Claude Code in modalità ristretta non parla con un server MCP dato con `--mcp-config`~~ Escluso il 4/12/2026: la prova `sportello` è riuscita (Claude Code 2.1.319, container Linux) | A13.9, prima di ogni altra cosa: uno strumento finto e una domanda | Ci si ferma: l'alternativa è l'Agent SDK (§3) |
+| ~~Nel container del server la domanda non raggiunge `127.0.0.1` del worker~~ Escluso il 4/12/2026 per una domanda senza calcoli, nella stessa prova. Resta da provare dentro il recinto dei calcoli, che ha una rete sua | A13.9, nel container di `deploy/prove` | Lo sportello come processo figlio su stdio, che chiede al worker |
 | ~~Le citazioni di una trascrizione oggi non risultano verificate~~ Smentito il 4/12/2026 (A13.8): la verifica legge la vista, quindi la frase risultava riscontrata. Il difetto vero era che dopo non si poteva più aprire | A13.8, fatto: test su una domanda che cita `transcript.md` | La citazione porta l'indirizzo della pagina in Brainy; il testo non si conserva |
 | Più passaggi del modello per domanda: costo e tempi | A13.14, sui dati veri | Tetto più basso, o strumenti solo su richiesta |
 
