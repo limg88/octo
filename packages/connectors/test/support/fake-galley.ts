@@ -9,9 +9,12 @@ export type FakeDocument = {
   pages: Array<{ page: number | null; text: string }>
   status?: string
   warnings?: string[]
+  /** A document of another collection that a search gives back all the same. */
+  collectionId?: string
 }
 
-type Stored = Required<Omit<FakeDocument, 'id'>> & {
+type Stored = Required<Omit<FakeDocument, 'id' | 'collectionId'>> & {
+  collectionId?: string
   id: string
   version: number
   contentAt: string
@@ -20,6 +23,8 @@ type Change = { cursor: string; documentId: string; path: string; change: string
 
 export type FakeGalley = FakeMcp & {
   collectionId: string
+  /** The searches asked, with the collection each was closed on. */
+  searches: Array<{ query: string; collectionId: string }>
   /** Adds a document, or gives a new content to the one with that id. */
   put(document: FakeDocument): string
   move(id: string, path: string): void
@@ -28,6 +33,10 @@ export type FakeGalley = FakeMcp & {
   forgetChanges(): void
 }
 
+const ORIGIN = 'https://galley.example'
+/** Shorter words (articles, prepositions) match almost any text. */
+const MIN_WORD_CHARS = 4
+
 /** A Galley on this computer: one collection, documents with a text, a log of changes. */
 export async function startFakeGalley(
   options: { collection?: string; now?: () => Date } = {},
@@ -35,6 +44,7 @@ export async function startFakeGalley(
   const now = options.now ?? (() => new Date())
   const collectionId = randomUUID()
   const documents = new Map<string, Stored>()
+  const searches: FakeGalley['searches'] = []
   let changes: Change[] = []
   let sequence = 0
   /** Cursors grow with every change, like the ids of Galley. */
@@ -64,7 +74,9 @@ export async function startFakeGalley(
       ],
       list_documents: ({ collection_id, limit, after }) => {
         if (collection_id !== collectionId) throw new FakeToolRefusal('Collection not found')
-        const all = [...documents.values()].sort((a, b) => (a.path < b.path ? -1 : 1))
+        const all = [...documents.values()]
+          .filter((document) => document.collectionId === undefined)
+          .sort((a, b) => (a.path < b.path ? -1 : 1))
         const from = typeof after === 'string' ? all.findIndex((doc) => doc.path > after) : 0
         const page = from < 0 ? [] : all.slice(from, from + Number(limit ?? 100))
         const last = page.at(-1)
@@ -113,6 +125,34 @@ export async function startFakeGalley(
           reset: false,
         }
       },
+      // By words alone, and whatever the collection asked: who calls must ask for one, and
+      // must not trust that only that one comes back.
+      search: ({ query, collection_id, limit }) => {
+        const words = String(query)
+          .toLowerCase()
+          .split(/\W+/)
+          .filter((word) => word.length >= MIN_WORD_CHARS)
+        const results = [...documents.values()].flatMap((document) =>
+          document.pages
+            .filter(({ text }) => words.some((word) => text.toLowerCase().includes(word)))
+            .map(({ page, text }) => ({
+              chunkId: randomUUID(),
+              documentId: document.id,
+              collectionId: document.collectionId ?? collectionId,
+              title: document.path.split('/').at(-1),
+              path: document.path,
+              section: null,
+              pageFrom: page,
+              pageTo: page,
+              text,
+              snippet: text.slice(0, 40),
+              match: 'words',
+              url: `${ORIGIN}/documents/${document.id}?q=${encodeURIComponent(text.slice(0, 20))}`,
+            })),
+        )
+        searches.push({ query: String(query), collectionId: String(collection_id ?? '') })
+        return { search: 'words', results: results.slice(0, Number(limit ?? 10)) }
+      },
       fetch_document: ({ document_id }) => {
         const document = documents.get(String(document_id))
         if (!document) throw new FakeToolRefusal('Document not found')
@@ -132,6 +172,7 @@ export async function startFakeGalley(
 
   return Object.assign(fake, {
     collectionId,
+    searches,
     put(document: FakeDocument): string {
       const before = document.id ? documents.get(document.id) : undefined
       const stored: Stored = {
@@ -143,6 +184,7 @@ export async function startFakeGalley(
         warnings: document.warnings ?? [],
         version: (before?.version ?? 0) + 1,
         contentAt: now().toISOString(),
+        ...(document.collectionId ? { collectionId: document.collectionId } : {}),
       }
       documents.set(stored.id, stored)
       log(stored, before ? 'content' : 'added')

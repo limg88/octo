@@ -15,6 +15,7 @@ import {
   createFsRunViews,
   createTranscriptViews,
   locateClaude,
+  startDeskServer,
 } from '@octo/infrastructure'
 import {
   createPgSharedProjects,
@@ -99,13 +100,18 @@ const sources =
         config.sources.devEndpoints,
         config.sources.linked,
       )
+// The desk a question asks Brainy and Galley through: on this computer alone, opened to each
+// question with the tools of who asked and closed with it.
+const desk = sources === null ? null : await startDeskServer({ report: console.error })
 // A question may be about what was said in a meeting: its view has the transcripts of the
 // latest ones, read from Brainy for that question and kept nowhere.
 const asking =
-  sources === null
+  sources === null || desk === null
     ? run
     : {
         ...run,
+        desk,
+        tools: sources.questionTools.for,
         views: createTranscriptViews(run.views, {
           projectIdOf: (folder) => decodeURIComponent(basename(folder)),
           transcripts: sources.linked.transcripts,
@@ -139,6 +145,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void queue
       .stop()
+      .then(() => desk?.close())
       .then(() => db.destroy())
       .then(() => process.exit(0))
   })

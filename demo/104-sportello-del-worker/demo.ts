@@ -2,9 +2,10 @@
 // credential of its own; it sees the tools it was opened with and nothing else, and when the
 // run ends the credential is dead. Asked here over HTTP, as Claude Code does.
 // Usage: node demo/104-sportello-del-worker/demo.ts
-import type { DeskAccess, DeskTool } from '../../packages/application/src/index.ts'
+import type { DeskTool } from '../../packages/application/src/index.ts'
 import { deskGrant } from '../../packages/infrastructure/src/claude/structured-run.ts'
 import { startDeskServer } from '../../packages/infrastructure/src/index.ts'
+import { asked, namesOf, textOf } from '../lib/desk-client.ts'
 import { ok, say, step } from '../lib/linked-stage.ts'
 
 const UNAUTHORIZED = 401
@@ -14,31 +15,6 @@ const tool = (name: string, says: string): DeskTool => ({
   input: { type: 'object', properties: { question: { type: 'string' } } },
   call: async (input) => `${says}: «${String(input.question)}»`,
 })
-
-/** One MCP request to the desk; the answer comes as one event of a stream. */
-async function asked(
-  access: Pick<DeskAccess, 'url' | 'credential'>,
-  method: string,
-  params: Record<string, unknown> = {},
-): Promise<{ status: number; result: Record<string, unknown> | null }> {
-  const response = await fetch(access.url, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${access.credential}`,
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  })
-  const data = (await response.text()).split('\n').find((line) => line.startsWith('data: '))
-  const message = data ? (JSON.parse(data.slice('data: '.length)) as { result?: never }) : null
-  return { status: response.status, result: message?.result ?? null }
-}
-
-const namesOf = (result: Record<string, unknown> | null): string[] =>
-  ((result?.tools ?? []) as { name: string }[]).map(({ name }) => name)
-const textOf = (result: Record<string, unknown> | null): string =>
-  ((result?.content ?? []) as { text: string }[]).map(({ text }) => text).join('')
 
 const desk = await startDeskServer()
 try {

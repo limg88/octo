@@ -1336,6 +1336,21 @@ export interface DocumentSource {
   ): Promise<{ changed: number; cursor: string | null; reset: boolean }>
   /** The text of a document, divided where its pages start; `page` null where it has none. */
   parts(documentId: string): Promise<Array<{ page: number | null; text: string }>>
+  /** The passages that answer a question, asked of one collection, the best first. */
+  search(collectionId: string, question: string): Promise<DocumentPassage[]>
+}
+
+/** A passage of a document found for a question: its text, where it is, what opens it. */
+export type DocumentPassage = {
+  documentId: string
+  /** The collection the service says it is of: who asks checks it is the one asked. */
+  collectionId: string
+  title: string
+  path: string
+  pageFrom: number | null
+  pageTo: number | null
+  text: string
+  url: string
 }
 
 /**

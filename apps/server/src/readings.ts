@@ -8,12 +8,14 @@ import {
   createIngestion,
   createLinkedSources,
   createMeetings,
+  createQuestionTools,
   createReadings,
   createServerReadings,
   createTeam,
   createTicketChanges,
   createTrackerSnapshots,
   type LinkedSources,
+  type QuestionTools,
   type SecretVault,
   type ServerReadings,
   type SourceSettings,
@@ -60,6 +62,8 @@ export type ServerSources = {
   tickets: TicketChanges
   /** Brainy and Galley: the meetings and the documents of the projects. */
   linked: LinkedSources
+  /** What a question may ask of Brainy and Galley while it is answered, as who asked it. */
+  questionTools: QuestionTools
 }
 
 /**
@@ -164,13 +168,21 @@ export function serverReadingsOf(
   const report = (error: unknown) => console.error(error)
   const team = createTeam({ store: createFsTeamStore(), writer })
   const { publicUrl, ...services } = linkedEndpoints
+  const access = createLinkedAccess({
+    links: createPgServiceLinks(db, cipher),
+    // Without the address a sign-in comes back to, no service can be linked.
+    endpoints: publicUrl ? services : {},
+    returnUrl: (service: LinkedService) => `${publicUrl ?? ''}${linkReturnPath(service)}`,
+  })
+  const questionTools = createQuestionTools({
+    access,
+    projects: createPgSharedProjects(db),
+    projectOf: (project) => projectOnServer(dataFolder, project),
+    settings: stored,
+    writer,
+  })
   const linked = createLinkedSources({
-    access: createLinkedAccess({
-      links: createPgServiceLinks(db, cipher),
-      // Without the address a sign-in comes back to, no service can be linked.
-      endpoints: publicUrl ? services : {},
-      returnUrl: (service: LinkedService) => `${publicUrl ?? ''}${linkReturnPath(service)}`,
-    }),
+    access,
     projects: createPgSharedProjects(db),
     memberships: createPgMemberships(db),
     projectOf: (project) => projectOnServer(dataFolder, project),
@@ -267,5 +279,5 @@ export function serverReadingsOf(
     },
     clock,
   })
-  return { readings, tickets, linked }
+  return { readings, tickets, linked, questionTools }
 }

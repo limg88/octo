@@ -2,6 +2,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MeetingTranscript, RunViews } from '@octo/application'
 import {
+  isWebAddress,
   MEETING_META_FILE,
   MEETING_TRANSCRIPT_FILE,
   MEETINGS_FOLDER,
@@ -29,7 +30,6 @@ export type TranscriptViewsDeps = {
 
 /** How the place the transcripts come from is named to who reads a citation. */
 const TRANSCRIPTS_ORIGIN = 'Brainy'
-const WEB_ADDRESS = /^https?:\/\//i
 
 /** The meetings of a view that have a transcript in Brainy, the newest first. */
 async function transcribed(viewFolder: string): Promise<StoredMeeting[]> {
@@ -67,7 +67,7 @@ export function createTranscriptViews(views: RunViews, deps: TranscriptViewsDeps
           if (transcript === undefined) continue
           const path = `${meeting.folder}/${MEETING_TRANSCRIPT_FILE}`
           await writeFile(join(view.folder, path), transcript.text)
-          if (WEB_ADDRESS.test(transcript.url)) {
+          if (isWebAddress(transcript.url)) {
             outside.set(path, { name: TRANSCRIPTS_ORIGIN, url: transcript.url })
           }
         }

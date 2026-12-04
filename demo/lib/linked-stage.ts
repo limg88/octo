@@ -9,8 +9,10 @@ import {
   createGalleyDocuments,
   createLinkedSources,
   createMeetings,
+  createQuestionTools,
   createReadings,
   type LinkedSources,
+  type QuestionTools,
   type ServiceLinks,
 } from '../../packages/application/src/index.ts'
 import {
@@ -57,6 +59,8 @@ export type Stage = {
   brainy: FakeBrainy
   galley: FakeGalley
   linked: LinkedSources
+  /** What a question may ask the desk, as who asked it. */
+  questionTools: QuestionTools
   aurora: Project
   /** What the server keeps of the links, as it is written: sealed. */
   kept(): string[]
@@ -118,12 +122,20 @@ export async function openStage(work: string): Promise<Stage> {
   })
   const logged: ServerReading[] = []
   const published: Stage['published'] = []
+  const access = createLinkedAccess({
+    links,
+    endpoints: { brainy: brainy.url, galley: galley.url },
+    returnUrl: (service) => `https://octo.example/links/${service}/callback`,
+  })
+  const questionTools = createQuestionTools({
+    access,
+    projects: { all: async () => [SHARED] },
+    projectOf: () => aurora,
+    settings,
+    writer,
+  })
   const linked = createLinkedSources({
-    access: createLinkedAccess({
-      links,
-      endpoints: { brainy: brainy.url, galley: galley.url },
-      returnUrl: (service) => `https://octo.example/links/${service}/callback`,
-    }),
+    access,
     projects: { all: async () => [SHARED] },
     memberships: {
       of: async (who) => (who.id === OLGA.id ? [] : [{ projectId: SHARED.id, role: 'owner' }]),
@@ -167,6 +179,7 @@ export async function openStage(work: string): Promise<Stage> {
     brainy,
     galley,
     linked,
+    questionTools,
     aurora,
     published,
     signIn,

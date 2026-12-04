@@ -221,8 +221,36 @@ describe('Galley as Octo uses it', () => {
     expect(() => parseGalleyText({})).toThrow('source_bad_response')
   })
 
+  it('searches one collection and gives each passage with where it is', async () => {
+    const client = await galley()
+    const id = fake.put({
+      path: '.uploads/SOW/sow.pdf',
+      pages: [
+        { page: 1, text: 'Oggetto della fornitura.' },
+        { page: 4, text: 'Le penali sono dello 0,5% per settimana di ritardo.' },
+      ],
+    })
+
+    const passages = await client.search(fake.collectionId, 'penali ritardo')
+
+    expect(fake.searches).toEqual([{ query: 'penali ritardo', collectionId: fake.collectionId }])
+    expect(passages).toEqual([
+      {
+        documentId: id,
+        collectionId: fake.collectionId,
+        title: 'sow.pdf',
+        path: '.uploads/SOW/sow.pdf',
+        pageFrom: 4,
+        pageTo: 4,
+        text: 'Le penali sono dello 0,5% per settimana di ritardo.',
+        url: expect.stringContaining(`/documents/${id}`),
+      },
+    ])
+    expect(await client.search(fake.collectionId, 'inesistente')).toEqual([])
+  })
+
   it('only reads', () => {
     expect(GALLEY_SCOPE).toBe('read')
-    expect(GALLEY_TOOLS.every((tool) => /^(list|fetch)_/.test(tool))).toBe(true)
+    expect(GALLEY_TOOLS.every((tool) => /^(list|fetch)_|^search$/.test(tool))).toBe(true)
   })
 })

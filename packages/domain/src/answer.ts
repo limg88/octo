@@ -59,6 +59,11 @@ export type CitationStatus = (typeof CITATION_STATUSES)[number]
  */
 export type PassageOrigin = { name: string; url: string }
 
+const WEB_ADDRESS = /^https?:\/\//i
+
+/** Whether an address a service gave can be offered as a link: of the web, and nothing else. */
+export const isWebAddress = (url: string): boolean => WEB_ADDRESS.test(url)
+
 export type CheckedCitation = Citation & {
   status: CitationStatus
   modifiedAt: string | null

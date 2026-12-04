@@ -24,6 +24,7 @@ import type {
   AskedState,
   AskRequest,
   Clock,
+  Desk,
   EvidenceContents,
   EvidenceReader,
   IdGenerator,
@@ -32,6 +33,7 @@ import type {
   UsageRegister,
   WorkFolders,
 } from './ports.ts'
+import type { QuestionTools } from './question-tools.ts'
 
 export type SharedAskDeps = {
   asked: AskedQuestions
@@ -55,6 +57,12 @@ export type RunDeps = {
   views: RunViews
   /** Where a run with calculations writes; without, none is answered with calculations. */
   work?: WorkFolders
+  /**
+   * The desk of the worker and the tools a question may ask it; without either, a question
+   * reads the files alone. A question with calculations is not given the desk.
+   */
+  desk?: Desk
+  tools?: QuestionTools['for']
 }
 
 export type AskInput = { question: string; conversationId: string | null; compute: boolean }
@@ -142,6 +150,16 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     const view = await run.views.open(deps.projectFolder(projectId), id, (path) =>
       excludedFromRun(path, classes.get(path), { role, destination: 'interna' }),
     )
+    const outside = new Map<string, PassageOrigin>(view.outside)
+    // The tools are of who asked: what they find is written in this view and noted here.
+    const tools =
+      run.desk && run.tools
+        ? await run.tools(projectId, person.id, { folder: view.folder, outside }).catch((error) => {
+            deps.report?.(error)
+            return []
+          })
+        : []
+    const opened = tools.length > 0 ? (run.desk?.open(tools) ?? null) : null
     const reached = <Request, Answer>(asking: (request: Request) => Promise<Answer>) => {
       return (request: Request) => {
         trace.reached = true
@@ -153,7 +171,9 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
       const askQuestion = createAskQuestion({
         agent: {
           status: () => run.agent.status(),
-          ask: reached((request: AskRequest) => run.agent.ask(request)),
+          ask: reached((request: AskRequest) =>
+            run.agent.ask(opened ? { ...request, desk: opened.access } : request),
+          ),
           compute: reached((request: AskRequest & { workFolder: string }) =>
             run.agent.compute(request),
           ),
@@ -182,9 +202,9 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
         onProgress: (progress: AgentProgress) => void deps.asked.running(projectId, id, progress),
       })
     } finally {
+      opened?.close()
       await view.close()
     }
-    const outside = view.outside ?? new Map<string, PassageOrigin>()
     const written = record as QuestionRecord | null
     if (written === null) throw new Error('the question was asked and left no outcome')
     return written.answer

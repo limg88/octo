@@ -359,7 +359,7 @@ Sta in `verifiche-da-fare.md` (A13): il login vero, i gruppi di Brainy, che cosa
 
 ## 19. Brainy e Galley dentro una domanda (progetto, 4/12/2026)
 
-Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8 e A13.9 (lo sportello c'è, il worker non lo apre ancora a nessuna domanda). Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
+Stato: **approvato il 4/12/2026, in corso**. Scritto nel codice: A13.8, A13.9 e A13.10 (lo sportello si apre a ogni domanda senza calcoli, con `search_documents` per chi ha collegato Galley). Gli incrementi sono in `roadmap.md` (A13.8–A13.14).
 
 ### Perché
 
@@ -386,7 +386,7 @@ Oggi l'agente che risponde legge solo i file della cartella (Read, Grep, Glob) e
 ### Com'è fatto
 
 - **Lo sportello** (`apps/server`, casi d'uso in `packages/application`, adattatori sui client che ci sono già in `packages/connectors`). Ascolta su `127.0.0.1`, una porta del worker. All'apertura di una domanda il worker registra chi chiede, quale progetto e quale vista, e genera la credenziale; alla chiusura la toglie.
-- **Il runner** ha un permesso in più oltre a «sola lettura»: gli stessi tre strumenti sui file più gli strumenti dello sportello per nome, e `--mcp-config` con il solo sportello. `--restricted` e `--strict-mcp-config` restano.
+- **Il runner** ha un permesso in più oltre a «sola lettura»: gli stessi tre strumenti sui file più gli strumenti dello sportello per nome, e `--mcp-config` con il solo sportello. `--restricted` e `--strict-mcp-config` restano. La configurazione dello sportello contiene la credenziale della domanda: il runner la scrive in un file leggibile solo dal suo utente, in una cartella fatta per quella corsa e tolta alla fine, e a Claude Code passa il percorso. Fra gli argomenti del processo, che ogni utente della macchina può elencare, non c'è.
 - **Gli strumenti**, tutti di lettura:
   - `search_documents(domanda)`: `search` di Galley nella collection del progetto. Scrive i passaggi trovati, con documento, pagine e collegamento, in `_octo/consultazioni/` della vista.
   - `read_transcript(riunione)`: la trascrizione di una riunione del progetto, indicata con la sua cartella. La pagina da leggere la decide il worker partendo dall'id della riunione, come oggi.

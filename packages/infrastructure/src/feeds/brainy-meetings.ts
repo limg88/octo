@@ -161,5 +161,7 @@ export function createGalleyDocumentSource(galley: Galley): DocumentSource {
       }),
 
     parts: (documentId) => told(() => galley.text(documentId)),
+
+    search: (collectionId, question) => told(() => galley.search(collectionId, question)),
   }
 }

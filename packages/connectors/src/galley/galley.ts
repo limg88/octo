@@ -7,6 +7,7 @@ export const GALLEY_TOOLS = [
   'list_documents',
   'list_changes',
   'fetch_document',
+  'search',
 ] as const
 
 /** The scope Octo asks of Galley, the only one it offers. */
@@ -41,6 +42,18 @@ export type GalleyChanges = {
 /** A stretch of the text of a document, from where a page (or a slide) starts. */
 export type GalleyPart = { page: number | null; text: string }
 
+/** A passage Galley found for a question, with where it is and the address that opens it. */
+export type GalleyPassage = {
+  documentId: string
+  collectionId: string
+  title: string
+  path: string
+  pageFrom: number | null
+  pageTo: number | null
+  text: string
+  url: string
+}
+
 export type Galley = {
   collections(signal?: AbortSignal): Promise<GalleyCollection[]>
   /** Every document of a collection, however many pages of answers it takes. */
@@ -49,9 +62,14 @@ export type Galley = {
   changes(collectionId: string, after: string | null, signal?: AbortSignal): Promise<GalleyChanges>
   /** The text of a document, divided where its pages start. */
   text(documentId: string, signal?: AbortSignal): Promise<GalleyPart[]>
+  /** The passages of one collection that answer a question, the best first. */
+  search(collectionId: string, question: string, signal?: AbortSignal): Promise<GalleyPassage[]>
 }
 
 const DOCUMENTS_PER_CALL = 500
+/** Few and from different documents: they are read by a model that pays for every word. */
+const PASSAGES_PER_SEARCH = 8
+const PASSAGES_PER_DOCUMENT = 2
 const CHANGES_PER_CALL = 1000
 /** A guard against an answer that never ends, not a limit anybody meets. */
 const MAX_CALLS = 200
@@ -99,6 +117,23 @@ function changeOf(fields: Fields): GalleyChange {
   if (documentId === '') throw bad('change')
   const kind = `${text(fields.change)} ${text(fields.type)} ${text(fields.action)}`
   return { documentId, path: text(fields.path), deleted: /delet/i.test(kind) }
+}
+
+const page = (value: unknown): number | null => (typeof value === 'number' ? value : null)
+
+function passageOf(fields: Fields): GalleyPassage {
+  const documentId = text(fields.documentId)
+  if (documentId === '') throw bad('passage')
+  return {
+    documentId,
+    collectionId: text(fields.collectionId),
+    title: text(fields.title),
+    path: text(fields.path),
+    pageFrom: page(fields.pageFrom),
+    pageTo: page(fields.pageTo),
+    text: text(fields.text),
+    url: text(fields.url),
+  }
 }
 
 const PAGE_MARK = /^<!-- page (\d+) -->[ \t]*$/gm
@@ -189,6 +224,23 @@ export function createGalley(session: McpSession): Galley {
       return parseGalleyText(
         await session.call('fetch_document', { document_id: documentId }, signal),
       )
+    },
+
+    async search(collectionId, question, signal) {
+      const answer = fieldsOf(
+        await session.call(
+          'search',
+          {
+            query: question,
+            collection_id: collectionId,
+            limit: PASSAGES_PER_SEARCH,
+            per_document: PASSAGES_PER_DOCUMENT,
+          },
+          signal,
+        ),
+        'search',
+      )
+      return listOf(answer.results ?? [], 'search').map(passageOf)
     },
   }
 }

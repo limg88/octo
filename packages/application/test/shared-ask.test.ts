@@ -83,7 +83,7 @@ function setup() {
     },
     evidence: {
       read: async (_folder, path): Promise<Evidence> =>
-        path === STATE || path.endsWith('transcript.md')
+        path === STATE || path.endsWith('transcript.md') || path.startsWith('_octo/consultazioni/')
           ? { kind: 'found', text: `# Stato\n\n${QUOTE}\n`, modifiedAt: '2026-11-21T10:00:00Z' }
           : { kind: 'missing' },
     },
@@ -215,6 +215,97 @@ describe('«Chiedi» on a shared project', () => {
     // A file of the project is opened as before: it has a revision, and no other place.
     expect(state).toMatchObject({ evidence: { id: 'e-1', revision: 3 } })
     expect(state?.origin).toBeUndefined()
+  })
+
+  it('opens the desk to a question with the tools of who asked, and closes it when the run ends', async () => {
+    const { ask, put, runWith } = setup()
+    const { id } = await put()
+    const found = '_octo/consultazioni/documenti-1-1.md'
+    const origin = { name: 'Galley', url: 'https://galley.example/documents/1' }
+    const desks: Array<{ tools: string[]; closed: boolean }> = []
+    const given: Array<AskRequest['desk']> = []
+    const toolsFor: Array<{ projectId: string; personId: string; folder: string }> = []
+    const run = runWith({
+      ask: async (request) => {
+        given.push(request.desk)
+        return {
+          text: 'Le penali sono dello 0,5% [1].',
+          citations: [{ n: 1, path: found, quote: QUOTE }],
+          missing: [],
+        }
+      },
+    })
+
+    await ask.run(
+      { projectId: 'aurora', questionId: id },
+      {
+        ...run,
+        desk: {
+          open: (tools) => {
+            const desk = { tools: tools.map(({ name }) => name), closed: false }
+            desks.push(desk)
+            return {
+              access: { url: 'http://127.0.0.1:1/mcp', credential: 'c', tools: desk.tools },
+              close: () => {
+                desk.closed = true
+              },
+            }
+          },
+        },
+        tools: async (projectId, personId, place) => {
+          toolsFor.push({ projectId, personId, folder: place.folder })
+          // What a tool writes in the view while the run goes is noted with where it is.
+          place.outside.set(found, origin)
+          return [{ name: 'search_documents', description: '', input: {}, call: async () => '' }]
+        },
+      },
+    )
+
+    expect(toolsFor).toEqual([
+      { projectId: 'aurora', personId: PAOLA.id, folder: expect.stringContaining(id) },
+    ])
+    expect(given).toEqual([
+      { url: 'http://127.0.0.1:1/mcp', credential: 'c', tools: ['search_documents'] },
+    ])
+    expect(desks).toEqual([{ tools: ['search_documents'], closed: true }])
+    const [cited] = (await ask.state('aurora', PAOLA.id, id)).record?.answer?.citations ?? []
+    expect(cited).toMatchObject({ path: found, status: 'verified', origin })
+  })
+
+  it('asks of the files alone when who asked has no tool, or the tools cannot be had', async () => {
+    const { ask, put, runWith } = setup()
+    const given: Array<AskRequest['desk']> = []
+    const run = runWith({
+      ask: async (request) => {
+        given.push(request.desk)
+        return DRAFT
+      },
+    })
+    const desk = {
+      open: () => {
+        throw new Error('the desk must stay closed')
+      },
+    }
+
+    const none = await put()
+    await ask.run(
+      { projectId: 'aurora', questionId: none.id },
+      { ...run, desk, tools: async () => [] },
+    )
+    const broken = await put()
+    await ask.run(
+      { projectId: 'aurora', questionId: broken.id },
+      {
+        ...run,
+        desk,
+        tools: async () => {
+          throw new Error('Galley is down')
+        },
+      },
+    )
+
+    expect(given).toEqual([undefined, undefined])
+    expect((await ask.state('aurora', PAOLA.id, broken.id)).record?.answer).not.toBeNull()
   })
 
   it('counts a run that does not say what it used for what was set aside', async () => {
