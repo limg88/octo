@@ -95,6 +95,8 @@ Regole di dipendenza da aggiungere a `.dependency-cruiser.cjs`: `packages/ui` no
 
 ## 3. Motore AI sul server
 
+> **Superato in parte dal §20 (piano A14, 4/12/2026).** Sul server il motore diventa un'API OpenAI-compatibile chiamata dal worker, con gli strumenti del banco su Postgres al posto della cartella e i calcoli in gVisor. Oggi con `OCTO_ENGINE=openai` lo usa «Chiedi»; deliverable, «Oggi», chiusura del giorno e consigli del tracker restano sul runner descritto qui finché non hanno il loro adattatore (`docs/esiti-a14.md`).
+
 - **Stesso runner.** Si riusa l'adattatore di `packages/infrastructure/src/claude` (Claude Code da riga di comando, modalità ristretta, soli Read, Grep, Glob) in un container Linux. Oggi toglie dall'ambiente le variabili `ANTHROPIC_*`: sul server riceve invece indirizzo e credenziale dalla configurazione (`OCTO_LLM_BASE_URL`, segreto del provider). L'Agent SDK è equivalente e resta l'alternativa se la prova S1 fallisce.
 - **Esecuzioni in coda.** Ogni richiesta (Chiedi, bozza, rilettura critica, valutazione di «Oggi», chiusura della giornata) è un lavoro pg-boss con concorrenza limitata; l'avanzamento arriva via SSE. *Com'è fatto (A6):* il worker è un secondo punto d'ingresso dello stesso pacchetto del server (`apps/server/src/worker.ts`, immagine `--target worker`), non un pacchetto `apps/worker`: condivide configurazione e cablaggio, ed è il solo container con Claude Code e con le opzioni del recinto.
 - **Che cosa può leggere.** L'agente vede la cartella del progetto meno i percorsi esclusi per quella esecuzione. Le esclusioni si calcolano da due regole distinte:
@@ -243,6 +245,8 @@ pnpm e2e:web                                 # da aggiungere in A3: Playwright a
 Per ogni incremento: test unitari per dominio e casi d'uso, test di integrazione degli adattatori Postgres contro il database di prova, `COPIONE.md` da cinque minuti, riga in `demo/README.md`, misura delle due soglie di righe.
 
 ## 15. Che cosa Octo chiede a llm-gateway prima di adottarlo
+
+> **Nota del 4/12/2026 (§20).** Con il motore nuovo il gateway deve parlare il protocollo Chat Completions (OpenAI-compatibile), con `tools`, `tool_choice` imposto e l'uso con i token in cache; i punti sotto che nominano il runner di Claude Code valgono finché quel runner resta sul server.
 
 Nel pilota non c'è nessun gateway: indirizzo e credenziale del provider sono configurazione del server. `llm-gateway` (repository a parte, piano suo) entra quando supera questa prova d'arresto, su dati sintetici:
 

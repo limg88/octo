@@ -10,7 +10,7 @@ Ciao [nome],
 
 Octo è l'applicazione interna che aiuta i project manager a tenere il filo di un progetto: legge le fonti (documenti, tracker, posta, NetSuite), risponde citando la fonte e prepara le bozze dei documenti ricorrenti. Oggi gira solo sul computer del project manager. Vogliamo portarla su un piccolo servizio interno, così che project manager e responsabili di BU la usino anche dal telefono e che le letture non dipendano dal computer acceso di qualcuno.
 
-In breve: un servizio in container (API, un processo che fa le letture pianificate, un database PostgreSQL, un volume con le cartelle dei progetti), una web app servita dallo stesso servizio, e l'app desktop che diventa un client. Si entra solo con l'accesso aziendale (Entra ID); il servizio non conserva password.
+In breve: un servizio in container (API, un processo che fa le letture pianificate, un database PostgreSQL, un archivio S3-compatibile per gli originali dei documenti, per ora anche un volume con le cartelle dei progetti), una web app servita dallo stesso servizio, e l'app desktop che diventa un client. Si entra solo con l'accesso aziendale (Entra ID); il servizio non conserva password.
 
 Ci servono sei cose. Per ciascuna diciamo che cosa chiediamo e che cosa ci basta sapere se la risposta è no.
 
@@ -50,7 +50,9 @@ Il servizio manda a un modello Claude, a consumo, i passaggi dei documenti di pr
 - chi intesta il contratto a consumo e quale tetto mensile di spesa possiamo fissare per il pilota [3-5 persone];
 - se ci sono categorie di documenti che non devono mai essere inviate: Octo permette già di escluderle fonte per fonte.
 
-Indirizzo e credenziale del provider sono configurazione del servizio: cambiarli non richiede modifiche al codice.
+Indirizzo e credenziale del provider sono configurazione del servizio: cambiarli non richiede modifiche al codice. Il servizio parla con il modello attraverso un'API compatibile con OpenAI (Chat Completions): va bene qualunque provider approvato che la offra, direttamente o tramite un gateway interno. Ci serve sapere quale è **approvato per i dati dei clienti**.
+
+L'archivio degli originali è un container in più (SeaweedFS, licenza Apache-2.0) sullo stesso host, raggiungibile solo dal servizio, con una sua chiave da custodire come le altre: va compreso nelle copie di sicurezza.
 
 **5. Posta su Windows**
 

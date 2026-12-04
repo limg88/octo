@@ -255,7 +255,7 @@ Ramo `feat/a14-openai-senza-cartella`, da `feat/a13-brainy-galley`. Piano in `ou
 | A14.6 | **fatto il 4/12/2026**: nove strumenti del banco su Postgres e sui dati aziendali (posta, documenti per pagine, riunioni, tracker, economici, ore, deliverable), con i permessi della corsa decisi da `excludedFromRun` e ogni uscita nel registro delle citazioni | `bash demo/114-banco-del-server/run.sh` |
 | A14.7 | **fatto in parte il 4/12/2026**: `AgentRunner` su API OpenAI-compatibile con prompt per gli strumenti e registro della corsa nel controllo delle citazioni; worker con `OCTO_ENGINE=openai`; regole del progetto da Postgres nel prompt, modificabili dal web. Restano `DeliverableWriter`, `TodayJudge`, `MeetingReader`, `TrackerAdvisor`, `GlossaryAdvisor` e la valutazione A12.6 (vedi `docs/esiti-a14.md`) | `bash demo/115-domanda-motore-openai/run.sh` |
 | A14.8 | **fatto in parte il 4/12/2026**: porta `Calculator` e adattatore `runsc` (bundle OCI chiuso, limiti con nome, contenitore rimosso a ogni fine), prova ostile scritta, richiesta all'IT; `runsc` non provato (rilascio non scaricabile, vedi esiti): il server rifiuta i calcoli | `bash demo/116-calcoli-sandbox/run.sh` |
-| A14.9 | da fare: il server lascia la CLI e la cartella | `demo/117` |
+| A14.9 | **bloccato il 4/12/2026**: togliere CLI, `OCTO_ENGINE` e cartella dal server chiede prima gli adattatori OpenAI di deliverable, «Oggi», chiusura e tracker (A14.7); aggiornati solo `prove-arresto.md`, §3, §15 e la richiesta all'IT. Niente cancellato | — |
 | A14.10 | da fare: chiusura | — |
 
 ## Scelte prese durante F1

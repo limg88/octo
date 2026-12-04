@@ -9,6 +9,8 @@ Le quattro prove di `architettura-server.md` §10, con l'esito di ciascuna. Si r
 | S3 | Token di accesso per l'API ottenuto da browser e da desktop contro l'Entra finto, rifiutato se falsificato o di un'altra organizzazione | **passata** | 21/11/2026 |
 | S4 | Accesso Entra vero da un telefono non gestito | dipende dall'IT: voce A1.1 di `verifiche-da-fare.md` | — |
 
+**Aggiornamento del 4/12/2026 (piano A14, `docs/architettura-server.md` §20).** S1 e S2 provano il runner di ieri (Claude Code da riga di comando) e vanno ripetute sul motore nuovo: S1 con il motore OpenAI del worker (`OCTO_ENGINE=openai`, demo 115 sul fornitore finto, mai con un modello vero finora), S2 con la sandbox gVisor dei calcoli (`packages/infrastructure/recinto/runsc.recinto.ts`, non ancora lanciata: `docs/esiti-a14.md`). La decisione del 21/11 di non offrire «Con calcoli» sul server è riaperta: i calcoli tornano quando la prova ostile di gVisor è verde sull'host del worker; fino ad allora il server li rifiuta.
+
 ## S1 — il motore su un server Linux, a consumo
 
 **Che cosa si prova.** `packages/infrastructure/recinto/s1-server-runner.recinto.ts`, dentro l'immagine di `deploy/prove/Dockerfile` (Debian 12, Node 24, Claude Code 2.1.319, utente non privilegiato): lo stesso `createClaudeCliRunner` del desktop risponde a una domanda su tre fonti sintetiche di «Aurora» (stato, una mail, una riunione); il codice controlla ogni citazione con `checkAnswer`, come per ogni risposta di Octo; la prova passa se le citazioni sono almeno due e tutte verificate e se token in ingresso e in uscita sono maggiori di zero.
