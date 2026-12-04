@@ -13,13 +13,21 @@ Stato: **da fare**. Questo documento dice come fare la prova e dove scriverne l'
 
 ## In locale
 
-Per provare senza il server vero: un server di Octo su questo computer, con accesso aziendale finto, database e cartella propri, un progetto condiviso vuoto. Di vero c'è solo ciò che colleghi da «Fonti»: Brainy e Galley. Il worker non parte: niente letture pianificate, nessun modello chiamato (quindi «Chiedi» e la chiusura del giorno non si provano così).
+Per provare senza il server vero: un server di Octo su questo computer, con accesso aziendale finto, database e cartella propri, un progetto condiviso vuoto. Di vero c'è solo ciò che colleghi da «Fonti»: Brainy e Galley. Senza altro il worker non parte: nessun modello chiamato, e «Chiedi» non risponde.
 
 ```bash
 pnpm db:setup
 pnpm --filter @octo/web build
 node deploy/prove/brainy-galley.ts "DEEM"
 ```
+
+Per provare anche «Chiedi», con il worker:
+
+```bash
+node deploy/prove/brainy-galley.ts --worker "DEEM"
+```
+
+Ogni domanda è allora una chiamata al modello: la paga il provider se `OCTO_LLM_API_KEY` è impostata, altrimenti il tuo abbonamento con `OCTO_LLM_OAUTH_TOKEN` (dall'ambiente o da `.env.local`, come in `deploy/prove/run.sh`). All'avvio lo script scrive chi paga. Le letture pianificate del worker restano spente: una lettura, e lo smistamento che avvia, parte solo da «Leggi ora».
 
 Apri `http://localhost:8090`, entra, vai su «Fonti» del progetto. Ctrl-C chiude e butta il database: i collegamenti vanno rifatti a ogni avvio. `OCTO_PORT`, `OCTO_BRAINY_URL` e `OCTO_GALLEY_URL` cambiano porta e indirizzi.
 

@@ -5,5 +5,7 @@
 # The name the test knows the token by does not travel on: what a run executes must not find it.
 CLAUDE_CODE_OAUTH_TOKEN="$OCTO_LLM_OAUTH_TOKEN"
 unset OCTO_LLM_OAUTH_TOKEN
+# A worker always names a provider key: here it is not one, and it must not win over the token.
+unset ANTHROPIC_API_KEY
 export CLAUDE_CODE_OAUTH_TOKEN
 exec claude "$@"
