@@ -40,7 +40,13 @@ export const SOURCES_SHOWN = 8
 export function AnswerView({ answer, onOpenSource, actions, side, checksAside, cited }: Props) {
   const [own, setOwn] = useState<number | null>(answer.citations[0]?.n ?? null)
   const selected = cited ? cited.selected : own
-  const setSelected = cited ? cited.onSelect : setOwn
+  /** How many times a source was picked here: the panel beside comes into view each time. */
+  const [picked, setPicked] = useState(0)
+  const setSelected = (marker: number) => {
+    if (cited) return cited.onSelect(marker)
+    setOwn(marker)
+    setPicked((count) => count + 1)
+  }
   const statusOf = new Map(answer.citations.map((citation) => [citation.n, citation.status]))
   const sourcesTitle = `${messages.sources} · ${answer.citations.length}`
   const sources = (
@@ -144,6 +150,7 @@ export function AnswerView({ answer, onOpenSource, actions, side, checksAside, c
           <CitationPanel
             citations={answer.citations}
             selected={selected}
+            picked={picked}
             onSelect={setSelected}
             onOpen={onOpenSource}
           />

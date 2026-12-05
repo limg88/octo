@@ -18,7 +18,18 @@ type Props = {
   onOpen: OpenSource
   /** Which answer the citation in view is of, where the panel stands for more than one. */
   note?: ReactNode
+  /**
+   * How many times the person picked a marker in the text: at each one the panel comes into
+   * view when it is out of sight, as on a narrow screen where it stands below the answer.
+   */
+  picked?: number
 }
+
+/** The panel counts as in sight when at least this much of it is, in pixels. */
+const SEEN_FROM_PX = 120
+const calm = (): boolean =>
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** A file that is not there, or not of the project, cannot be handed to the system. */
 const CANNOT_OPEN: ReadonlySet<CheckedCitation['status']> = new Set([
@@ -37,7 +48,28 @@ function provenanceText(path: string): string {
  * The source of one citation, beside the answer that cites it: what the file is, where it comes
  * from, the sentence quoted and what the check found. The answer stays in view.
  */
-export function CitationPanel({ citations, selected, onSelect, onOpen, note }: Props) {
+export function CitationPanel({ citations, selected, onSelect, onOpen, note, picked = 0 }: Props) {
+  const panel = useRef<HTMLElement>(null)
+  /** What the person had the focus on when the page moved to the panel: where to go back. */
+  const from = useRef<HTMLElement | null>(null)
+  const [moved, setMoved] = useState(false)
+  useEffect(() => {
+    const here = panel.current
+    if (picked === 0 || here === null) return
+    const top = here.getBoundingClientRect().top
+    if (top >= 0 && top < window.innerHeight - SEEN_FROM_PX) return
+    const active = document.activeElement
+    if (active instanceof HTMLElement && !here.contains(active)) from.current = active
+    here.scrollIntoView?.({ block: 'start', behavior: calm() ? 'auto' : 'smooth' })
+    setMoved(true)
+  }, [picked])
+
+  function backToAnswer() {
+    setMoved(false)
+    from.current?.focus()
+    from.current?.scrollIntoView?.({ block: 'center' })
+  }
+
   const [opening, setOpening] = useState(false)
   const [failed, setFailed] = useState(false)
   /** The latest opening asked: an older one that ends later says nothing here. */
@@ -102,9 +134,14 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note }: P
   }
 
   return (
-    <aside className="panel citation-panel" aria-label={text.panel}>
+    <aside ref={panel} className="panel citation-panel" aria-label={text.panel}>
       <div className="panel-head">
         <h4>{text.panel}</h4>
+        {moved && (
+          <button type="button" className="quiet" onClick={backToAnswer}>
+            {text.backToAnswer}
+          </button>
+        )}
         <span className="panel-steps">
           <button
             type="button"

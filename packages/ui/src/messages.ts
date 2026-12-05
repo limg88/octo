@@ -2140,6 +2140,7 @@ export const messages = {
     previous: 'Fonte precedente',
     next: 'Fonte successiva',
     close: 'Chiudi la fonte',
+    backToAnswer: 'Torna alla risposta',
     undated: 'data non nota',
     sameFile: (markers: string) => `Lo stesso file è citato anche ai richiami ${markers}.`,
     provenance: {

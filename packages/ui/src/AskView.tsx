@@ -95,6 +95,8 @@ export function AskView({
   const [sought, setSought] = useState('')
   /** The citation the PM chose among those of the answers in view; null: that of the last answer. */
   const [chosen, setChosen] = useState<{ record: string; n: number } | null>(null)
+  /** How many times a marker was picked in an answer: the source comes into view each time. */
+  const [picked, setPicked] = useState(0)
   /** The conversation in view when an answer comes back: the PM may have moved meanwhile. */
   const viewing = useRef<string | null>(null)
   viewing.current = chatId
@@ -318,7 +320,10 @@ export function AskView({
                     onOpenSource={(path, quote) => open(record, path, quote)}
                     cited={{
                       selected: record.id === citing?.id ? (citedN ?? null) : null,
-                      onSelect: (n) => setChosen({ record: record.id, n }),
+                      onSelect: (n) => {
+                        setChosen({ record: record.id, n })
+                        setPicked((count) => count + 1)
+                      },
                     }}
                     actions={
                       <>
@@ -367,6 +372,7 @@ export function AskView({
               <CitationPanel
                 citations={citing.answer.citations}
                 selected={citedN ?? null}
+                picked={picked}
                 onSelect={(n) => setChosen({ record: citing.id, n })}
                 onOpen={(path, quote) => open(citing, path, quote)}
                 note={

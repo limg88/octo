@@ -46,4 +46,55 @@ describe('a citation of a document on the server', () => {
       true,
     )
   })
+
+  it('comes into view when a marker is picked while it is out of sight, and leads back to the marker', () => {
+    const marker = document.createElement('button')
+    document.body.append(marker)
+    marker.focus()
+    const shown = vi.fn()
+    const view = render(
+      <CitationPanel citations={[verified]} selected={1} onSelect={() => {}} onOpen={vi.fn()} />,
+    )
+    const panel = screen.getByRole('complementary')
+    panel.getBoundingClientRect = () => ({ top: 1700 }) as DOMRect
+    panel.scrollIntoView = shown
+    expect(screen.queryByRole('button', { name: text.backToAnswer })).toBeNull()
+
+    view.rerender(
+      <CitationPanel
+        citations={[verified]}
+        selected={1}
+        picked={1}
+        onSelect={() => {}}
+        onOpen={vi.fn()}
+      />,
+    )
+
+    expect(shown).toHaveBeenCalledTimes(1)
+    marker.blur()
+    fireEvent.click(screen.getByRole('button', { name: text.backToAnswer }))
+    expect(document.activeElement).toBe(marker)
+    expect(screen.queryByRole('button', { name: text.backToAnswer })).toBeNull()
+    marker.remove()
+  })
+
+  it('stays where it is when it is already in sight', () => {
+    const shown = vi.fn()
+    const view = render(
+      <CitationPanel citations={[verified]} selected={1} onSelect={() => {}} onOpen={vi.fn()} />,
+    )
+    const panel = screen.getByRole('complementary')
+    panel.getBoundingClientRect = () => ({ top: 80 }) as DOMRect
+    panel.scrollIntoView = shown
+    view.rerender(
+      <CitationPanel
+        citations={[verified]}
+        selected={1}
+        picked={1}
+        onSelect={() => {}}
+        onOpen={vi.fn()}
+      />,
+    )
+    expect(shown).not.toHaveBeenCalled()
+  })
 })
