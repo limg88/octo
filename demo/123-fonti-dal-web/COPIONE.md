@@ -19,8 +19,9 @@ Durata: 3 minuti. Dati sintetici: il progetto condiviso «Boreale», vuoto, una 
 5. **«Prova e salva»** — atteso: `OK  il server ha scritto che cosa legge la fonte` e `OK  ora si può rinnovare o togliere la propria credenziale`.
 6. **«Leggi con le impostazioni salvate»** — atteso: `OK  i due ticket sono nel registro delle evidenze (2)` (`3-jira-letta.png`).
 7. **Dal telefono (375×812)** — atteso: `OK  nessuno scorrimento orizzontale a 375 px (0 px)` (`4-telefono.png`).
-8. **«Scollega»** — atteso: `OK  senza la fonte la credenziale non è più offerta`.
-9. L'ultima riga è `Tutto come atteso.` Le schermate sono in `$TMPDIR/octo-demo-123/`.
+8. **«Oggi» › «Leggi ora»** — il server legge subito tutto ciò che il progetto ha collegato. Atteso: `OK  «Leggi ora» è offerto e il server risponde (200)` e `OK  nessun errore a schermo`: la pagina non chiede una credenziale che il server custodisce già (`5-oggi-leggi-ora.png`).
+9. **«Scollega»** — atteso: `OK  senza la fonte la credenziale non è più offerta`.
+10. L'ultima riga è `Tutto come atteso.` Le schermate sono in `$TMPDIR/octo-demo-123/`.
 
 ## Che cosa prova
 Che una fonte del server si configura, si cerca, si salva, si legge e si scollega dal web, con le stesse regole del desktop: nulla è salvato finché il sistema non accetta la credenziale; che cosa legge la fonte è del progetto, l'account e la credenziale sono di chi li dà.

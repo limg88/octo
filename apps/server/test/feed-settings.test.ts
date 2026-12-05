@@ -262,6 +262,18 @@ describe('what a feed of the server reads, set from the web on a project with no
     })
   })
 
+  it('says what of the project is set up, and reads all of it when asked', async () => {
+    const status = await call(LUCIA, 'GET', 'feeding')
+    expect(status.body).toEqual({ mail: false, meetings: false, feeds: ['jira'] })
+
+    const steps = await call(LUCIA, 'POST', 'feeding')
+
+    expect(steps.status).toBe(200)
+    expect(steps.body).toEqual([
+      { source: 'jira', run: expect.objectContaining({ error: null, written: 0 }), error: null },
+    ])
+  })
+
   it('reads nothing of a feed nobody set, and says so', async () => {
     const run = await call(PAOLA, 'POST', 'feeds/confluence/readings')
 

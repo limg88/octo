@@ -108,6 +108,8 @@ export type ServerApi = Pick<
   | 'saveFeed'
   | 'feedChoices'
   | 'syncFeed'
+  | 'feedingStatus'
+  | 'fill'
   | 'linkedSources'
   | 'linkService'
   | 'unlinkService'
@@ -514,6 +516,8 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     feedChoices: (projectId, feed, config, secret) =>
       call('POST', `${of(projectId)}/feeds/${feed}/choices`, { config, secret }),
     syncFeed: (projectId, feed) => call('POST', `${of(projectId)}/feeds/${feed}/readings`),
+    feedingStatus: (projectId) => get(`${of(projectId)}/feeding`),
+    fill: (projectId) => call('POST', `${of(projectId)}/feeding`),
     linkedSources: (projectId) => get(`${of(projectId)}/linked`),
     linkService: (projectId, service) =>
       call('POST', `${of(projectId)}/linked/${encodeURIComponent(service)}/link`),

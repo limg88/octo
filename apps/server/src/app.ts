@@ -6,6 +6,7 @@ import {
   type Caller,
   type Company,
   type EngineSettingsCase,
+  feedingStepOf,
   type Ingestion,
   type LinkedSources,
   MAX_PROJECT_RULES_CHARS,
@@ -823,6 +824,28 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.post(`${FEEDS}/:feed/readings`, { config: { action: 'project.work' } }, async (request) =>
     readings().readNow(await grantedProject(request), feedOf(request)),
   )
+
+  // «Leggi ora»: everything the project names is read now, the feeds and then Brainy and Galley,
+  // as the schedule would. What is set up is told first, so that the page knows what to offer.
+  const FEEDING = `${API}projects/:projectId/feeding`
+  app.get(FEEDING, { config: { action: 'project.work' } }, async (request) => {
+    const project = await grantedProject(request)
+    const { id } = callerOf(request).identity
+    const feeds = await readings().view(project, id)
+    return {
+      // The mail is read by the computers of who works on the project, not by the server.
+      mail: false,
+      meetings: deps.linked ? (await deps.linked.view(project, id)).brainy !== null : false,
+      feeds: feeds.filter((feed) => feed.configured).map((feed) => feed.feed),
+    }
+  })
+
+  app.post(FEEDING, { config: { action: 'project.work' } }, async (request) => {
+    const project = await grantedProject(request)
+    const read = await readings().read(project)
+    const linkedRead = deps.linked ? await deps.linked.read(project) : []
+    return [...read, ...linkedRead].map(feedingStepOf)
+  })
 
   app.delete(
     `${FEEDS}/:feed/credential`,

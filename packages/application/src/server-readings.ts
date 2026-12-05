@@ -17,6 +17,7 @@ import {
   type SharedProject,
   type SourceRun,
 } from '@octo/domain'
+import type { FeedingStep } from './feeding.ts'
 import type { Feeds, FeedView } from './feeds.ts'
 import type { Ingestion } from './ingestion.ts'
 import type {
@@ -28,6 +29,7 @@ import type {
   ReadingLog,
   SharedProjects,
   SourceCredentials,
+  SourceName,
   SourceSettings,
 } from './ports.ts'
 
@@ -114,6 +116,21 @@ export type ServerReadings = {
   read(shared: SharedProject): Promise<ServerReading[]>
   /** Reads every project: what the schedule runs. A project that fails does not stop the others. */
   readAll(): Promise<ServerReading[]>
+}
+
+/** The source of the desktop each reading of the server stands for: Brainy holds the meetings. */
+const SOURCE_OF: Readonly<Record<ServerReading['feed'], SourceName>> = {
+  jira: 'jira',
+  ado: 'ado',
+  confluence: 'confluence',
+  brainy: 'meetings',
+  galley: 'documents',
+}
+
+/** A reading of the server as a step of «Leggi ora»: which source, and how its reading went. */
+export function feedingStepOf(reading: ServerReading): FeedingStep {
+  const { at, written, unchanged, error } = reading
+  return { source: SOURCE_OF[reading.feed], run: { at, written, unchanged, error }, error: null }
 }
 
 const ACTION = 'project.work'

@@ -192,8 +192,26 @@ try {
   check('nessuno scorrimento orizzontale a 375 px', overflow <= 0, `${overflow} px`)
   await page.screenshot({ path: join(work, '4-telefono.png'), fullPage: true })
 
-  console.log('\n== 6. «Scollega»: la fonte torna «non collegata» per tutti')
+  console.log('\n== 6. «Oggi» › «Leggi ora»: il server legge subito tutto ciò che è collegato')
   await page.setViewportSize(DESK)
+  const asked: string[] = []
+  page.on('response', (response) => {
+    if (response.url().endsWith('/feeding') && response.request().method() === 'POST') {
+      asked.push(`${response.status()}`)
+    }
+  })
+  await page.getByRole('tab', { name: 'Oggi', exact: true }).click()
+  const readNow = page.getByRole('button', { name: 'Leggi ora', exact: true })
+  await readNow.click()
+  await page.waitForResponse((response) => response.url().endsWith('/feeding'))
+  await readNow.waitFor()
+  check('«Leggi ora» è offerto e il server risponde', asked.join() === '200', asked.join())
+  check('nessun errore a schermo', (await page.getByRole('alert').count()) === 0)
+  await page.screenshot({ path: join(work, '5-oggi-leggi-ora.png'), fullPage: true })
+
+  console.log('\n== 7. «Scollega»: la fonte torna «non collegata» per tutti')
+  await page.getByRole('tab', { name: 'Impostazioni', exact: true }).click()
+  await row.getByRole('button', { name: 'Che cosa legge' }).click()
   await row.getByRole('button', { name: 'Scollega', exact: true }).click()
   await row.getByRole('alert').getByRole('button', { name: 'Scollega', exact: true }).click()
   await row.getByText('non collegata').waitFor()

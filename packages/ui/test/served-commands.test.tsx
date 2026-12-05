@@ -30,7 +30,7 @@ describe('the commands of what a server does not serve', () => {
     })
 
     expect(api.serves?.('aurora', 'todayView')).toBe(true)
-    expect(api.serves?.('aurora', 'fill')).toBe(false)
+    expect(api.serves?.('aurora', 'runScripted')).toBe(false)
     expect(api.serves?.('aurora', 'saveDeliverableKind')).toBe(false)
   })
 
@@ -46,19 +46,23 @@ describe('the commands of what a server does not serve', () => {
     })
     const config = { since: '2026-01-01', targetFolder: 'f', site: 's', email: 'e', projects: [] }
 
-    for (const operation of ['feed', 'saveFeed', 'feedChoices', 'syncFeed'] as const) {
+    for (const operation of ['feed', 'saveFeed', 'feedChoices', 'syncFeed', 'fill'] as const) {
       expect(api.serves?.('aurora', operation)).toBe(true)
     }
     await api.feed('aurora', 'jira')
     await api.saveFeed('aurora', 'jira', config, 'token')
     await api.feedChoices('aurora', 'jira', config, null)
     await api.syncFeed('aurora', 'jira')
+    await api.feedingStatus('aurora')
+    await api.fill('aurora')
 
     expect(asked).toEqual([
       ['GET', '/api/projects/aurora/feeds/jira', null],
       ['PUT', '/api/projects/aurora/feeds/jira', { config, secret: 'token' }],
       ['POST', '/api/projects/aurora/feeds/jira/choices', { config, secret: null }],
       ['POST', '/api/projects/aurora/feeds/jira/readings', null],
+      ['GET', '/api/projects/aurora/feeding', null],
+      ['POST', '/api/projects/aurora/feeding', null],
     ])
   })
 
