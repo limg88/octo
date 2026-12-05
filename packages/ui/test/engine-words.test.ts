@@ -46,4 +46,13 @@ describe('the texts of Octo on a server', () => {
     expect(risks.candidates).toBe('Proposti dal modello')
     expect(messages.projectRules.intro).not.toMatch(/CLAUDE|desktop|cartella/)
   })
+
+  it('do not ask the person for what the server reads by itself', () => {
+    sayServerWords()
+
+    // On a server nobody says where timesheets are: «Indica dove sono» asked for a field that is not there.
+    expect(errorText('hours_sources_not_set')).not.toMatch(/Indica/)
+    expect(errorText('forecast_timesheet_not_set')).not.toMatch(/Indica/)
+    expect(errorText('hours_sources_not_set')).toMatch(/server/)
+  })
 })

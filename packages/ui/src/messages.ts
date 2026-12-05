@@ -2426,6 +2426,15 @@ export function sayServerWords(): void {
   engineWords(messages)
   engineWords(errors)
   engineWords(progress)
+  Object.assign(errors, serverErrors)
+}
+
+/** What a server says where the desktop asks for a path: there the server reads by itself. */
+const serverErrors: Partial<Record<ErrorCode, string>> = {
+  hours_sources_not_set:
+    'Il server non ha ancora letto i timesheet e le ore del tracker di questo progetto: arrivano con la prossima lettura.',
+  forecast_timesheet_not_set:
+    'Il previsionale parte dai timesheet, che il server legge dal sistema aziendale: per questo progetto non ne ha ancora letti.',
 }
 
 /** A document read through a tool is a text, not a file: the check says so. */
