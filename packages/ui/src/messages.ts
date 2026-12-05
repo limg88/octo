@@ -767,8 +767,11 @@ export const messages = {
     dwsi: 'Password',
   },
   feedSecretKept: 'Già salvata su questo computer: lascia vuoto per tenerla.',
+  feedSecretKeptServer: 'Il server custodisce già la tua: lascia vuoto per tenerla.',
   feedSecretHint:
     'Resta su questo computer, cifrata dal sistema. Non finisce nella cartella del progetto.',
+  feedSecretHintServer:
+    'Il server la verifica, la custodisce cifrata e non la mostra più. Non finisce fra i testi del progetto.',
   feedSave: 'Prova e salva',
   feedFieldMissing: 'Manca: va compilato per collegare il sistema.',
   feedMissingFields: 'Non ho provato il collegamento: compila i campi segnalati.',
@@ -2005,7 +2008,7 @@ export const messages = {
   serverSources: {
     feeds: 'Fonti lette dal server',
     feedsHint:
-      'Il server legge queste fonti da solo, anche a computer spento, con la credenziale di chi lavora sul progetto. La tua è verificata, custodita cifrata e non viene più mostrata.',
+      'Il server legge queste fonti da solo, anche a computer spento, con la credenziale di chi lavora sul progetto. Prima si dice che cosa legge una fonte, poi ognuno dà la propria credenziale: è verificata, custodita cifrata e non viene più mostrata.',
     feedsOff:
       'Su questo server le letture automatiche non sono attive: manca la chiave con cui custodire le credenziali.',
     feedNames: { jira: 'Jira', ado: 'Azure DevOps', confluence: 'Confluence' } as Record<
@@ -2032,6 +2035,10 @@ export const messages = {
     renew: 'Rinnova la tua credenziale',
     keep: 'Verifica e custodisci',
     forget: 'Togli la mia',
+    notConfigured: 'non collegata',
+    link: 'Collega',
+    scope: 'Che cosa legge',
+    closeScope: 'Chiudi',
     linked: {
       title: 'Riunioni e documenti',
       hint: 'Le riunioni si leggono da Brainy, i documenti da Galley. Ognuno entra una volta con il proprio accesso, che vale per tutti i suoi progetti; il server legge il progetto come una delle persone che ci lavorano e sono entrate.',

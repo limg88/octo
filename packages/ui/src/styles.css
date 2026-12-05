@@ -4874,6 +4874,23 @@ button.marker[aria-pressed="true"] {
   border-top: 0;
 }
 
+/* What a feed reads opens under its row, as wide as the panel. */
+.server-feed-settings {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+/* The row above already names the feed: here only how its last reading went. */
+.server-feed-settings .source-header {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+
+.server-feed-settings .source-header h3 {
+  display: none;
+}
+
 /* The form of a credential stands at the right edge: its guide opens towards the page. */
 @media (min-width: 721px) {
   .server-feeds .info-tip-panel {

@@ -104,6 +104,10 @@ export type ServerApi = Pick<
   | 'serverFeeds'
   | 'keepFeedCredential'
   | 'forgetFeedCredential'
+  | 'feed'
+  | 'saveFeed'
+  | 'feedChoices'
+  | 'syncFeed'
   | 'linkedSources'
   | 'linkService'
   | 'unlinkService'
@@ -504,6 +508,12 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       }),
     forgetFeedCredential: (projectId, feed) =>
       call('DELETE', `${of(projectId)}/feeds/${encodeURIComponent(feed)}/credential`),
+    feed: (projectId, feed) => get(`${of(projectId)}/feeds/${feed}`),
+    saveFeed: (projectId, feed, config, secret) =>
+      call('PUT', `${of(projectId)}/feeds/${feed}`, { config, secret }),
+    feedChoices: (projectId, feed, config, secret) =>
+      call('POST', `${of(projectId)}/feeds/${feed}/choices`, { config, secret }),
+    syncFeed: (projectId, feed) => call('POST', `${of(projectId)}/feeds/${feed}/readings`),
     linkedSources: (projectId) => get(`${of(projectId)}/linked`),
     linkService: (projectId, service) =>
       call('POST', `${of(projectId)}/linked/${encodeURIComponent(service)}/link`),

@@ -1,8 +1,9 @@
 import type { ServerFeedView } from '@octo/application'
-import type { Delegation, Project } from '@octo/domain'
-import { type FormEvent, useEffect, useState } from 'react'
-import type { ErrorCode, OctoApi, Result } from './api.ts'
+import { type Delegation, isServerFeed, type Project } from '@octo/domain'
+import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type ErrorCode, type OctoApi, type Result, servedFor } from './api.ts'
 import { Failure } from './Failure.tsx'
+import { FeedSection } from './FeedSection.tsx'
 import { InfoTip } from './InfoTip.tsx'
 import { LastReading } from './LastReading.tsx'
 import { LinkedSourcesSection } from './LinkedSourcesSection.tsx'
@@ -14,14 +15,17 @@ type Props = { api: OctoApi; project: Project }
 
 /**
  * What the server does by itself for a shared project, and who may work on it: the feeds it
- * reads with the credential each person gives, how their last reading went, and the delegations
- * of its owners. A credential is typed here once and never shown again.
+ * reads (what each reads is set here, as on the desktop), the credential each person gives for
+ * them, how their last reading went, and the delegations of its owners. A credential is typed
+ * here once and never shown again, and is asked only for a feed the project says what to read of.
  */
 export function ServerSourcesView({ api, project }: Props) {
   const [feeds, setFeeds] = useState<ServerFeedView[]>([])
   const [delegates, setDelegates] = useState<Delegation[]>([])
   const [error, setError] = useState<ErrorCode | null>(null)
   const [typing, setTyping] = useState<string | null>(null)
+  /** The feed whose settings are open: what it reads, as the form of the desktop sets it. */
+  const [setting, setSetting] = useState<string | null>(null)
   const [secret, setSecret] = useState('')
   const [account, setAccount] = useState('')
   const [address, setAddress] = useState('')
@@ -29,10 +33,17 @@ export function ServerSourcesView({ api, project }: Props) {
   const [reading, setReading] = useState(true)
   const owner = project.role === 'owner'
 
+  const settable = servedFor(api, project.id, 'saveFeed')
+  const readFeeds = useCallback(async () => {
+    const result = await api.serverFeeds?.(project.id)
+    if (result?.ok) setFeeds(result.value)
+  }, [api, project.id])
+
   useEffect(() => {
     let current = true
     setError(null)
     setTyping(null)
+    setSetting(null)
     void api.serverFeeds?.(project.id).then((result) => {
       if (!current) return
       setFeeds(result.ok ? result.value : [])
@@ -81,7 +92,11 @@ export function ServerSourcesView({ api, project }: Props) {
             <li key={feed.feed}>
               <div>
                 <strong>{text.feedNames[feed.feed]}</strong>
-                <LastReading last={feed.last} />
+                {feed.configured === false ? (
+                  <span className="status"> {text.notConfigured}</span>
+                ) : (
+                  <LastReading last={feed.last} />
+                )}
                 {feed.holders.length > 0 && (
                   <span className="hint"> · {text.holders(feed.holders)}</span>
                 )}
@@ -120,9 +135,26 @@ export function ServerSourcesView({ api, project }: Props) {
                 </form>
               ) : (
                 <div className="actions">
-                  <button type="button" onClick={() => setTyping(feed.feed)}>
-                    {feed.mine ? text.renew : text.give}
-                  </button>
+                  {/* A credential is checked against what the feed reads: first that, then this. */}
+                  {feed.configured !== false && (
+                    <button type="button" onClick={() => setTyping(feed.feed)}>
+                      {feed.mine ? text.renew : text.give}
+                    </button>
+                  )}
+                  {settable && setting !== feed.feed && (
+                    <button
+                      type="button"
+                      className={feed.configured === false ? undefined : 'quiet'}
+                      onClick={() => setSetting(feed.feed)}
+                    >
+                      {feed.configured === false ? text.link : text.scope}
+                    </button>
+                  )}
+                  {setting === feed.feed && (
+                    <button type="button" className="quiet" onClick={() => setSetting(null)}>
+                      {text.closeScope}
+                    </button>
+                  )}
                   {feed.mine && (
                     <button
                       type="button"
@@ -134,6 +166,16 @@ export function ServerSourcesView({ api, project }: Props) {
                       {text.forget}
                     </button>
                   )}
+                </div>
+              )}
+              {setting === feed.feed && isServerFeed(feed.feed) && (
+                <div className="server-feed-settings">
+                  <FeedSection
+                    api={api}
+                    project={project}
+                    feed={feed.feed}
+                    onChanged={() => void readFeeds()}
+                  />
                 </div>
               )}
             </li>

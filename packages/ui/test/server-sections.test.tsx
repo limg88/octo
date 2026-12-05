@@ -109,6 +109,7 @@ describe('the sheet of a shared project', () => {
 describe('the sources and the delegations of a shared project', () => {
   const read: ServerFeedView = {
     feed: 'jira',
+    configured: true,
     mine: false,
     holders: ['Lucia Bruno'],
     last: {
@@ -121,7 +122,13 @@ describe('the sources and the delegations of a shared project', () => {
       error: 'feed_credential_refused',
     },
   }
-  const never: ServerFeedView = { feed: 'ado', mine: false, holders: [], last: null }
+  const never: ServerFeedView = {
+    feed: 'ado',
+    configured: true,
+    mine: false,
+    holders: [],
+    last: null,
+  }
   const given: Delegation = {
     delegate: 'lucia@example.test',
     by: { id: 'u-p', name: 'Paola Verdi', address: 'pm@example.test' },
@@ -208,6 +215,105 @@ describe('the sources and the delegations of a shared project', () => {
 
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(within(jira).getByLabelText(sources.secret)).toBeTruthy()
+  })
+
+  describe('what a feed reads, set from the web', () => {
+    const unset: ServerFeedView = { ...never, feed: 'jira', configured: false }
+    const set: ServerFeedView = { ...never, configured: true }
+    const notLinked = {
+      feed: 'jira',
+      config: null,
+      suggestedFolder: '_octo/fonti/Jira',
+      suggestedOwner: 'pm@example.test',
+      hasSecret: false,
+      state: { cursor: null, lastRun: null },
+      readBy: null,
+      readingBy: null,
+    }
+    const linked = {
+      ...notLinked,
+      hasSecret: true,
+      config: {
+        since: '2026-01-01',
+        targetFolder: '_octo/fonti/Jira',
+        site: 'demo',
+        email: 'pm@example.test',
+        projects: ['AUR'],
+      },
+    }
+    const withFeed = (overrides: Partial<OctoApi> = {}) =>
+      setup({
+        serverFeeds: vi.fn(async () => ok([unset, set])),
+        feed: vi.fn(async () => ok(notLinked)),
+        saveFeed: vi.fn(async () => ok(linked)),
+        onSourcesChanged: () => () => undefined,
+        ...overrides,
+      } as Partial<OctoApi>)
+
+    it('asks no credential for a feed nobody set, and offers to link it', async () => {
+      render(<ServerSourcesView api={withFeed()} project={aurora} />)
+      const jira = (await screen.findByText('Jira')).closest('li') as HTMLElement
+      const ado = screen.getByText('Azure DevOps').closest('li') as HTMLElement
+
+      expect(within(jira).queryByRole('button', { name: sources.give })).toBeNull()
+      expect(within(jira).getByText(sources.notConfigured).className).toContain('status')
+      expect(within(jira).getByRole('button', { name: sources.link })).toBeTruthy()
+      // A feed the project names is asked a credential, and what it reads can be changed.
+      expect(within(ado).getByRole('button', { name: sources.give })).toBeTruthy()
+      expect(within(ado).getByRole('button', { name: sources.scope })).toBeTruthy()
+    })
+
+    it('opens the form of the desktop, with the address of who is signed in, and reads the feeds again once saved', async () => {
+      const api = withFeed()
+      render(<ServerSourcesView api={api} project={aurora} />)
+      const jira = (await screen.findByText('Jira')).closest('li') as HTMLElement
+
+      fireEvent.click(within(jira).getByRole('button', { name: sources.link }))
+      const site = await within(jira).findByLabelText(messages.feedFields.site)
+      expect(api.feed).toHaveBeenCalledWith('aurora', 'jira')
+      const email = within(jira).getByLabelText(messages.feedFields.email) as HTMLInputElement
+      expect(email.value).toBe('pm@example.test')
+      expect(within(jira).getByText(messages.feedSecretHintServer)).toBeTruthy()
+
+      fireEvent.change(site, { target: { value: 'demo' } })
+      fireEvent.change(within(jira).getByLabelText(messages.feedFields.projects), {
+        target: { value: 'AUR' },
+      })
+      fireEvent.change(within(jira).getByLabelText(messages.feedSecret.jira), {
+        target: { value: 'token-segreto' },
+      })
+      fireEvent.click(within(jira).getByRole('button', { name: messages.feedSave }))
+
+      await waitFor(() => expect(api.saveFeed).toHaveBeenCalled())
+      expect(vi.mocked(api.saveFeed).mock.calls[0]?.slice(0, 2)).toEqual(['aurora', 'jira'])
+      await waitFor(() => expect(api.serverFeeds).toHaveBeenCalledTimes(2))
+
+      fireEvent.click(within(jira).getByRole('button', { name: sources.closeScope }))
+      expect(within(jira).queryByLabelText(messages.feedFields.site)).toBeNull()
+    })
+
+    it('says the credential is kept by the server, not by this computer', async () => {
+      const api = withFeed({
+        serverFeeds: vi.fn(async () => ok([{ ...unset, configured: true, mine: true }])),
+        feed: vi.fn(async () => ok(linked)),
+      } as Partial<OctoApi>)
+      render(<ServerSourcesView api={api} project={aurora} />)
+      const jira = (await screen.findByText('Jira')).closest('li') as HTMLElement
+
+      fireEvent.click(within(jira).getByRole('button', { name: sources.scope }))
+
+      expect(await within(jira).findByText(messages.feedSecretKeptServer)).toBeTruthy()
+      expect(within(jira).queryByText(messages.feedSecretKept)).toBeNull()
+    })
+
+    it('offers nothing to set where the server does not serve it', async () => {
+      const api = withFeed({ serves: (_id, operation) => operation !== 'saveFeed' })
+      render(<ServerSourcesView api={api} project={aurora} />)
+      const jira = (await screen.findByText('Jira')).closest('li') as HTMLElement
+
+      expect(within(jira).queryByRole('button', { name: sources.link })).toBeNull()
+      expect(within(jira).queryByRole('button', { name: sources.give })).toBeNull()
+    })
   })
 
   it('says so when the server reads no feed by itself', async () => {

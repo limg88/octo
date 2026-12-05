@@ -22,6 +22,8 @@ type Props = {
   /** False when the system is one folded row of the list of the sources. */
   open?: boolean
   onToggle?: (() => void) | undefined
+  /** Told when the feed was saved, unlinked or read: who lists the feeds reads them again. */
+  onChanged?: (() => void) | undefined
 }
 
 type FieldKey = keyof typeof messages.feedFields
@@ -82,13 +84,15 @@ const fieldsOf = (feed: FeedName): Field[] => [...FIELDS[feed], ...SHARED]
 /** The field the search of a system goes by, where it has one: the address whose codes are sought. */
 const SEARCHED_BY: Partial<Record<FeedName, FieldKey>> = { dwsi: 'ownerEmail' }
 
-function formOf(view: FeedView, now: Date): Form {
+function formOf(view: FeedView, now: Date, shared: boolean): Form {
   const stored = (view.config ?? {}) as Record<string, unknown>
   const defaults: Form = {
     since: dayOf(new Date(now.getTime() - DEFAULT_DAYS_BACK * DAY_MS)),
     targetFolder: view.suggestedFolder,
     // Who is signed in is whose reading it is: nothing to type.
     ownerEmail: view.suggestedOwner ?? '',
+    // On a server the account proposed is the address the person signed in with.
+    ...(shared ? { email: view.suggestedOwner ?? '' } : {}),
   }
   const form: Form = {}
   for (const field of fieldsOf(view.feed)) {
@@ -114,7 +118,15 @@ function configOf(feed: FeedName, form: Form): FeedConfig {
 }
 
 /** One system of record of a project: its link, its credential, when it was last read. */
-export function FeedSection({ api, project, feed, now = systemNow, open = true, onToggle }: Props) {
+export function FeedSection({
+  api,
+  project,
+  feed,
+  now = systemNow,
+  open = true,
+  onToggle,
+  onChanged,
+}: Props) {
   const [view, setView] = useState<FeedView | null>(null)
   const [form, setForm] = useState<Form>({})
   const [secret, setSecret] = useState('')
@@ -131,9 +143,9 @@ export function FeedSection({ api, project, feed, now = systemNow, open = true, 
   const show = useCallback(
     (next: FeedView, resetForm: boolean) => {
       setView(next)
-      if (resetForm) setForm(formOf(next, now()))
+      if (resetForm) setForm(formOf(next, now(), project.shared === true))
     },
-    [now],
+    [now, project.shared],
   )
 
   const reload = useCallback(
@@ -169,6 +181,7 @@ export function FeedSection({ api, project, feed, now = systemNow, open = true, 
     setSecret('')
     setSaved(config !== null)
     show(result.value, true)
+    onChanged?.()
   }
 
   async function search() {
@@ -217,6 +230,7 @@ export function FeedSection({ api, project, feed, now = systemNow, open = true, 
     setBusy(false)
     if (!result.ok) setError(result.code)
     await reload(false)
+    onChanged?.()
   }
 
   const label = feedLabel(feed)
@@ -298,9 +312,7 @@ export function FeedSection({ api, project, feed, now = systemNow, open = true, 
             value={secret}
             onChange={(event) => setSecret(event.target.value)}
           />
-          <span className="hint">
-            {view.hasSecret ? messages.feedSecretKept : messages.feedSecretHint}
-          </span>
+          <span className="hint">{secretNote(view.hasSecret, project.shared === true)}</span>
         </div>
         {missing.secret && <Missing />}
         <h4>{messages.feedSteps.scope}</h4>
@@ -375,6 +387,12 @@ export function FeedSection({ api, project, feed, now = systemNow, open = true, 
       </form>
     </section>
   )
+}
+
+/** Where the credential is kept: on this computer, or by the server of a shared project. */
+function secretNote(kept: boolean, shared: boolean): string {
+  if (shared) return kept ? messages.feedSecretKeptServer : messages.feedSecretHintServer
+  return kept ? messages.feedSecretKept : messages.feedSecretHint
 }
 
 function Alert({ code }: { code: ErrorCode }) {

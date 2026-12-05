@@ -34,6 +34,34 @@ describe('the commands of what a server does not serve', () => {
     expect(api.serves?.('aurora', 'saveDeliverableKind')).toBe(false)
   })
 
+  it('asks the server what a feed reads, to set it, to search it and to read it now', async () => {
+    const asked: Array<[string, string, unknown]> = []
+    const api = createHttpApi({
+      origin: '',
+      signIn: { token: () => 't', start: async () => {}, complete: async () => null, signOut() {} },
+      fetch: async (path, init) => {
+        asked.push([init?.method ?? 'GET', String(path), JSON.parse(String(init?.body ?? 'null'))])
+        return new Response('{}')
+      },
+    })
+    const config = { since: '2026-01-01', targetFolder: 'f', site: 's', email: 'e', projects: [] }
+
+    for (const operation of ['feed', 'saveFeed', 'feedChoices', 'syncFeed'] as const) {
+      expect(api.serves?.('aurora', operation)).toBe(true)
+    }
+    await api.feed('aurora', 'jira')
+    await api.saveFeed('aurora', 'jira', config, 'token')
+    await api.feedChoices('aurora', 'jira', config, null)
+    await api.syncFeed('aurora', 'jira')
+
+    expect(asked).toEqual([
+      ['GET', '/api/projects/aurora/feeds/jira', null],
+      ['PUT', '/api/projects/aurora/feeds/jira', { config, secret: 'token' }],
+      ['POST', '/api/projects/aurora/feeds/jira/choices', { config, secret: null }],
+      ['POST', '/api/projects/aurora/feeds/jira/readings', null],
+    ])
+  })
+
   it('are not offered on the page of the day and among the deliverables of a shared project', async () => {
     const { api } = fakeApi({
       listProjects: async () => ok([shared]),
