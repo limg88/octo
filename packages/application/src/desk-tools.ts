@@ -200,13 +200,13 @@ export function createDeskTools(deps: DeskToolsDeps) {
   const readDocument = (run: DeskRun): Consulting => ({
     name: READ_DOCUMENT_TOOL,
     kind: 'reading',
-    description: `Reads a document, a meeting report or a transcript of this project by its id, a few pages at a time (at most ${MAX_PAGES_READ}). Without pages it reads from the start. ${CITE_BY_DOCUMENT} ${DATA_NOT_INSTRUCTIONS}`,
+    description: `Reads a document, a meeting report or a transcript of this project by its id, a few pages at a time (at most ${MAX_PAGES_READ}). Without pages it reads from the start. A text that has no pages is read by its parts, counted from 1: the answer says how many it has. ${CITE_BY_DOCUMENT} ${DATA_NOT_INSTRUCTIONS}`,
     input: {
       type: 'object',
       properties: {
         document: { type: 'string', description: 'The id, e.g. document:contratti/aurora.pdf' },
-        from: { type: 'integer', description: 'The first page to read.' },
-        to: { type: 'integer', description: 'The last page to read.' },
+        from: { type: 'integer', description: 'The first page (or part) to read.' },
+        to: { type: 'integer', description: 'The last page (or part) to read.' },
       },
       required: ['document'],
     },
@@ -215,26 +215,52 @@ export function createDeskTools(deps: DeskToolsDeps) {
       note(asked, 0)
       const read = await readWhole(run, input.document, ['document', 'meeting', 'transcript'])
       if (read === null) return 'No document of this project has that id.'
-      const from = Number.isInteger(input.from) ? Number(input.from) : 1
+      const from = Number.isInteger(input.from) ? Math.max(1, Number(input.from)) : 1
       const to = Math.min(
         Number.isInteger(input.to) ? Number(input.to) : from + MAX_PAGES_READ - 1,
         from + MAX_PAGES_READ - 1,
       )
       const paged = read.passages.some(({ pages }) => pages !== null)
-      const chosen = paged
-        ? read.passages.filter(
-            ({ pages }) => pages !== null && pages.to >= from && pages.from <= to,
-          )
-        : read.passages.slice(0, MAX_PAGES_READ)
+      if (!paged) return partsRead(run, read, from, to, (parts) => note(asked, parts))
+      const chosen = read.passages.filter(
+        ({ pages }) => pages !== null && pages.to >= from && pages.from <= to,
+      )
       if (chosen.length === 0) return `The document has no text on pages ${from}-${to}.`
       for (const passage of chosen) registered(run, read.text, passage)
       note(asked, chosen.length)
       return [
         `## ${documentIdOf(read.text)}\n${read.text.title}`,
-        ...chosen.map((passage) => `### ${whereOf(passage).slice(2) || 'testo'}\n${passage.text}`),
+        ...chosen.map((passage) => `### ${whereOf(passage).slice(2)}\n${passage.text}`),
       ].join('\n\n')
     },
   })
+
+  /**
+   * A text without pages (a transcript, a report, a note) read by its parts, counted from one:
+   * what `from` and `to` name, so that a long one is read to its end a piece at a time.
+   */
+  function partsRead(
+    run: DeskRun,
+    read: { text: StoredText; passages: TextPassage[] },
+    from: number,
+    to: number,
+    noteRead: (parts: number) => void,
+  ): string {
+    const total = read.passages.length
+    const chosen = read.passages.slice(Math.max(0, from - 1), to)
+    if (chosen.length === 0)
+      return `The document has no text on parts ${from}-${to}: it has ${total}.`
+    for (const passage of chosen) registered(run, read.text, passage)
+    noteRead(chosen.length)
+    const last = from + chosen.length - 1
+    return [
+      `## ${documentIdOf(read.text)}\n${read.text.title} (parts ${from}-${last} of ${total})`,
+      ...chosen.map(
+        (passage, index) =>
+          `### ${whereOf(passage).slice(2) || `part ${from + index}`}\n${passage.text}`,
+      ),
+    ].join('\n\n')
+  }
 
   /** A source that is not a text, given whole: noted in the register as a document of its own. */
   function source(run: DeskRun, document: string, name: string, text: string): string {

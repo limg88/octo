@@ -233,6 +233,43 @@ describe('the tools of the desk of the server', () => {
     expect(found).toContain('Contratto Aurora, p. 4')
   })
 
+  it('reads a text without pages a few parts at a time, to its end', async () => {
+    const texts = createMemoryTexts()
+    const transcript: ProjectText = {
+      ...base,
+      kind: 'transcript',
+      id: 'riunioni/sal/trascrizione.md',
+      title: 'SAL di novembre',
+      class: 'interna',
+      path: 'riunioni/sal/trascrizione.md',
+      meta: {},
+    }
+    await texts.put(
+      'aurora',
+      transcript,
+      Array.from({ length: 25 }, (_, part) => ({
+        ...passage(`Battuta numero ${part + 1}.`),
+        part,
+      })),
+    )
+    const run = runOf()
+    const read = toolNamed(
+      createDeskTools({ ...(await deps()), texts }).for(run),
+      READ_DOCUMENT_TOOL,
+    )
+    const document = 'transcript:riunioni/sal/trascrizione.md'
+    const start = await read.call({ document })
+    expect(start).toContain('Battuta numero 10.')
+    expect(start).not.toContain('Battuta numero 11.')
+    expect(start).toContain('parts 1-10 of 25')
+    const later = await read.call({ document, from: 21 })
+    expect(later).toContain('Battuta numero 25.')
+    expect(later).not.toContain('Battuta numero 20.')
+    expect(later).toContain('parts 21-25 of 25')
+    expect(run.register).toHaveLength(15)
+    expect(await read.call({ document, from: 26 })).toMatch(/no text on parts 26-35: it has 25/)
+  })
+
   it('reads a mail whole, with what is said of it', async () => {
     const run = runOf()
     const read = toolNamed(createDeskTools(await deps()).for(run), READ_MAIL_TOOL)
