@@ -152,6 +152,16 @@ describe('the sources and the delegations of a shared project', () => {
     )
   })
 
+  it('marks a feed never read as a state, and says where its token is taken from', async () => {
+    render(<ServerSourcesView api={setup()} project={aurora} />)
+    const ado = (await screen.findByText('Azure DevOps')).closest('li') as HTMLElement
+    expect(within(ado).getByText('mai letta').className).toContain('status')
+
+    fireEvent.click(within(ado).getByRole('button', { name: sources.give }))
+    fireEvent.click(within(ado).getByRole('button', { name: messages.feedHelpTitle.ado }))
+    expect(within(ado).getByRole('note').textContent).toContain('Personal access tokens')
+  })
+
   it('takes a credential typed once, with the account it enters with, and shows it no more', async () => {
     const api = setup()
     render(<ServerSourcesView api={api} project={aurora} />)

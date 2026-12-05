@@ -3,6 +3,7 @@ import type { Delegation, Project } from '@octo/domain'
 import { type FormEvent, useEffect, useState } from 'react'
 import type { ErrorCode, OctoApi, Result } from './api.ts'
 import { Failure } from './Failure.tsx'
+import { InfoTip } from './InfoTip.tsx'
 import { LinkedSourcesSection } from './LinkedSourcesSection.tsx'
 import { messages } from './messages.ts'
 
@@ -79,22 +80,34 @@ export function ServerSourcesView({ api, project }: Props) {
             <li key={feed.feed}>
               <div>
                 <strong>{text.feedNames[feed.feed]}</strong>
-                <span className="hint"> {text.outcome(feed.last)}</span>
+                {feed.last === null ? (
+                  <span className="status">{text.outcome(null)}</span>
+                ) : (
+                  <span className="hint"> {text.outcome(feed.last)}</span>
+                )}
                 {feed.holders.length > 0 && (
                   <span className="hint"> · {text.holders(feed.holders)}</span>
                 )}
               </div>
               {typing === feed.feed ? (
                 <form onSubmit={(event) => void keepCredential(event, feed.feed)}>
-                  <label>
-                    {text.secret}
+                  <div className="field">
+                    <span className="field-head">
+                      <label htmlFor={secretId(feed.feed)}>{text.secret}</label>
+                      <InfoTip
+                        title={messages.feedHelpTitle[feed.feed]}
+                        steps={messages.feedHelp[feed.feed].steps}
+                        note={messages.feedHelp[feed.feed].note}
+                      />
+                    </span>
                     <input
+                      id={secretId(feed.feed)}
                       type="password"
                       autoComplete="off"
                       value={secret}
                       onChange={(event) => setSecret(event.target.value)}
                     />
-                  </label>
+                  </div>
                   <label>
                     {text.account}
                     <input value={account} onChange={(event) => setAccount(event.target.value)} />
@@ -177,3 +190,5 @@ export function ServerSourcesView({ api, project }: Props) {
     </section>
   )
 }
+
+const secretId = (feed: string): string => `server-feed-secret-${feed}`
