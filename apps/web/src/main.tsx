@@ -1,6 +1,7 @@
 // The web app: the interface of Octo in a browser, served by the server it talks to.
 import {
   App,
+  browserAddresses,
   createHttpApi,
   createWebSignIn,
   SERVED_BY_SERVER,
@@ -20,6 +21,7 @@ async function start(): Promise<void> {
     storage: window.sessionStorage,
     fetch: (input, init) => window.fetch(input, init),
     leave: (address) => window.location.assign(address),
+    here: () => window.location.pathname,
   })
   // Back from the sign-in: the code leaves the address bar as soon as it is used, or refused.
   const shown = await signIn.complete(window.location.href).catch(() => `${HERE}/`)
@@ -35,7 +37,7 @@ async function start(): Promise<void> {
   if (root) {
     createRoot(root).render(
       <StrictMode>
-        <App api={api} served={SERVED_BY_SERVER} />
+        <App api={api} served={SERVED_BY_SERVER} addresses={browserAddresses(window)} />
       </StrictMode>,
     )
   }

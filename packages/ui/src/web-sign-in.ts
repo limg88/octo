@@ -14,6 +14,8 @@ export type WebSignInDeps = {
   fetch: typeof fetch
   /** Leaves the page for an address. */
   leave: (address: string) => void
+  /** The path the person is at when the sign-in starts: the page comes back there. */
+  here?: () => string
 }
 
 export type WebSignIn = {
@@ -33,6 +35,8 @@ export type WebSignIn = {
 const TOKEN_KEY = 'octo.token'
 const PENDING_KEY = 'octo.sign-in'
 const VERIFIER_BYTES = 32
+/** A path of this site and of no other: `//host` would lead elsewhere. */
+const OWN_PATH = /^\/(?!\/)/
 
 const base64Url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes))
@@ -60,7 +64,7 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
   return {
     token: () => storage.getItem(TOKEN_KEY),
     async start() {
-      const pending = { state: random(), verifier: random() }
+      const pending = { state: random(), verifier: random(), from: deps.here?.() ?? null }
       storage.setItem(PENDING_KEY, JSON.stringify(pending))
       const address = new URL((await discover()).authorization_endpoint)
       address.search = new URLSearchParams({
@@ -81,7 +85,9 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
       const kept = storage.getItem(PENDING_KEY)
       storage.removeItem(PENDING_KEY)
       const pending =
-        kept === null ? null : (JSON.parse(kept) as { state: string; verifier: string })
+        kept === null
+          ? null
+          : (JSON.parse(kept) as { state: string; verifier: string; from?: string | null })
       // A code this page did not ask for is not changed for anything.
       if (pending === null || back.searchParams.get('state') !== pending.state) {
         throw new Error('sign-in not asked from here')
@@ -102,7 +108,10 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
         throw new Error('sign-in refused')
       }
       storage.setItem(TOKEN_KEY, tokens.access_token)
-      return deps.redirectUri
+      const from = pending.from
+      return typeof from === 'string' && OWN_PATH.test(from)
+        ? new URL(from, deps.redirectUri).toString()
+        : deps.redirectUri
     },
     signOut: () => storage.removeItem(TOKEN_KEY),
   }

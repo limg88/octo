@@ -35,6 +35,7 @@ import { MeetingField } from './MeetingField.tsx'
 import { dateText, errorText, messages, progressText } from './messages.ts'
 import { ScriptedDeliverables } from './ScriptedDeliverables.tsx'
 import { BusyButton, Waiting } from './Spinner.tsx'
+import { type ItemAt, useItemAt } from './use-item-at.ts'
 import { useReentry } from './use-reentry.ts'
 
 type Props = {
@@ -46,7 +47,7 @@ type Props = {
   onHandoffDone?: () => void
   /** False while the page stays mounted out of sight: back in sight, kinds and list are read again. */
   active?: boolean
-}
+} & ItemAt
 
 /** Which step on a deliverable is running: the button that started it says so. */
 type Step = 'start' | 'revise' | 'approve'
@@ -59,6 +60,18 @@ type Shown =
   | { view: 'form'; kindId: string }
   | { view: 'one'; id: string }
 
+/** The register, as the address names it; a deliverable is named by its id. */
+const REGISTER_ITEM = 'registro'
+/** What of the right side an address names: a deliverable or the register; the rest is the page. */
+const itemOfShown = (shown: Shown): string | null =>
+  shown.view === 'one' ? shown.id : shown.view === 'register' ? REGISTER_ITEM : null
+const shownOfItem = (item: string | null): Shown =>
+  item === null
+    ? { view: 'catalog' }
+    : item === REGISTER_ITEM
+      ? { view: 'register' }
+      : { view: 'one', id: item }
+
 /** The deliverables of a project: the catalog, the ones in the making, the approved ones. */
 export function DeliverablesView({
   api,
@@ -66,6 +79,8 @@ export function DeliverablesView({
   handoff = null,
   onHandoffDone,
   active = true,
+  at,
+  onAt,
 }: Props) {
   const [catalog, setCatalog] = useState<DeliverableKind[]>([])
   const [all, setAll] = useState<Deliverable[]>([])
@@ -124,6 +139,9 @@ export function DeliverablesView({
       stopDraft()
     }
   }, [api, project.id])
+  // What is open is what the address names inside «Deliverable»: said after the page of a
+  // project started clean, so that a reload opens on it.
+  useItemAt({ at, onAt }, itemOfShown(shown), (item) => setShown(shownOfItem(item)))
 
   // Back in sight: the kinds may have been corrected in the settings. What runs is left alone.
   useReentry(active, () => {

@@ -56,6 +56,7 @@ import {
   shortDayText,
   signalText,
 } from './today-text.ts'
+import { type ItemAt, useItemAt } from './use-item-at.ts'
 import { useReentry } from './use-reentry.ts'
 import { useSelection } from './use-selection.ts'
 
@@ -111,7 +112,7 @@ type Props = {
   visitAfterMs?: number
   /** False while the page stays mounted out of sight: nothing is seen, and it reads again after. */
   active?: boolean
-}
+} & ItemAt
 
 const text = messages.today
 const MINUTE_MS = 60 * 1000
@@ -158,6 +159,9 @@ type Clash = {
   history: HistoryEntry<OpenPoint>[] | null
 }
 
+/** The register of the risks, as the address names it. */
+const RISKS_ITEM = 'rischi'
+
 export function TodayView({
   api,
   project,
@@ -172,6 +176,8 @@ export function TodayView({
   onCount,
   visitAfterMs = VISIT_AFTER_MS,
   active = true,
+  at,
+  onAt,
 }: Props) {
   const [view, setView] = useState<View | null>(null)
   const [error, setError] = useState<ErrorCode | null>(null)
@@ -318,6 +324,10 @@ export function TodayView({
     setOwnFocus(NO_TODAY_FOCUS)
     void load()
   }, [project.id])
+  // The register of the risks is a page inside «Oggi»: the address names it.
+  useItemAt({ at, onAt }, showRisks ? RISKS_ITEM : null, (item) =>
+    setShowRisks(item === RISKS_ITEM),
+  )
 
   useEffect(
     () =>

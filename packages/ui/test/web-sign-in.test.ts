@@ -9,10 +9,11 @@ const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access
 const HERE = 'https://octo.example/'
 
 /** A browser as the sign-in uses it: a storage of the tab and the address it was sent to. */
-function browser(entra: FakeEntra, redirectUri = HERE) {
+function browser(entra: FakeEntra, redirectUri = HERE, here?: () => string) {
   const kept = new Map<string, string>()
   let left: string | null = null
   const signIn = createWebSignIn({
+    ...(here ? { here } : {}),
     config: { authority: entra.authority, clientId: 'octo-web', scope: API.scope },
     redirectUri,
     storage: {
@@ -59,6 +60,18 @@ describe('the sign-in from a browser', () => {
     expect(asked.searchParams.get('scope')).toContain(API.scope)
     expect(shown).toBe(HERE)
     expect(signIn.token()?.split('.')).toHaveLength(3)
+  })
+
+  it('comes back to the place the person left from, and to no address of another site', async () => {
+    const inside = browser(entra, HERE, () => '/progetti/aurora/chiedi/c-1')
+    await inside.signIn.start()
+    expect(await inside.signIn.complete(await inside.back())).toBe(
+      'https://octo.example/progetti/aurora/chiedi/c-1',
+    )
+
+    const outside = browser(entra, HERE, () => '//altrove.example/x')
+    await outside.signIn.start()
+    expect(await outside.signIn.complete(await outside.back())).toBe(HERE)
   })
 
   it('does nothing on a page that did not come back from the sign-in', async () => {

@@ -20,6 +20,7 @@ import { InfoTip } from './InfoTip.tsx'
 import { Logo } from './Logo.tsx'
 import { dateTimeText, errorText, messages, progressText } from './messages.ts'
 import { Waiting } from './Spinner.tsx'
+import { type ItemAt, useItemAt } from './use-item-at.ts'
 
 type AskApi = Pick<
   OctoApi,
@@ -45,7 +46,7 @@ type Props = {
   canCompute?: boolean
   /** False where a file cannot be attached to a conversation: on a shared project, for now. */
   canAttach?: boolean
-}
+} & ItemAt
 
 /** A question being answered, and the conversation it was asked in (null: one just started). */
 type Pending = { question: string; chat: string | null }
@@ -72,6 +73,8 @@ export function AskView({
   onDraft,
   canCompute = false,
   canAttach = true,
+  at,
+  onAt,
 }: Props) {
   /** Whether the next question may be answered with calculations: said each time, never kept. */
   const [compute, setCompute] = useState(false)
@@ -141,6 +144,9 @@ export function AskView({
       stop()
     }
   }, [api, project.id])
+  // The conversation in view is what the address names inside «Chiedi»: said after the page of
+  // a project started clean, so that a reload opens on it.
+  useItemAt({ at, onAt }, chatId, setChatId)
 
   // The files of a conversation are those attached to it: another conversation has its own.
   useEffect(() => {

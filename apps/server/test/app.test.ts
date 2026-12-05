@@ -279,6 +279,17 @@ describe('the API of the server', () => {
     expect(response.statusCode).toBe(404)
   })
 
+  it('serves the web app at the address of a place of it, so that a reload and a link open it', async () => {
+    const place = await call('/progetti/aurora/chiedi/c-1')
+    const missing = await call('/assets/non-esiste.js')
+    const written = await app.inject({ method: 'POST', url: '/progetti/aurora/chiedi' })
+
+    expect([place.statusCode, place.body]).toEqual([200, '<!doctype html><title>Octo</title>'])
+    expect(place.headers['content-type']).toContain('text/html')
+    expect(missing.statusCode).toBe(404)
+    expect(written.statusCode).toBe(404)
+  })
+
   it('does not start with an operation that names no action', () => {
     const open = buildApp({
       verify: async () => {

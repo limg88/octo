@@ -34,6 +34,12 @@ self.addEventListener('fetch', (event) => {
         if (response.ok) void caches.open(SHELL).then((cache) => cache.put(event.request, copy))
         return response
       })
-      .catch(() => caches.match(event.request).then((kept) => kept ?? Response.error())),
+      // A place of the app is the page itself: without the network, the page that was kept.
+      .catch(() =>
+        caches
+          .match(event.request)
+          .then((kept) => kept ?? (event.request.mode === 'navigate' ? caches.match('/') : kept))
+          .then((kept) => kept ?? Response.error()),
+      ),
   )
 })

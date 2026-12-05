@@ -191,7 +191,11 @@ const returnSchema = z.object({
 const returnPage = (words: string): string =>
   `<!doctype html><html lang="it"><meta charset="utf-8"><title>Octo</title><body style="font-family:system-ui;margin:3rem"><p>${words}</p></body></html>`
 const LINK_DONE = 'Collegamento riuscito. Puoi chiudere questa scheda e tornare a Octo.'
-const LINK_FAILED = 'Il collegamento non è riuscito. Torna a Octo e riprova da «Fonti».'
+const LINK_FAILED =
+  'Il collegamento non è riuscito. Torna a Octo e riprova da «Impostazioni» del progetto.'
+/** Where the web app writes its places, and the page that opens them. */
+const WEB_PLACES = '/progetti/'
+const WEB_PAGE = 'index.html'
 
 const credentialSchema = z.object({
   secret: z.string().min(1).max(MAX_SECRET_CHARS),
@@ -1360,7 +1364,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return deps.ingestion.confirm(projectId, acquisitionId, parts)
   })
 
-  if (deps.webFolder !== null) void app.register(fastifyStatic, { root: deps.webFolder })
+  if (deps.webFolder !== null) {
+    void app.register(fastifyStatic, { root: deps.webFolder })
+    // A place of the web app (a project, a section, what is open in it) is an address of its
+    // own: the page answers it and opens there, so that a reload and a link lead to it.
+    app.get(`${WEB_PLACES}*`, (_request, reply) => reply.sendFile(WEB_PAGE))
+  }
 
   return app
 }

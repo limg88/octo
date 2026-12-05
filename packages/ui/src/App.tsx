@@ -22,6 +22,7 @@ import { ProjectRulesView } from './ProjectRulesView.tsx'
 import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
 import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
+import { type Addresses, memoryAddresses, placeOf, placePath, placeTitle } from './place.ts'
 import { SectionNav } from './SectionNav.tsx'
 import { ServerEngineView } from './ServerEngineView.tsx'
 import { ServerEvidenceClassView } from './ServerEvidenceClassView.tsx'
@@ -52,6 +53,8 @@ type Props = {
   notify?: SystemNotify
   /** What is offered here; everything, on this computer, unless told otherwise. */
   served?: Served
+  /** The address bar the places are written in; none, as in the desktop app, unless given. */
+  addresses?: Addresses
 }
 
 const SHEET_PLACES_OF_SERVER: readonly Section[] = ['sheet', 'hours', 'forecast']
@@ -63,8 +66,17 @@ const SHORTCUT_PROJECTS = 9
 type Opened = { projectId: string | null; sections: readonly Section[] }
 const NONE_OPENED: Opened = { projectId: null, sections: [] }
 const busyKey = (projectId: string, section: Section): string => `${projectId}/${section}`
+/** What is open in each section of each project, as the address names it. */
+type Items = Readonly<Record<string, string | null>>
 
-export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: Props) {
+export function App({
+  api,
+  notify = systemNotify,
+  served = SERVED_ON_DESKTOP,
+  addresses: givenAddresses,
+}: Props) {
+  // With no address bar the places are kept by this page alone.
+  const addresses = useMemo(() => givenAddresses ?? memoryAddresses(), [givenAddresses])
   const [projects, setProjects] = useState<Project[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [agent, setAgent] = useState<AgentStatus | null>(null)
@@ -92,6 +104,10 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
   /** The part of the settings a page sent the PM to; null: the settings open as usual. */
   const [settingsPart, setSettingsPart] = useState<SettingsPart | null>(null)
   const [opened, setOpened] = useState<Opened>(NONE_OPENED)
+  /** What is open inside the sections: a conversation, a deliverable, a part of a page. */
+  const [items, setItems] = useState<Items>({})
+  /** False until the address was read once: before, it is not written. */
+  const [placed, setPlaced] = useState(false)
   /** The part of «Commessa» last in view: it stays the same while the PM is elsewhere. */
   const sheetPlace = useRef<'sheet' | 'hours' | 'forecast'>('sheet')
   /** Where Claude is working now, as project and section. */
@@ -153,6 +169,17 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
     }
   }, [selectedId, inView?.role])
 
+  /** What a project offers to who looks at it from here. */
+  const servedOf = (project: Project): Served =>
+    project.shared ? servedByServerAs(project.role) : served
+
+  /** Opens a section of a project on what an address names; a section not offered is left out. */
+  function goTo(project: Project, section: Section | null, item: string | null) {
+    if (section === null || !servedOf(project).sections.includes(listedSection(section))) return
+    setTabNow(section)
+    setItems((known) => ({ ...known, [busyKey(project.id, listedSection(section))]: item }))
+  }
+
   /** Goes to a section, when it is offered here; a page that points elsewhere is told why not. */
   function setTab(next: Section) {
     if (servedNow.sections.includes(listedSection(next))) setTabNow(next)
@@ -174,7 +201,11 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
     void api.listProjects().then((result) => {
       if (!result.ok) return setError(result.code)
       setProjects(result.value)
-      setSelectedId(result.value[0]?.id ?? null)
+      const asked = placeOf(addresses.path())
+      const named = result.value.find((project) => project.id === asked?.projectId)
+      setSelectedId((named ?? result.value[0])?.id ?? null)
+      if (named && asked) goTo(named, asked.section, asked.item)
+      setPlaced(true)
     })
   }, [api, signedIn])
 
@@ -391,6 +422,46 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
     })
   }
 
+  // The address names the place in view, and the tab says it; the first time nothing is left
+  // behind to come back to.
+  const item = selected ? (items[busyKey(selected.id, section)] ?? null) : null
+  const inProject = selected !== null && !overview
+  const path =
+    placed && signedIn
+      ? placePath({ projectId: inProject ? selected.id : null, section: tab, item })
+      : null
+  const title = placeTitle(
+    inProject ? SECTION_LABELS[section] : null,
+    inProject ? selected.name : null,
+  )
+  const written = useRef(false)
+  useEffect(() => {
+    if (path === null) return
+    if (addresses.path() !== path) addresses.go(path, written.current ? 'push' : 'replace')
+    written.current = true
+    addresses.title(title)
+  }, [addresses, path, title])
+  // Back and forward of the browser lead to the place their address names.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: listened again when the projects change.
+  useEffect(
+    () =>
+      addresses.onBack((asked) => {
+        const place = placeOf(asked)
+        const named = projects.find((project) => project.id === place?.projectId)
+        if (!named || !place) return
+        setOverview(false)
+        setSelectedId(named.id)
+        goTo(named, place.section, place.item)
+      }),
+    [addresses, projects],
+  )
+  /** What a section has open, and how it says so: the address follows. */
+  const itemOf = (project: Project, name: Section) => ({
+    at: items[busyKey(project.id, name)] ?? null,
+    onAt: (next: string | null) =>
+      setItems((known) => ({ ...known, [busyKey(project.id, name)]: next })),
+  })
+
   /** A section of the project in view; `active` is false while it waits out of sight. */
   function sectionView(project: Project, name: Section, active: boolean): ReactNode {
     // Of a shared project the sheet is what the company system published, read from the server.
@@ -407,6 +478,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           place="sheet"
           onOpenSection={setTab}
           shared
+          {...itemOf(project, 'sheet')}
         />
       )
     }
@@ -428,6 +500,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           focus={todayFocus}
           onFocus={setTodayFocus}
           onCount={setTodayCount}
+          {...itemOf(project, 'today')}
           onOpenSettings={() => {
             setSettingsPart('today')
             setTab('sources')
@@ -444,6 +517,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           seed={askSeed}
           onSeedUsed={() => setAskSeed(null)}
           canAttach={servedNow.local}
+          {...itemOf(project, 'ask')}
           {...(servedNow.sections.includes('deliverables')
             ? {
                 onDraft: (next: Handoff) => {
@@ -463,6 +537,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
           active={active}
           handoff={handoff}
           onHandoffDone={() => setHandoff(null)}
+          {...itemOf(project, 'deliverables')}
         />
       )
     }
@@ -488,6 +563,7 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
         active={active}
         place={sheetPlace.current}
         onOpenSection={setTab}
+        {...itemOf(project, 'sheet')}
       />
     )
   }

@@ -13,6 +13,7 @@ import { ServerSheetView } from './ServerSheetView.tsx'
 import { Waiting } from './Spinner.tsx'
 import type { Section } from './sections.ts'
 import { monthText } from './today-text.ts'
+import { type ItemAt, useItemAt } from './use-item-at.ts'
 import { useReentry } from './use-reentry.ts'
 
 type Props = {
@@ -29,7 +30,7 @@ type Props = {
    * orders are is the server's to know.
    */
   shared?: boolean
-}
+} & ItemAt
 
 const text = messages.sheet.summary
 
@@ -214,6 +215,16 @@ function CodeSheets({
  * tracker, the forecast of the month for the administration. Octo shows and exports: budget,
  * months and plans are kept in the sheets of the administration.
  */
+/** The parts of the page as the address names them; the summary is the page itself. */
+const PART_ITEMS: Readonly<Record<SheetPart, string | null>> = {
+  summary: null,
+  billing: 'fatturazione',
+  hours: 'ore',
+  forecast: 'previsionale',
+}
+const partOfItem = (item: string | null): SheetPart =>
+  SHEET_PARTS.find((part) => PART_ITEMS[part] === item) ?? 'summary'
+
 export function ProjectSheetView({
   api,
   project,
@@ -221,6 +232,8 @@ export function ProjectSheetView({
   onOpenSection,
   active = true,
   shared = false,
+  at,
+  onAt,
 }: Props) {
   const [billing, setBilling] = useState(false)
   /** How many times the page came back in sight: hours and forecast start again each time. */
@@ -239,6 +252,10 @@ export function ProjectSheetView({
     setBilling(next === 'billing')
     go(next === 'hours' || next === 'forecast' ? next : 'sheet')
   }
+  // The part in view is what the address names inside «Commessa». Hours and forecast of a
+  // folder of this computer are places of their own: there only the invoices are a part.
+  const named = shared || part === 'billing' ? PART_ITEMS[part] : null
+  useItemAt({ at, onAt }, named, (item) => open(partOfItem(item)))
 
   return (
     <div className="dashboard">
