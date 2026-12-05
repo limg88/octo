@@ -289,6 +289,36 @@ describe('what a feed of the server reads, set from the web on a project with no
     ])
   })
 
+  it('takes the picture of the tracker and its hours when asked, with one’s own credential', async () => {
+    const picture = await call(PAOLA, 'POST', 'dashboard/readings')
+    expect(picture.status).toBe(200)
+    expect(picture.body).toMatchObject({ tracker: 'jira', items: 2 })
+    const kept = join(projectFolderOf(dataFolder, 'boreale'), '_octo/cruscotto/jira.json')
+    expect(JSON.parse(await readFile(kept, 'utf8'))).toHaveProperty('exported_at')
+    // What the tracker holds is weeks old: a page that asks by itself has it read again.
+    expect((await call(PAOLA, 'POST', 'dashboard/refresh')).body).toMatchObject({
+      tracker: 'jira',
+    })
+
+    const hours = await call(PAOLA, 'POST', 'hours/readings', {
+      from: '2026-11-01',
+      to: '2026-11-30',
+    })
+    expect(hours.status).toBe(200)
+    expect(hours.body).toMatchObject({ months: ['2026-11'], folder: '_octo/ore/jira' })
+    expect(await call(PAOLA, 'POST', 'hours/readings', { from: 'ieri', to: 'oggi' })).toEqual({
+      status: 400,
+      body: { error: 'hours_period_invalid' },
+    })
+
+    // Who gave no credential reads nothing as somebody else: she is told hers is missing.
+    expect(await call(LUCIA, 'POST', 'dashboard/readings')).toEqual({
+      status: 400,
+      body: { error: 'secret_missing' },
+    })
+    expect((await call(LUCIA, 'POST', 'dashboard/refresh')).body).toBeNull()
+  })
+
   it('reads nothing of a feed nobody set, and says so', async () => {
     const run = await call(PAOLA, 'POST', 'feeds/confluence/readings')
 

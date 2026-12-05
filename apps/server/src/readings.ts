@@ -23,10 +23,13 @@ import {
   type ServerReadings,
   type SourceSettings,
   type TicketChanges,
+  type TrackerHoursRun,
+  type TrackerSnapshotRun,
   trackerSource,
 } from '@octo/application'
 import {
   type Glossary,
+  type HoursPeriod,
   type Identity,
   isServerFeed,
   type LinkedService,
@@ -80,6 +83,19 @@ export type ServerSources = {
   questionTools: QuestionTools
   /** The people, the calendar and the glossary of the projects. */
   people: ProjectPeople
+  /** The tracker and its hours, read when a person asks, with their own credential. */
+  trackerNow: TrackerNow
+}
+
+/**
+ * What the pages «Cruscotto» and «Ore» ask to read now. Each reads as who asks, with the
+ * credential that person gave: nobody reads as a colleague because they pressed a button.
+ */
+export type TrackerNow = {
+  snapshot(shared: SharedProject, person: Identity): Promise<TrackerSnapshotRun>
+  /** Null when there was nothing to do: no tracker, no credential of one's own, a fresh reading. */
+  refresh(shared: SharedProject, person: Identity): Promise<TrackerSnapshotRun | null>
+  hours(shared: SharedProject, person: Identity, period: HoursPeriod): Promise<TrackerHoursRun>
 }
 
 /**
@@ -255,6 +271,29 @@ export function serverReadingsOf(
     report,
   })
 
+  /** The tracker as it is now, read as one person, for the dashboard. */
+  const snapshotsOf = (person: Identity) =>
+    createTrackerSnapshots({
+      settings: createFsDashboardSettings(),
+      sources: settingsOf(person),
+      secrets: vaultOf(person),
+      tracker: createTrackerReader({ devEndpoints }),
+      writer,
+      clock,
+    })
+  /** The hours logged on Jira, read as one person, for «Ore». */
+  const hoursOf = (person: Identity) =>
+    createHours({
+      settings: createFsHoursSettings(),
+      files,
+      sources: settingsOf(person),
+      secrets: vaultOf(person),
+      tracker: createJiraHoursReader({ devEndpoints }),
+      timesheets: { read: async () => [] },
+      writer,
+      clock,
+    })
+
   const readings = createServerReadings({
     projects: createPgSharedProjects(db),
     credentials,
@@ -284,30 +323,14 @@ export function serverReadingsOf(
     // after the feed of a tracker, the tracker itself, as the same person.
     async afterReading(project, person, feed) {
       if (!TRACKERS.includes(feed)) return
-      const snapshots = createTrackerSnapshots({
-        settings: createFsDashboardSettings(),
-        sources: settingsOf(person),
-        secrets: vaultOf(person),
-        tracker: createTrackerReader({ devEndpoints }),
-        writer,
-        clock,
-      })
+      const snapshots = snapshotsOf(person)
       const source = trackerSource(await settingsOf(person).load(project.folder))
       // Azure DevOps comes before Jira where a project has both: only its reading takes the picture.
       if (source?.kind === feed) await snapshots.read(project)
       // «Ore» compares the timesheets with the hours logged on Jira: read with the same reading,
       // for the month that runs and the one before, whole.
       if (feed !== 'jira') return
-      const hours = createHours({
-        settings: createFsHoursSettings(),
-        files,
-        sources: settingsOf(person),
-        secrets: vaultOf(person),
-        tracker: createJiraHoursReader({ devEndpoints }),
-        timesheets: { read: async () => [] },
-        writer,
-        clock,
-      })
+      const hours = hoursOf(person)
       const now = clock.now()
       const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
       const day = (date: Date) => date.toISOString().slice(0, DAY_CHARS)
@@ -335,5 +358,10 @@ export function serverReadingsOf(
     glossary: (shared) => glossary.get(onServer(shared)),
     saveGlossary: (shared, kept) => glossary.save(onServer(shared), kept),
   }
-  return { readings, tickets, linked, questionTools, people }
+  const trackerNow: TrackerNow = {
+    snapshot: (shared, person) => snapshotsOf(person).read(onServer(shared)),
+    refresh: (shared, person) => snapshotsOf(person).refresh(onServer(shared)),
+    hours: (shared, person, period) => hoursOf(person).readFromTracker(onServer(shared), period),
+  }
+  return { readings, tickets, linked, questionTools, people, trackerNow }
 }

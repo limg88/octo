@@ -57,7 +57,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { z } from 'zod'
 import type { AdviceAsk, SharedAdvice } from './advice.ts'
 import type { WebSignInConfig } from './config.ts'
-import type { ProjectPeople } from './readings.ts'
+import type { ProjectPeople, TrackerNow } from './readings.ts'
 import type { SectionsOnServer, TodayOnServer } from './today.ts'
 
 type OwnToday = ReturnType<SectionsOnServer>['own']
@@ -98,6 +98,8 @@ export type AppDeps = {
   linked?: LinkedSources | null
   /** The people and the glossary of the projects; absent or null: not served. */
   people?: ProjectPeople | null
+  /** The tracker and its hours read when asked; absent or null: not served. */
+  trackerNow?: TrackerNow | null
   company: Company
   ledger: TicketLedger
   deliverables: SharedDeliverables
@@ -816,6 +818,34 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (!deps.people) throw new DomainError('not_served')
     return deps.people
   }
+  // «Leggi il tracker» of the dashboard and of «Ore»: read now, as who asks, with the credential
+  // that person gave for the feed.
+  const trackerNow = (): TrackerNow => {
+    if (!deps.trackerNow) throw new DomainError('not_served')
+    return deps.trackerNow
+  }
+  const TRACKER_NOW = `${API}projects/:projectId`
+  app.post(
+    `${TRACKER_NOW}/dashboard/readings`,
+    { config: { action: 'project.work' } },
+    async (request) =>
+      trackerNow().snapshot(await grantedProject(request), callerOf(request).identity),
+  )
+  app.post(
+    `${TRACKER_NOW}/dashboard/refresh`,
+    { config: { action: 'project.work' } },
+    async (request) =>
+      trackerNow().refresh(await grantedProject(request), callerOf(request).identity),
+  )
+  app.post(
+    `${TRACKER_NOW}/hours/readings`,
+    { config: { action: 'project.work' } },
+    async (request) => {
+      const period = sent(hoursPeriodSchema, request.body, 'hours_period_invalid')
+      return trackerNow().hours(await grantedProject(request), callerOf(request).identity, period)
+    },
+  )
+
   const TEAM = `${API}projects/:projectId/team`
   const GLOSSARY = `${API}projects/:projectId/glossary`
   app.get(TEAM, { config: { action: 'project.work' } }, async (request) =>
