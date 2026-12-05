@@ -2342,3 +2342,17 @@ describe('the day as a list with its detail', () => {
     })
   })
 })
+
+describe('the words of the page of the day', () => {
+  it('says the day once: the section is already named above it', async () => {
+    const { api } = todayApi(view())
+    render(<TodayView api={api} project={aurora} canJudge onOpenSection={() => {}} />)
+    const heading = await screen.findByRole('heading', { level: 3, name: /novembre|dicembre/ })
+    expect(heading.textContent).not.toContain(messages.todayTab)
+  })
+
+  it('calls the open points by one name, and each register by what it holds', () => {
+    expect(JSON.stringify(messages)).not.toContain('punti aperti')
+    expect(messages.deliverableRegister).toBe('Registro dei tempi')
+  })
+})

@@ -171,10 +171,7 @@ try {
   console.log('\n== 4. Sul web non si offre ciò che si fa dal computer')
   // «Oggi» may carry beside its name how many things wait.
   await page.getByRole('tab', { name: /^Oggi/ }).click()
-  await page
-    .getByText(/^Oggi · /)
-    .first()
-    .waitFor()
+  await page.getByRole('heading', { level: 3 }).first().waitFor()
   check(
     '«Oggi» non offre «Leggi ora», che il server non serve',
     (await page.getByRole('button', { name: 'Leggi ora' }).count()) === 0,

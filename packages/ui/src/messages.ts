@@ -129,7 +129,8 @@ export const messages = {
       `Che cosa chiede ${who} nella mail «${subject}», entro quando, e che cosa serve per rispondere? Cita le fonti.`,
     showing: (shown: number, all: number) =>
       shown === all ? `${all} in elenco` : `${shown} di ${all} in elenco`,
-    title: (day: string) => `Oggi · ${day}`,
+    /** The section is named above the page: here the day alone, as a title. */
+    title: (day: string) => day.charAt(0).toUpperCase() + day.slice(1),
     freshnessNever: 'mai letta',
     freshnessOldest: (count: number, source: string, when: string) =>
       `${count} fonti lette · la meno recente è ${source}: ${when}`,
@@ -1692,7 +1693,7 @@ export const messages = {
   deckModelHint:
     'Scegli una presentazione già fatta per questo cliente, per esempio quella del periodo scorso. Octo ne tiene una copia nel progetto e ne segue la scaletta: le stesse slide, con testi e tabelle aggiornati al periodo che chiedi. Dove il progetto non ha dati la slide viene tolta o la cella resta vuota, e te lo dice: non resta mai un numero del periodo scorso.',
   deckModelChoose: 'Scegli una presentazione',
-  deliverableRegister: 'Registro',
+  deliverableRegister: 'Registro dei tempi',
   deliverableRegisterIntro:
     'Qui trovi i tempi e i giri di revisione. Le pause oltre 20 minuti sono escluse dal tempo di revisione.',
   deliverableRegisterEmpty: 'Ancora nessun deliverable.',
@@ -1797,7 +1798,7 @@ export const messages = {
   meetingsHeld: {
     title: 'Riunioni di questo progetto',
     intro:
-      'Di chi è una riunione lo dice Brainy. Se una è finita qui per sbaglio, correggi il suo «Project» in Brainy: alla lettura successiva esce da questo progetto, con i punti aperti che Octo ne aveva tratto.',
+      'Di chi è una riunione lo dice Brainy. Se una è finita qui per sbaglio, correggi il suo «Project» in Brainy: alla lettura successiva esce da questo progetto, con gli open point che Octo ne aveva tratto.',
   },
   meetingsNever: 'Mai lette.',
   meetingsNotConfigured: 'Le riunioni di questo progetto non sono ancora collegate.',
