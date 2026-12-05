@@ -346,7 +346,14 @@ export function DashboardView({
   if (!local && (settings.exportPath === '' || unread)) {
     return (
       <div className="dashboard">
-        <p className="hint">{text.waitingForServer}</p>
+        <p className="hint">
+          {text.waitingForServer}{' '}
+          {onOpenSources && (
+            <button type="button" className="quiet" onClick={onOpenSources}>
+              {messages.openSources}
+            </button>
+          )}
+        </p>
       </div>
     )
   }

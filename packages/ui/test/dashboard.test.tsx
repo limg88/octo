@@ -454,8 +454,20 @@ describe('dashboard', () => {
         code: 'tracker_export_missing' as const,
       }),
     })
-    render(<DashboardView api={unread} project={project} now={now} local={false} />)
+    const onOpenSources = vi.fn()
+    render(
+      <DashboardView
+        api={unread}
+        project={project}
+        now={now}
+        local={false}
+        onOpenSources={onOpenSources}
+      />,
+    )
     expect(await screen.findByText(waiting)).toBeTruthy()
+    // What to do is one step away, not only named.
+    fireEvent.click(screen.getByRole('button', { name: messages.openSources }))
+    expect(onOpenSources).toHaveBeenCalled()
   })
 
   it('offers the reading first and the file second, folded when no export is found', async () => {
