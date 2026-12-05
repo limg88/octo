@@ -265,6 +265,7 @@ describe('the readings of the server, with nobody’s computer on', () => {
     expect(kept.status).toBe(200)
     expect(jiraOf(kept.body)).toEqual({
       feed: 'jira',
+      configured: true,
       mine: true,
       holders: ['Paola Verdi'],
       last: null,

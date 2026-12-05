@@ -2,6 +2,9 @@ import {
   type Author,
   cleanFeedConfig,
   DomainError,
+  type FeedChoices,
+  type FeedConfig,
+  type FeedConfigs,
   type Identity,
   isServerFeed,
   membershipsAllowing,
@@ -12,8 +15,9 @@ import {
   type ServerFeed,
   type ServerReading,
   type SharedProject,
+  type SourceRun,
 } from '@octo/domain'
-import type { Feeds } from './feeds.ts'
+import type { Feeds, FeedView } from './feeds.ts'
 import type { Ingestion } from './ingestion.ts'
 import type {
   Clock,
@@ -24,12 +28,15 @@ import type {
   ReadingLog,
   SharedProjects,
   SourceCredentials,
+  SourceSettings,
 } from './ports.ts'
 
 export type ServerReadingsDeps = {
   projects: Pick<SharedProjects, 'all'>
   credentials: SourceCredentials
   memberships: Memberships
+  /** What the project says each feed reads, as it is kept: whoever asks. */
+  settings: Pick<SourceSettings, 'load'>
   /** The feeds as a person reads them: with that person's credentials and nobody else's. */
   feedsOf: (person: Identity) => Feeds
   /** A shared project as the readings see it: with its folder on the server. */
@@ -52,6 +59,8 @@ export type ServerReadingsDeps = {
 /** A feed of a project as the page of who works on it shows it. */
 export type ServerFeedView = {
   feed: ServerFeed
+  /** Whether the project says what the feed reads: without it no credential is asked. */
+  configured: boolean
   /** Whether who asks gave a credential for it. The credential itself is never shown. */
   mine: boolean
   /** Who gave one, by name: who the server can read the feed as. */
@@ -77,6 +86,30 @@ export type ServerReadings = {
     account?: string | null,
   ): Promise<void>
   forgetCredential(shared: SharedProject, personId: string, feed: string): Promise<void>
+  /** What a feed of the project reads, as the person who asks enters its system. */
+  feed(shared: SharedProject, person: Identity, feed: string): Promise<FeedView>
+  /**
+   * Checks what the feed is to read against its system and keeps it for the project, with the
+   * credential of who set it. A null secret uses the one the person already gave; a null
+   * configuration switches the feed off for everybody.
+   */
+  saveFeed(
+    shared: SharedProject,
+    person: Identity,
+    feed: string,
+    config: FeedConfig | null,
+    secret: string | null,
+  ): Promise<FeedView>
+  /** What the credential sees in the system, to pick from. Nothing is kept. */
+  choices(
+    shared: SharedProject,
+    person: Identity,
+    feed: string,
+    config: FeedConfig,
+    secret: string | null,
+  ): Promise<FeedChoices>
+  /** Reads one feed now, as the schedule would; `secret_missing` when nobody gave a credential. */
+  readNow(shared: SharedProject, feed: string): Promise<SourceRun>
   /** Reads every feed of a project that somebody can read. */
   read(shared: SharedProject): Promise<ServerReading[]>
   /** Reads every project: what the schedule runs. A project that fails does not stop the others. */
@@ -165,11 +198,13 @@ export function createServerReadings(deps: ServerReadingsDeps): ServerReadings {
       const last = new Map(
         (await deps.log.last(project.id)).map((reading) => [reading.feed, reading]),
       )
+      const stored = await deps.settings.load(project.folder)
       const views: ServerFeedView[] = []
       for (const feed of SERVER_FEEDS) {
         const holders = await deps.credentials.holders(project.id, feed)
         views.push({
           feed,
+          configured: stored[feed] !== null,
           mine: holders.some((holder) => holder.id === personId),
           holders: holders.map((holder) => holder.name),
           last: last.get(feed) ?? null,
@@ -194,6 +229,48 @@ export function createServerReadings(deps: ServerReadingsDeps): ServerReadings {
 
     async forgetCredential(shared, personId, feed) {
       await deps.credentials.remove(shared.id, serverFeed(feed), personId)
+    },
+
+    feed: (shared, person, name) =>
+      deps.feedsOf(person).view(deps.projectOf(shared), serverFeed(name)),
+
+    async saveFeed(shared, person, name, config, secret) {
+      const project = deps.projectOf(shared)
+      const feed = serverFeed(name)
+      const feeds = deps.feedsOf(person)
+      if (config === null) {
+        await feeds.save(project, feed, null, null)
+        // A feed switched off is read by nobody: every credential given for it is forgotten.
+        for (const holder of await deps.credentials.holders(project.id, feed)) {
+          await deps.credentials.remove(project.id, feed, holder.id)
+        }
+        return feeds.view(project, feed)
+      }
+      // The request was read against the fields of this feed before it came here.
+      await feeds.save(project, feed, config as FeedConfigs[ServerFeed], secret)
+      // The account typed is of the person, not of the project: kept with their credential.
+      const entered = 'email' in config ? config.email.trim() : ''
+      const kept = await deps.credentials.get(project.id, feed, person.id)
+      if (kept !== null) {
+        const account = entered === '' || entered === person.email ? null : entered
+        await deps.credentials.set(project.id, feed, person, kept, account)
+      }
+      return feeds.view(project, feed)
+    },
+
+    choices: (shared, person, name, config, secret) =>
+      deps.feedsOf(person).choices(deps.projectOf(shared), serverFeed(name), config, secret),
+
+    async readNow(shared, name) {
+      const project = deps.projectOf(shared)
+      const feed = serverFeed(name)
+      if ((await deps.settings.load(project.folder))[feed] === null) {
+        throw new DomainError('source_not_configured', feed)
+      }
+      const reading = await readFeed(project, feed)
+      if (reading === null) throw new DomainError('secret_missing', feed)
+      const { at, written, unchanged, error } = reading
+      return { at, written, unchanged, error }
     },
 
     read,

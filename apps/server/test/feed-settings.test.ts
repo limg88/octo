@@ -1,0 +1,285 @@
+import { randomBytes } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  type Company,
+  createAccessPolicy,
+  type Ingestion,
+  type ServerFeedView,
+  type SharedAsk,
+  type SharedDeliverables,
+  type SharedPoints,
+  type TicketLedger,
+} from '@octo/application'
+import type { JiraFeedConfig } from '@octo/domain'
+import { createAccessTokenVerifier, createEnvelopeCipher } from '@octo/infrastructure'
+import {
+  createPgAcquisitions,
+  createPgAuditLog,
+  createPgMemberships,
+  createPgSharedProjects,
+} from '@octo/persistence'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  type FakeJira,
+  jiraIssue,
+  startFakeJira,
+} from '../../../packages/connectors/test/support/fake-jira.ts'
+import {
+  type FakeEntra,
+  startFakeEntra,
+} from '../../../packages/infrastructure/test/support/fake-entra.ts'
+import {
+  createTestDatabase,
+  seedProject,
+  type TestDatabase,
+} from '../../../packages/persistence/test/support/test-database.ts'
+import type { SharedAdvice } from '../src/advice.ts'
+import { buildApp } from '../src/app.ts'
+import { serverReadingsOf } from '../src/readings.ts'
+import { projectFolderOf } from '../src/today.ts'
+
+const TENANT = '11111111-2222-3333-4444-555555555555'
+const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
+const PAOLA = { id: 'u-paola', name: 'Paola Verdi', email: 'pm@example.test' }
+const LUCIA = { id: 'u-lucia', name: 'Lucia Bruno', email: 'lucia@example.test' }
+const TOKEN = 'token-di-jira-di-prova'
+const BOREALE = { id: '10000', key: 'BOR', name: 'Boreale' }
+const FOLDER = '_octo/fonti/Jira'
+const SETTINGS_FILE = '_octo/.impostazioni/sources.json'
+const JIRA: JiraFeedConfig = {
+  since: '2026-01-01',
+  targetFolder: FOLDER,
+  site: 'demo',
+  email: PAOLA.email,
+  projects: [BOREALE.key],
+}
+
+describe('what a feed of the server reads, set from the web on a project with no settings', () => {
+  let entra: FakeEntra
+  let jira: FakeJira
+  let database: TestDatabase
+  let app: FastifyInstance
+  let dataFolder: string
+  let origin: string
+
+  const call = async (person: { email: string }, method: string, path: string, body?: object) => {
+    const response = await fetch(`${origin}/api/projects/boreale/${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${entra.accessTokenOf(person.email)}`,
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
+    // biome-ignore lint/suspicious/noExplicitAny: what the server answers is read as the test expects it.
+    return { status: response.status, body: (await response.json()) as any }
+  }
+  const jiraOf = (views: ServerFeedView[]) => views.find((view) => view.feed === 'jira')
+  const settingsFile = (): Promise<string> =>
+    readFile(join(projectFolderOf(dataFolder, 'boreale'), SETTINGS_FILE), 'utf8')
+
+  beforeAll(async () => {
+    dataFolder = await mkdtemp(join(tmpdir(), 'octo-fonti-'))
+    entra = await startFakeEntra({
+      tenantId: TENANT,
+      clientId: 'octo-test',
+      person: PAOLA,
+      others: [LUCIA],
+      api: API,
+    })
+    jira = await startFakeJira({
+      email: PAOLA.email,
+      token: TOKEN,
+      projects: [BOREALE],
+      issues: [
+        jiraIssue(1, 'BOR-1', BOREALE, {
+          updated: '2026-11-20T10:00:00.000+0000',
+          summary: 'Migrazione del magazzino',
+        }),
+        jiraIssue(2, 'BOR-2', BOREALE, {
+          updated: '2026-11-20T11:00:00.000+0000',
+          summary: 'Collaudo degli ordini',
+        }),
+      ],
+    })
+    database = await createTestDatabase()
+    await seedProject(database.db, {
+      id: 'boreale',
+      name: 'Boreale',
+      codes: [],
+      owners: [PAOLA.email, LUCIA.email],
+    })
+    const sources = serverReadingsOf(
+      database.db,
+      dataFolder,
+      createEnvelopeCipher(randomBytes(32)),
+      { jira: jira.server.origin },
+    )
+    app = buildApp({
+      verify: createAccessTokenVerifier({
+        config: {
+          authority: entra.authority,
+          tenantId: TENANT,
+          audience: API.audience,
+          scope: 'octo.access',
+        },
+        allowLoopbackAuthority: true,
+      }),
+      policy: createAccessPolicy({
+        memberships: createPgMemberships(database.db),
+        audit: createPgAuditLog(database.db),
+        now: () => new Date(),
+      }),
+      projects: createPgSharedProjects(database.db),
+      today: async () => {
+        throw new Error('not asked here')
+      },
+      points: {} as SharedPoints,
+      ingestion: {} as Ingestion,
+      ask: {} as SharedAsk,
+      company: {} as Company,
+      ledger: {} as TicketLedger,
+      deliverables: {} as SharedDeliverables,
+      advice: {} as SharedAdvice,
+      publisher: null,
+      web: null,
+      webFolder: null,
+      ...sources,
+    })
+    await app.listen({ host: '127.0.0.1', port: 0 })
+    origin = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
+  })
+
+  afterAll(async () => {
+    await app.close()
+    await database.drop()
+    await jira.server.close()
+    await entra.close()
+    await rm(dataFolder, { recursive: true, force: true })
+  })
+
+  it('says that a feed nobody set is not configured, and proposes where its texts go', async () => {
+    const feeds = await call(PAOLA, 'GET', 'feeds')
+    expect(jiraOf(feeds.body)).toEqual({
+      feed: 'jira',
+      configured: false,
+      mine: false,
+      holders: [],
+      last: null,
+    })
+
+    const feed = await call(PAOLA, 'GET', 'feeds/jira')
+
+    expect(feed.status).toBe(200)
+    expect(feed.body).toMatchObject({
+      feed: 'jira',
+      config: null,
+      hasSecret: false,
+      suggestedFolder: FOLDER,
+      suggestedOwner: PAOLA.email,
+    })
+  })
+
+  it('lists what the credential typed sees in the system, and keeps nothing', async () => {
+    const found = await call(PAOLA, 'POST', 'feeds/jira/choices', { config: JIRA, secret: TOKEN })
+
+    expect(found.status).toBe(200)
+    expect(found.body.projects).toEqual([expect.objectContaining({ value: BOREALE.key })])
+    expect(await database.db.selectFrom('source_credential').selectAll().execute()).toEqual([])
+    expect(jiraOf((await call(PAOLA, 'GET', 'feeds')).body)?.configured).toBe(false)
+  })
+
+  it('saves nothing the system refuses, nor what is not a configuration', async () => {
+    const refused = await call(PAOLA, 'PUT', 'feeds/jira', { config: JIRA, secret: 'sbagliato' })
+    expect(refused).toEqual({ status: 400, body: { error: 'feed_credential_refused' } })
+
+    const noSecret = await call(PAOLA, 'PUT', 'feeds/jira', { config: JIRA, secret: null })
+    expect(noSecret).toEqual({ status: 400, body: { error: 'secret_missing' } })
+
+    const notOne = await call(PAOLA, 'PUT', 'feeds/jira', { config: { site: 7 }, secret: TOKEN })
+    expect(notOne).toEqual({ status: 400, body: { error: 'source_config_invalid' } })
+
+    const notRead = await call(PAOLA, 'PUT', 'feeds/dwsi', { config: JIRA, secret: TOKEN })
+    expect(notRead).toEqual({ status: 400, body: { error: 'source_not_configured' } })
+
+    expect(jiraOf((await call(PAOLA, 'GET', 'feeds')).body)?.configured).toBe(false)
+  })
+
+  it('saves what the feed reads in the folder of the server, with the credential of who set it', async () => {
+    const saved = await call(PAOLA, 'PUT', 'feeds/jira', { config: JIRA, secret: `  ${TOKEN} ` })
+
+    expect(saved.status).toBe(200)
+    expect(saved.body).toMatchObject({ feed: 'jira', hasSecret: true, config: JIRA })
+    expect(JSON.stringify(saved.body)).not.toContain(TOKEN)
+    expect(JSON.parse(await settingsFile()).jira).toMatchObject({
+      site: 'demo',
+      projects: [BOREALE.key],
+    })
+    expect(await settingsFile()).not.toContain(TOKEN)
+    expect(jiraOf((await call(PAOLA, 'GET', 'feeds')).body)).toMatchObject({
+      configured: true,
+      mine: true,
+      holders: ['Paola Verdi'],
+    })
+  })
+
+  it('shows the feed to another person with her own account and without a credential', async () => {
+    const hers = await call(LUCIA, 'GET', 'feeds/jira')
+
+    expect(hers.body).toMatchObject({
+      hasSecret: false,
+      config: { site: 'demo', email: LUCIA.email, projects: [BOREALE.key] },
+    })
+  })
+
+  it('keeps the account a person enters the system with, when it is not her address', async () => {
+    const saved = await call(LUCIA, 'PUT', 'feeds/jira', { config: JIRA, secret: TOKEN })
+
+    expect(saved.body).toMatchObject({ hasSecret: true, config: { email: PAOLA.email } })
+    expect((await call(LUCIA, 'GET', 'feeds/jira')).body.config.email).toBe(PAOLA.email)
+    // The account of one person is not written over that of the other.
+    expect((await call(PAOLA, 'GET', 'feeds/jira')).body.config.email).toBe(PAOLA.email)
+  })
+
+  it('reads the feed now, into the project and into the register of the evidence', async () => {
+    const run = await call(PAOLA, 'POST', 'feeds/jira/readings')
+
+    expect(run.status).toBe(200)
+    expect(run.body).toMatchObject({ error: null })
+    expect(run.body.written).toBeGreaterThanOrEqual(2)
+    const register = await createPgAcquisitions(database.db).register('boreale')
+    expect(register.filter((evidence) => evidence.path.includes('bor-'))).toHaveLength(2)
+    expect(jiraOf((await call(PAOLA, 'GET', 'feeds')).body)?.last).toMatchObject({
+      outcome: 'read',
+      by: { name: 'Paola Verdi' },
+    })
+    expect((await call(PAOLA, 'GET', 'feeds/jira')).body.state.lastRun).toMatchObject({
+      error: null,
+    })
+  })
+
+  it('reads nothing of a feed nobody set, and says so', async () => {
+    const run = await call(PAOLA, 'POST', 'feeds/confluence/readings')
+
+    expect(run).toEqual({ status: 400, body: { error: 'source_not_configured' } })
+  })
+
+  it('unlinks the feed for the project, and then offers no reading', async () => {
+    const off = await call(PAOLA, 'PUT', 'feeds/jira', { config: null, secret: null })
+
+    expect(off.body).toMatchObject({ config: null, hasSecret: false })
+    expect(jiraOf((await call(PAOLA, 'GET', 'feeds')).body)).toMatchObject({
+      configured: false,
+      mine: false,
+      holders: [],
+    })
+    expect(await call(PAOLA, 'POST', 'feeds/jira/readings')).toEqual({
+      status: 400,
+      body: { error: 'source_not_configured' },
+    })
+  })
+})

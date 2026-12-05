@@ -24,7 +24,7 @@ import {
   type TicketChanges,
   trackerSource,
 } from '@octo/application'
-import { type Identity, isServerFeed, type LinkedService } from '@octo/domain'
+import { type Identity, isServerFeed, type LinkedService, splitSources } from '@octo/domain'
 import {
   createConnectorFeedReader,
   createFsDashboardSettings,
@@ -92,9 +92,9 @@ const TRACKERS: readonly string[] = ['ado', 'jira']
 
 /**
  * The readings of the server, wired for who keeps the credentials (the server) and for who reads
- * (the worker): one database, one data folder, one main key. The settings of a feed come from
- * the folder of the project and are never written here; what is of the person is the account
- * and the credential, both kept by the server.
+ * (the worker): one database, one data folder, one main key. The settings of a feed are of the
+ * project, kept in its folder on the server and set from the web; what is of the person is the
+ * account and the credential, both kept by the server.
  */
 export function serverReadingsOf(
   db: OctoDatabase,
@@ -143,8 +143,14 @@ export function serverReadingsOf(
       }
       return mine as typeof config
     },
-    // The configuration of a project arrives with its import: a reading never changes it.
-    save: async () => undefined,
+    // What a feed reads is of the project; the account it is read with stays of who linked it
+    // first, and that of everybody else is kept with their credential.
+    async save(projectFolder, config) {
+      await stored.save(
+        projectFolder,
+        splitSources(config, await stored.load(projectFolder)).shared,
+      )
+    },
   })
 
   /** The credentials of one person, as the feeds ask for them: by project and feed. */
@@ -227,6 +233,7 @@ export function serverReadingsOf(
     projects: createPgSharedProjects(db),
     credentials,
     memberships: createPgMemberships(db),
+    settings: stored,
     feedsOf: (person) =>
       createFeeds({
         settings: settingsOf(person),

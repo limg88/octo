@@ -30,16 +30,19 @@ import {
   type DomainErrorCode,
   EVIDENCE_CLASSES,
   type ExportMapping,
+  type FeedConfig,
   IMPORT_SOURCE,
   IMPORTANCES,
   isConflictError,
   isDomainError,
+  isServerFeed,
   MAIL_TURNS,
   type Membership,
   OPEN_POINT_STATES,
   type Project,
   RISK_STATES,
   type Role,
+  type ServerFeed,
   TICKET_ORIGINS,
   TODAY_KINDS,
 } from '@octo/domain'
@@ -205,6 +208,16 @@ const credentialSchema = z.object({
 })
 const MAX_STATE_CHARS = 200
 const state = z.string().min(1).max(MAX_STATE_CHARS)
+const feedText = z.string().max(MAX_PATH_CHARS)
+const feedNames = z.array(feedText).max(MAX_OWNERS)
+const feedBase = { since: z.string().max(MAX_STATE_CHARS), targetFolder: feedText }
+/** What each feed of the server reads, as the web sends it: checked again where it is saved. */
+const FEED_CONFIG_SCHEMAS = {
+  ado: z.object({ ...feedBase, organization: feedText, project: feedText, areas: feedNames }),
+  jira: z.object({ ...feedBase, site: feedText, email: feedText, projects: feedNames }),
+  confluence: z.object({ ...feedBase, site: feedText, email: feedText, spaces: feedNames }),
+} satisfies Record<ServerFeed, z.ZodType<FeedConfig>>
+const feedSecret = z.string().max(MAX_SECRET_CHARS).nullable()
 const stateAskedSchema = z.object({ to: state })
 const stateConfirmedSchema = z.object({ from: state, to: state })
 const newProjectSchema = z.object({
@@ -777,6 +790,39 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     await readings().keepCredential(project, identity, feedOf(request), given.secret, given.account)
     return readings().view(project, identity.id)
   })
+
+  /** The feed the address names, when the server reads it; with what was sent to set it. */
+  const serverFeedOf = (request: FastifyRequest): ServerFeed => {
+    const feed = feedOf(request)
+    if (!isServerFeed(feed)) throw new DomainError('source_not_configured', feed)
+    return feed
+  }
+  const INVALID_FEED = 'source_config_invalid'
+
+  // What a feed reads is set here, from the web: checked against its system, kept for the project.
+  app.get(`${FEEDS}/:feed`, { config: { action: 'project.work' } }, async (request) =>
+    readings().feed(await grantedProject(request), callerOf(request).identity, feedOf(request)),
+  )
+
+  app.put(`${FEEDS}/:feed`, { config: { action: 'project.configure' } }, async (request) => {
+    const feed = serverFeedOf(request)
+    const schema = z.object({ config: FEED_CONFIG_SCHEMAS[feed].nullable(), secret: feedSecret })
+    const { config, secret } = sent(schema, request.body, INVALID_FEED)
+    const project = await grantedProject(request)
+    return readings().saveFeed(project, callerOf(request).identity, feed, config, secret)
+  })
+
+  app.post(`${FEEDS}/:feed/choices`, { config: { action: 'project.work' } }, async (request) => {
+    const feed = serverFeedOf(request)
+    const schema = z.object({ config: FEED_CONFIG_SCHEMAS[feed], secret: feedSecret })
+    const { config, secret } = sent(schema, request.body, INVALID_FEED)
+    const project = await grantedProject(request)
+    return readings().choices(project, callerOf(request).identity, feed, config, secret)
+  })
+
+  app.post(`${FEEDS}/:feed/readings`, { config: { action: 'project.work' } }, async (request) =>
+    readings().readNow(await grantedProject(request), feedOf(request)),
+  )
 
   app.delete(
     `${FEEDS}/:feed/credential`,
