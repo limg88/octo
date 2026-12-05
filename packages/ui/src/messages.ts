@@ -511,6 +511,15 @@ export const messages = {
     deliverables: 'Carta intestata',
     advanced: 'Avanzate',
   },
+  serverSettingsParts: {
+    title: 'Parti delle impostazioni del progetto',
+    sources: 'Fonti e deleghe',
+    tickets: 'Ticket',
+    evidence: 'Evidenze',
+    rules: 'Regole',
+    server: 'Server',
+    serverNote: 'Questa parte non è del progetto: vale per tutti i progetti di questo server.',
+  },
   advanced: 'Avanzate',
   feedSteps: {
     access: '1 · Accesso',
@@ -1906,7 +1915,12 @@ export const messages = {
     intro:
       'Ogni file è interno finché non dici altro. Un deliverable per il cliente si scrive solo dalle evidenze che qui segni «per il cliente».',
     search: 'Cerca un file',
-    more: (hidden: number) => `Altri ${hidden} file: restringi la ricerca.`,
+    searchHint: 'Titolo o percorso',
+    count: (found: number, all: number) =>
+      found === all
+        ? `${all.toLocaleString('it-IT')} file`
+        : `${found.toLocaleString('it-IT')} di ${all.toLocaleString('it-IT')} file`,
+    shown: (shown: number) => `ne vedi ${shown}: restringi la ricerca per trovare gli altri`,
     none: 'Nessun file corrisponde.',
     classOf: (path: string) => `A chi si può mostrare ${path}`,
     classes: { interna: 'interna', cliente: 'per il cliente' } as Record<string, string>,

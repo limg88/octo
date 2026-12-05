@@ -228,7 +228,11 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
         {failed && (
           <p className="warning" role="alert">
             {text.openFailed}{' '}
-            <button type="button" className="quiet" onClick={() => path !== null && void open(path, citation.quote)}>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => path !== null && void open(path, citation.quote)}
+            >
               {messages.wait.retry}
             </button>
           </p>

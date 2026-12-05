@@ -1,0 +1,127 @@
+import type { Project } from '@octo/domain'
+import { type ReactNode, useEffect, useState } from 'react'
+import type { OctoApi } from './api.ts'
+import { messages } from './messages.ts'
+import { ProjectRulesView } from './ProjectRulesView.tsx'
+import { ServerEngineView } from './ServerEngineView.tsx'
+import { ServerEvidenceClassView } from './ServerEvidenceClassView.tsx'
+import { ServerSourcesView } from './ServerSourcesView.tsx'
+import { ServerTicketsView } from './ServerTicketsView.tsx'
+import { type ItemAt, useItemAt } from './use-item-at.ts'
+
+const text = messages.serverSettingsParts
+
+/** The parts of the settings of a shared project, by the word that names each in an address. */
+export const SERVER_SETTINGS_PARTS = ['fonti', 'ticket', 'evidenze', 'regole', 'server'] as const
+export type ServerSettingsPart = (typeof SERVER_SETTINGS_PARTS)[number]
+const FIRST: ServerSettingsPart = 'fonti'
+const LABELS: Readonly<Record<ServerSettingsPart, string>> = {
+  fonti: text.sources,
+  ticket: text.tickets,
+  evidenze: text.evidence,
+  regole: text.rules,
+  server: text.server,
+}
+/** Where the arrow keys go from a part: the one before or after it, round the row. */
+const PART_STEPS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowLeft: -1 }
+const tabId = (part: ServerSettingsPart) => `server-settings-part-${part}`
+const panelId = (part: ServerSettingsPart) => `server-settings-panel-${part}`
+
+type Props = ItemAt & { api: OctoApi; project: Project }
+
+/** The parts a person is offered: what their role may see, and what this server answers. */
+function partsFor(api: OctoApi, project: Project): ServerSettingsPart[] {
+  const works = project.role !== 'bu_manager'
+  const offered: Record<ServerSettingsPart, boolean> = {
+    fonti: true,
+    ticket: works,
+    // Who a file may be shown to is said by who owns the project.
+    evidenze: project.role === 'owner',
+    regole: works && api.projectRules !== undefined,
+    server: api.engineSettings !== undefined,
+  }
+  return SERVER_SETTINGS_PARTS.filter((part) => offered[part])
+}
+
+/**
+ * What is set for a shared project, one part at a time: what feeds it and who works on it, its
+ * tickets, what may be shown to the client, its rules; and, apart, what is of the whole server.
+ */
+export function ServerSettings({ api, project, at, onAt }: Props) {
+  const parts = partsFor(api, project)
+  const known = (asked: string | null | undefined): ServerSettingsPart =>
+    parts.find((part) => part === asked) ?? FIRST
+  const [part, setPart] = useState<ServerSettingsPart>(known(at))
+  /** The parts opened so far: each keeps what was typed in it while another is looked at. */
+  const [opened, setOpened] = useState<readonly ServerSettingsPart[]>([part])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another project starts from the part asked.
+  useEffect(() => {
+    setPart(known(at))
+    setOpened([known(at)])
+  }, [project.id])
+  const open = (next: ServerSettingsPart) => {
+    setPart(next)
+    setOpened((seen) => (seen.includes(next) ? seen : [...seen, next]))
+  }
+  // The first part is the section itself: the address names a part only when it is another.
+  useItemAt({ at, onAt }, part === FIRST ? null : part, (item) => open(known(item)))
+
+  const editable = project.role === 'owner' || project.role === 'delegate'
+  const bodies: Record<ServerSettingsPart, () => ReactNode> = {
+    fonti: () => <ServerSourcesView api={api} project={project} />,
+    ticket: () => <ServerTicketsView api={api} project={project} />,
+    evidenze: () => <ServerEvidenceClassView api={api} project={project} />,
+    regole: () => <ProjectRulesView api={api} projectId={project.id} editable={editable} />,
+    server: () => (
+      <>
+        <p className="hint">{text.serverNote}</p>
+        <ServerEngineView api={api} />
+      </>
+    ),
+  }
+
+  return (
+    <div className="server-settings-page">
+      <div className="subtabs" role="tablist" aria-label={text.title}>
+        {parts.map((candidate) => (
+          <button
+            key={candidate}
+            type="button"
+            role="tab"
+            id={tabId(candidate)}
+            aria-controls={panelId(candidate)}
+            aria-selected={part === candidate}
+            tabIndex={part === candidate ? 0 : -1}
+            className={part === candidate ? 'tab tab-selected' : 'tab'}
+            onClick={() => open(candidate)}
+            onKeyDown={(event) => {
+              const step = PART_STEPS[event.key]
+              if (step === undefined) return
+              event.preventDefault()
+              const next = parts[(parts.indexOf(candidate) + step + parts.length) % parts.length]
+              if (next === undefined) return
+              open(next)
+              document.getElementById(tabId(next))?.focus()
+            }}
+          >
+            {LABELS[candidate]}
+          </button>
+        ))}
+      </div>
+      {parts
+        .filter((candidate) => opened.includes(candidate))
+        .map((candidate) => (
+          <div
+            key={candidate}
+            role="tabpanel"
+            id={panelId(candidate)}
+            aria-labelledby={tabId(candidate)}
+            hidden={part !== candidate}
+            className={candidate === FIRST ? undefined : 'server-settings'}
+          >
+            {bodies[candidate]()}
+          </div>
+        ))}
+    </div>
+  )
+}

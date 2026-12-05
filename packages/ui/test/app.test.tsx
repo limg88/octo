@@ -307,11 +307,12 @@ describe('App', () => {
     expect(tabs()).toHaveLength(all)
   })
 
-  it('lays the settings of a shared project in a column of their own, so that none is squeezed out of sight', async () => {
+  it('lays the settings of a shared project in parts, each in a column of its own', async () => {
     const shared = { ...boreale, id: 'server:boreale', folder: '', shared: true }
     const { api } = fakeApi({ listProjects: async () => ok([shared]) })
     render(<App api={api} served={SERVED_BY_SERVER} />)
     fireEvent.click(await screen.findByRole('tab', { name: messages.sourcesTab }))
+    fireEvent.click(await screen.findByRole('tab', { name: messages.serverSettingsParts.tickets }))
 
     const tickets = await screen.findByRole('region', { name: messages.serverTickets.title })
     expect(tickets.closest('.server-settings')).not.toBeNull()

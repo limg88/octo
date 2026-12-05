@@ -4708,9 +4708,71 @@ button.marker[aria-pressed="true"] {
   margin: 20px 24px;
 }
 
-/* The settings follow the sources as one column: the same gap between them as inside. */
-.server-settings {
-  margin-top: -4px;
+/* The parts of the settings of a shared project: one row above the part in view. */
+.server-settings-page > .subtabs {
+  flex-wrap: wrap;
+  margin: 16px 24px 0;
+}
+
+.server-settings-page > [role="tabpanel"] > .hint {
+  margin: 0;
+}
+
+/* Every panel of the settings is laid the same way: title, what it is for, its controls. */
+.server-settings .panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.server-settings .panel > .hint,
+.server-settings .panel .title-row .hint {
+  margin: 0;
+}
+
+/* The rules are a text to read whole: the field is as wide as the panel, its command under it. */
+.server-settings .panel > form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.server-settings .panel > form > textarea {
+  width: 100%;
+  max-width: 760px;
+}
+
+.server-settings .panel > form > .actions {
+  justify-content: flex-start;
+}
+
+/* «Evidenze»: the search as wide as a title, each file by its title with where it is kept. */
+.evidence-search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 420px;
+}
+
+.evidence-row .list-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.evidence-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.evidence-from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evidence-row select {
+  flex: none;
 }
 
 .server-sheet,
@@ -4762,8 +4824,17 @@ button.marker[aria-pressed="true"] {
     margin: 12px;
   }
 
-  .server-settings {
-    margin-top: 4px;
+  .server-settings-page > .subtabs {
+    margin: 12px 12px 0;
+  }
+
+  /* On a phone who a file may be shown to goes under its name, inside the panel. */
+  .evidence-row {
+    flex-wrap: wrap;
+  }
+
+  .evidence-row .list-row-text {
+    flex-basis: 100%;
   }
 
   /* «Deliverable» on a phone: the list in a strip above, the draft as wide as the screen. */

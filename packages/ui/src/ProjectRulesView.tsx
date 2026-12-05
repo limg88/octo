@@ -20,7 +20,6 @@ type Props = {
  * server to respect, in the prompt of each run. On the desktop they are the CLAUDE.md of the folder.
  */
 export function ProjectRulesView({ api, projectId, editable }: Props) {
-  const formId = useId()
   const [rules, setRules] = useState<string | null>(null)
   const [error, setError] = useState<ErrorCode | null>(null)
   const [saved, setSaved] = useState(false)
@@ -50,25 +49,12 @@ export function ProjectRulesView({ api, projectId, editable }: Props) {
 
   return (
     <section className="panel" aria-label={text.title}>
-      <div className="title-row">
-        <div>
-          <h3>{text.title}</h3>
-          <p className="hint">{text.intro}</p>
-        </div>
-        {editable && rules !== null && (
-          <div className="actions">
-            <span className="hint">{saved ? text.saved : ''}</span>
-            <button type="submit" form={formId} className="primary">
-              {text.save}
-            </button>
-          </div>
-        )}
-      </div>
+      <h3>{text.title}</h3>
+      <p className="hint">{text.intro}</p>
       {error && <Failure code={error} />}
       {!editable && <p className="hint">{text.readOnly}</p>}
       {rules !== null && (
         <form
-          id={formId}
           onSubmit={(event) => {
             event.preventDefault()
             void save()
@@ -86,6 +72,17 @@ export function ProjectRulesView({ api, projectId, editable }: Props) {
               setRules(event.target.value)
             }}
           />
+          {/* The command stays under what it saves, not across the panel from it. */}
+          {editable && (
+            <div className="actions">
+              <button type="submit" className="primary">
+                {text.save}
+              </button>
+              <span className="hint" role="status">
+                {saved ? text.saved : ''}
+              </span>
+            </div>
+          )}
         </form>
       )}
     </section>

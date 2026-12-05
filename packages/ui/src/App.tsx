@@ -18,17 +18,13 @@ import { Logo } from './Logo.tsx'
 import { errorText, messages } from './messages.ts'
 import { type SystemNotify, systemNotify } from './notify.ts'
 import { AddProjectDialog, ManageProjectsDialog } from './ProjectDialogs.tsx'
-import { ProjectRulesView } from './ProjectRulesView.tsx'
 import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
 import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
 import { type Addresses, memoryAddresses, placeOf, placePath, placeTitle } from './place.ts'
 import { SectionNav } from './SectionNav.tsx'
-import { ServerEngineView } from './ServerEngineView.tsx'
-import { ServerEvidenceClassView } from './ServerEvidenceClassView.tsx'
+import { ServerSettings } from './ServerSettings.tsx'
 import { ServerSheetView } from './ServerSheetView.tsx'
-import { ServerSourcesView } from './ServerSourcesView.tsx'
-import { ServerTicketsView } from './ServerTicketsView.tsx'
 import { SignIn } from './SignIn.tsx'
 import { type SourceAsked, SourceReader } from './SourceReader.tsx'
 import {
@@ -720,27 +716,7 @@ export function App({
                 </div>
               ))}
             {section === 'sources' && selected.shared && (
-              <>
-                <ServerSourcesView api={api} project={selected} />
-                <div className="server-settings">
-                  {selected.role !== 'bu_manager' && (
-                    <ServerTicketsView api={api} project={selected} />
-                  )}
-                  {/* Who a file may be shown to is said by who owns the project. */}
-                  {selected.role === 'owner' && (
-                    <ServerEvidenceClassView api={api} project={selected} />
-                  )}
-                  {api.projectRules && selected.role !== 'bu_manager' && (
-                    <ProjectRulesView
-                      api={api}
-                      projectId={selected.id}
-                      editable={selected.role === 'owner' || selected.role === 'delegate'}
-                    />
-                  )}
-                  {/* One for the whole server: who may change it is said by the server. */}
-                  {api.engineSettings && <ServerEngineView api={api} />}
-                </div>
-              </>
+              <ServerSettings api={api} project={selected} {...itemOf(selected, 'sources')} />
             )}
             {section === 'sources' && !selected.shared && (
               <ProjectSettings api={api} project={selected} part={settingsPart} />
