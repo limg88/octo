@@ -290,6 +290,13 @@ describe('the API of the server', () => {
     expect(written.statusCode).toBe(404)
   })
 
+  it('gives who comes back from linking a service the way back to the web app', async () => {
+    const back = await call('/links/brainy/callback?state=nessuno&code=c')
+
+    expect(back.statusCode).toBe(400)
+    expect(back.body).toContain('<a href="/">Torna a Octo</a>')
+  })
+
   it('does not start with an operation that names no action', () => {
     const open = buildApp({
       verify: async () => {

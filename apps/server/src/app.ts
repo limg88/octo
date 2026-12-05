@@ -188,8 +188,10 @@ const returnSchema = z.object({
   state: z.string().min(1).max(MAX_PATH_CHARS),
 })
 /** What a person reads in the browser when a sign-in to a service comes back. */
-const returnPage = (words: string): string =>
-  `<!doctype html><html lang="it"><meta charset="utf-8"><title>Octo</title><body style="font-family:system-ui;margin:3rem"><p>${words}</p></body></html>`
+const BACK_TO_WEB = '<p><a href="/">Torna a Octo</a></p>'
+/** The page a service leads back to; with the way back to the web app, when this server serves it. */
+const returnPage = (words: string, web: boolean): string =>
+  `<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Octo</title><body style="font-family:system-ui;margin:3rem"><p>${words}</p>${web ? BACK_TO_WEB : ''}</body></html>`
 const LINK_DONE = 'Collegamento riuscito. Puoi chiudere questa scheda e tornare a Octo.'
 const LINK_FAILED =
   'Il collegamento non è riuscito. Torna a Octo e riprova da «Impostazioni» del progetto.'
@@ -894,7 +896,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply
       .status(done ? OK : BAD_REQUEST)
       .type('text/html; charset=utf-8')
-      .send(returnPage(done ? LINK_DONE : LINK_FAILED))
+      .send(returnPage(done ? LINK_DONE : LINK_FAILED, deps.webFolder !== null))
   })
 
   // The one thing Octo changes in a tracker beside creating tickets: the state of a ticket of the

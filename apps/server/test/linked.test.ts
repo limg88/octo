@@ -197,7 +197,10 @@ describe('Brainy for a shared project, through the server', () => {
     // sign-in it is, the cookie that it is the same browser.
     const back = await back$(sent.state, started.cookie)
     expect(back.status).toBe(200)
-    expect(await back.text()).toContain('Collegamento riuscito')
+    const page = await back.text()
+    expect(page).toContain('Collegamento riuscito')
+    // This server serves no web app: there is nowhere of its own to lead back to.
+    expect(page).not.toContain('href')
 
     const [row] = await links()
     expect(row).toMatchObject({ service: 'brainy', person_id: PAOLA.id, linked: true })
