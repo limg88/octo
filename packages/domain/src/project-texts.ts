@@ -1,4 +1,5 @@
-import { EXTRACTED_TEXT_FOLDER } from './extracted-document.ts'
+import { EXTRACTED_TEXT_FOLDER, OCTO_FOLDER } from './extracted-document.ts'
+import { PAGE_SOURCE_KINDS, PULL_SOURCE_KINDS } from './feed.ts'
 import { parseMailDocument } from './mail/document.ts'
 import { MEETING_REPORT_FILE, MEETING_TRANSCRIPT_FILE, MEETINGS_FOLDER } from './meetings/model.ts'
 import { isUncitablePath } from './question.ts'
@@ -6,10 +7,11 @@ import type { EvidenceClass } from './run-reach.ts'
 
 /**
  * What the server keeps of a project as text, in place of the files of its folder: mails, the
- * reports and the transcripts of meetings, the text of documents. Searched, read and cited
- * through the tools of a run, never as files.
+ * reports and the transcripts of meetings, the text of documents, and the records its sources
+ * delivered (the tickets of a tracker, the pages of a wiki). Searched, read and cited through the
+ * tools of a run, never as files.
  */
-export const TEXT_KINDS = ['mail', 'meeting', 'transcript', 'document'] as const
+export const TEXT_KINDS = ['mail', 'meeting', 'transcript', 'document', 'record'] as const
 export type TextKind = (typeof TEXT_KINDS)[number]
 
 /** A range of pages, or of seconds of a recording. */
@@ -47,7 +49,10 @@ export type StoredText = ProjectText & { revision: number }
 /** What a file of a project folder is as a text of the server; why not, when it is none. */
 export type FileText =
   | { kind: 'text'; text: Omit<ProjectText, 'class' | 'url'>; passages: TextPassage[] }
-  | { kind: 'skipped'; reason: 'uncitable' | 'not_text' | 'meeting_meta' | 'not_known' }
+  | {
+      kind: 'skipped'
+      reason: 'uncitable' | 'not_text' | 'meeting_meta' | 'company_data' | 'not_known'
+    }
 
 /** The longest passage: what one search gives back stays small enough for a run. */
 export const MAX_PASSAGE_CHARS = 4000
@@ -97,13 +102,68 @@ export function pagedPassages(text: string): TextPassage[] {
   return passages
 }
 
+const CARD_LINE = /^([A-Za-z]+): (.+)$/
+
+/** The words of the card Octo writes before a delivery, by name; those that are not words are left. */
+function cardOf(content: string): Map<string, string> {
+  const fields = new Map<string, string>()
+  const card = FRONT_MATTER.exec(content)?.[0] ?? ''
+  for (const line of card.split('\n')) {
+    const found = CARD_LINE.exec(line)
+    if (!found) continue
+    try {
+      const value: unknown = JSON.parse(found[2] as string)
+      if (typeof value === 'string' || typeof value === 'number') {
+        fields.set(found[1] as string, String(value))
+      }
+    } catch {
+      // A line that is not JSON says nothing of the delivery.
+    }
+  }
+  return fields
+}
+
+/** The systems whose deliveries are texts of a run: trackers and wikis, never the company system. */
+const RECORD_SYSTEMS: readonly string[] = [...PULL_SOURCE_KINDS, ...PAGE_SOURCE_KINDS]
+
+/**
+ * What a source of the project delivered, from the card Octo wrote before it: a ticket or a page
+ * is a record; what the company system published is left out, since its figures (and what people
+ * cost) reach a run only through the tools that tell them. Null: the file is no delivery.
+ */
+function deliveryOf(path: string, content: string): FileText | null {
+  const header = cardOf(content)
+  const system = header.get('system')
+  if (!header.has('octobrief') || system === undefined) return null
+  if (!RECORD_SYSTEMS.includes(system)) return { kind: 'skipped', reason: 'company_data' }
+  const body = content.replace(FRONT_MATTER, '')
+  const at = header.get('originAt') ?? ''
+  return {
+    kind: 'text',
+    text: {
+      kind: 'record',
+      id: path,
+      title: header.get('title') || titleOf(body, nameOf(path)),
+      at: Number.isNaN(Date.parse(at)) ? null : at,
+      path,
+      meta: {
+        system,
+        externalId: header.get('externalId') ?? '',
+        url: header.get('url') ?? '',
+      },
+    },
+    passages: chunkText(body),
+  }
+}
+
 const nameOf = (path: string): string => path.split('/').at(-1) ?? path
 const titleOf = (text: string, fallback: string): string =>
   /^#\s+(.+)$/m.exec(text)?.[1]?.trim() || fallback
 
 /**
  * What a file of the folder is as a text: a mail, the report or the transcript of a meeting, the
- * text of a document. What is never a source stays out, as on the desktop.
+ * text of a document, a record of a source, a note of the PM. What is never a source stays out,
+ * as on the desktop.
  */
 export function textOfFile(path: string, content: string): FileText {
   if (isUncitablePath(path)) return { kind: 'skipped', reason: 'uncitable' }
@@ -154,6 +214,23 @@ export function textOfFile(path: string, content: string): FileText {
         },
       },
       passages: chunkText(content.replace(FRONT_MATTER, '')),
+    }
+  }
+  const delivery = deliveryOf(path, content)
+  if (delivery) return delivery
+  // What the PM keeps in the folder beside what Octo wrote: a note is a document of the project.
+  if (!path.startsWith(`${OCTO_FOLDER}/`)) {
+    return {
+      kind: 'text',
+      text: {
+        kind: 'document',
+        id: path,
+        title: titleOf(content, nameOf(path)),
+        at: null,
+        path,
+        meta: {},
+      },
+      passages: pagedPassages(content),
     }
   }
   return { kind: 'skipped', reason: 'not_known' }

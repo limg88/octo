@@ -19,6 +19,7 @@ import {
   READ_DOCUMENT_TOOL,
   READ_MAIL_TOOL,
   SEARCH_MAIL_TOOL,
+  SEARCH_RECORDS_TOOL,
   SEARCH_TEXTS_TOOL,
   TICKET_HISTORY_TOOL,
 } from '../src/index.ts'
@@ -161,6 +162,7 @@ describe('the tools of the desk of the server', () => {
       SEARCH_MAIL_TOOL,
       READ_MAIL_TOOL,
       SEARCH_TEXTS_TOOL,
+      SEARCH_RECORDS_TOOL,
       READ_DOCUMENT_TOOL,
       TICKET_HISTORY_TOOL,
       ECONOMICS_TOOL,
@@ -268,6 +270,40 @@ describe('the tools of the desk of the server', () => {
     expect(later).toContain('parts 21-25 of 25')
     expect(run.register).toHaveLength(15)
     expect(await read.call({ document, from: 26 })).toMatch(/no text on parts 26-35: it has 25/)
+  })
+
+  it('finds the tickets and the wiki pages the sources delivered, apart from the documents', async () => {
+    const texts = createMemoryTexts()
+    const ticket: ProjectText = {
+      ...base,
+      kind: 'record',
+      id: '_octo/fonti/ADO/45235.md',
+      title: 'US 45102 | Curva di regressione',
+      class: 'interna',
+      path: '_octo/fonti/ADO/45235.md',
+      meta: { system: 'ado', externalId: '45235', url: 'https://tracker.example/45235' },
+    }
+    await texts.put('aurora', ticket, [passage('# US 45102\n\n- state: Design')])
+    const run = runOf()
+    const tools = createDeskTools({ ...(await deps()), texts }).for(run)
+    const found = await toolNamed(tools, SEARCH_RECORDS_TOOL).call({ question: 'US 45102 state' })
+    expect(found).toContain('## record:_octo/fonti/ADO/45235.md')
+    expect(found).toContain('state: Design')
+    expect(await toolNamed(tools, SEARCH_TEXTS_TOOL).call({ question: 'US 45102 state' })).toMatch(
+      /^No document/,
+    )
+    const read = await toolNamed(tools, READ_DOCUMENT_TOOL).call({
+      document: 'record:_octo/fonti/ADO/45235.md',
+    })
+    expect(read).toContain('state: Design')
+    expect(
+      run.register.every(({ document }) => document === 'record:_octo/fonti/ADO/45235.md'),
+    ).toBe(true)
+    const kept = runOf({ unsendable: ['_octo/fonti/ADO'] })
+    const outside = createDeskTools({ ...(await deps()), texts }).for(kept)
+    expect(await toolNamed(outside, SEARCH_RECORDS_TOOL).call({ question: 'US 45102' })).toMatch(
+      /^No ticket/,
+    )
   })
 
   it('reads a mail whole, with what is said of it', async () => {

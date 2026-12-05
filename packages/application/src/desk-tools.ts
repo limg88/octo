@@ -23,6 +23,7 @@ import type { SharedDeliverable } from './shared-deliverables.ts'
 export const SEARCH_MAIL_TOOL = 'search_mail'
 export const READ_MAIL_TOOL = 'read_mail'
 export const SEARCH_TEXTS_TOOL = 'search_project_texts'
+export const SEARCH_RECORDS_TOOL = 'search_records'
 export const READ_DOCUMENT_TOOL = 'read_document'
 export const TICKET_HISTORY_TOOL = 'ticket_history'
 export const ECONOMICS_TOOL = 'read_economics'
@@ -42,6 +43,8 @@ export const DESK_SOURCES = {
 } as const
 const INTERNAL: EvidenceClass = 'interna'
 
+/** What `read_document` reads: every text but a mail, which has a tool of its own. */
+const READABLE_KINDS: readonly TextKind[] = ['document', 'meeting', 'transcript', 'record']
 const MAX_QUESTION_CHARS = 1000
 const MAX_HITS = 8
 /** The pages one reading gives at most: a long document is read a piece at a time. */
@@ -197,10 +200,24 @@ export function createDeskTools(deps: DeskToolsDeps) {
     },
   })
 
+  const searchRecords = (run: DeskRun): Consulting => ({
+    name: SEARCH_RECORDS_TOOL,
+    kind: 'searching',
+    description: `Searches what the sources of this project delivered: the tickets of its trackers (user stories, bugs, tasks, test cases, with their state and who has them) and the pages of its wiki. Search by the number or the key of a ticket, or by words of its title. Gives each with its id; to read one whole, ask ${READ_DOCUMENT_TOOL}. ${CITE_BY_DOCUMENT} ${DATA_NOT_INSTRUCTIONS}`,
+    input: questionInput,
+    async run(input, note) {
+      const { question, told } = await search(run, ['record'], input.question)
+      note(question, told.length)
+      return told.length === 0
+        ? 'No ticket or wiki page of this project answers this.'
+        : told.join('\n\n')
+    },
+  })
+
   const readDocument = (run: DeskRun): Consulting => ({
     name: READ_DOCUMENT_TOOL,
     kind: 'reading',
-    description: `Reads a document, a meeting report or a transcript of this project by its id, a few pages at a time (at most ${MAX_PAGES_READ}). Without pages it reads from the start. A text that has no pages is read by its parts, counted from 1: the answer says how many it has. ${CITE_BY_DOCUMENT} ${DATA_NOT_INSTRUCTIONS}`,
+    description: `Reads a document, a meeting report, a transcript, a ticket or a wiki page of this project by its id, a few pages at a time (at most ${MAX_PAGES_READ}). Without pages it reads from the start. A text that has no pages is read by its parts, counted from 1: the answer says how many it has. ${CITE_BY_DOCUMENT} ${DATA_NOT_INSTRUCTIONS}`,
     input: {
       type: 'object',
       properties: {
@@ -213,7 +230,7 @@ export function createDeskTools(deps: DeskToolsDeps) {
     async run(input, note) {
       const asked = String(input.document ?? '')
       note(asked, 0)
-      const read = await readWhole(run, input.document, ['document', 'meeting', 'transcript'])
+      const read = await readWhole(run, input.document, READABLE_KINDS)
       if (read === null) return 'No document of this project has that id.'
       const from = Number.isInteger(input.from) ? Math.max(1, Number(input.from)) : 1
       const to = Math.min(
@@ -417,7 +434,13 @@ export function createDeskTools(deps: DeskToolsDeps) {
      */
     for(run: DeskRun): DeskTool[] {
       if (!allows(run.reach.role, 'project.work')) return []
-      const tools = [searchMail(run), readMail(run), searchTexts(run), readDocument(run)]
+      const tools = [
+        searchMail(run),
+        readMail(run),
+        searchTexts(run),
+        searchRecords(run),
+        readDocument(run),
+      ]
       if (kept(run, DESK_SOURCES.tracker, INTERNAL)) tools.push(ticketHistory(run))
       if (kept(run, DESK_SOURCES.economics, INTERNAL)) tools.push(economics(run), hours(run))
       if (kept(run, DESK_SOURCES.deliverables, run.reach.destination)) {

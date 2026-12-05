@@ -177,11 +177,11 @@ describe('the texts the readings of the server write', () => {
     const folder = inner()
     const writer = mirror.writer(folder)
     await writer.write('/dati/projects/aurora', REPORT, '# Kickoff\n\nCollaudo.')
-    await writer.write('/dati/projects/aurora', 'wiki/note.md', 'appunti')
+    await writer.write('/dati/projects/aurora', '_octo/progetto/scheda.md', 'appunti')
     await writer.write('/altrove', REPORT, '# Altro')
     await writer.writeBytes('/dati/projects/aurora', 'out.docx', new Uint8Array())
     await writer.claim('/dati/projects/aurora')
-    expect(folder.written).toEqual([REPORT, 'wiki/note.md', REPORT, 'out.docx'])
+    expect(folder.written).toEqual([REPORT, '_octo/progetto/scheda.md', REPORT, 'out.docx'])
     expect(texts.all().map(({ text }) => [text.kind, text.id, text.class])).toEqual([
       ['meeting', '2026-11-10_kickoff_1a2b', 'cliente'],
     ])

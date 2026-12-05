@@ -26,6 +26,22 @@ id: "<m-1@cliente.example>"
 Confermiamo la penale dello 0,5% per settimana.
 `
 
+const TICKET = `---
+octobrief: 1
+system: "ado"
+type: "record"
+externalId: "45235"
+version: "2"
+title: "US 45102 | Curva di regressione"
+originAt: "2026-11-23T14:32:20.913Z"
+url: "https://tracker.example/45235"
+people: [{"displayName":"Anna Bianchi","email":"anna@example.test"}]
+---
+# US 45102 | Curva di regressione
+
+- state: Design
+`
+
 describe('the texts of a project, from the files of its folder', () => {
   it('reads a mail with its sender and its day', () => {
     const found = textOfFile('posta/2026-11/2026-11-20_0930_penali.md', MAIL)
@@ -94,7 +110,54 @@ describe('the texts of a project, from the files of its folder', () => {
       reason: 'uncitable',
     })
     expect(textOfFile('contratti/aurora.pdf', 'x')).toEqual({ kind: 'skipped', reason: 'not_text' })
-    expect(textOfFile('wiki/note.md', 'appunti')).toEqual({ kind: 'skipped', reason: 'not_known' })
+    expect(textOfFile('_octo/progetto/scheda.md', 'appunti')).toEqual({
+      kind: 'skipped',
+      reason: 'not_known',
+    })
+  })
+
+  it('reads a ticket of a tracker and a page of a wiki as records, with where they open', () => {
+    const found = textOfFile('_octo/fonti/ADO/45235-dce98b24.md', TICKET)
+    expect(found).toMatchObject({
+      kind: 'text',
+      text: {
+        kind: 'record',
+        id: '_octo/fonti/ADO/45235-dce98b24.md',
+        title: 'US 45102 | Curva di regressione',
+        at: '2026-11-23T14:32:20.913Z',
+        meta: { system: 'ado', externalId: '45235', url: 'https://tracker.example/45235' },
+      },
+    })
+    if (found.kind !== 'text') throw new Error('not a text')
+    expect(found.passages[0]?.text).toMatch(
+      /^# US 45102 \| Curva di regressione\n\n- state: Design/,
+    )
+    expect(
+      textOfFile('_octo/fonti/Wiki/pfx.md', TICKET.replace('"ado"', '"confluence"')),
+    ).toMatchObject({ kind: 'text', text: { kind: 'record', meta: { system: 'confluence' } } })
+  })
+
+  it('leaves out what the company system published: its figures are never a text', () => {
+    expect(textOfFile('_octo/fonti/NetSuite/ore.md', TICKET.replace('"ado"', '"dwsi"'))).toEqual({
+      kind: 'skipped',
+      reason: 'company_data',
+    })
+  })
+
+  it('reads a note the PM keeps in the folder as a document named by its file', () => {
+    const found = textOfFile(
+      'Meetings/2026-10-26 - Sprint Planning/note.md',
+      '# Sprint 28\n\nSi parte lunedì.',
+    )
+    expect(found).toMatchObject({
+      kind: 'text',
+      text: {
+        kind: 'document',
+        id: 'Meetings/2026-10-26 - Sprint Planning/note.md',
+        title: 'Sprint 28',
+        at: null,
+      },
+    })
   })
 })
 

@@ -21,8 +21,9 @@ export const documentAnswerSchema = z.object({
 
 export const ASK_TOOLS_PROMPT = `You answer a Project Manager's question about one project.
 You read the project only through the tools you are given: they search and read its mails, its
-documents page by page, the reports and transcripts of its meetings, and, when you have them, its
-tracker, its economics and its deliverables. Call as many as you need, one question at a time.
+documents page by page, the reports and transcripts of its meetings, the tickets of its trackers and
+the pages of its wiki, and, when you have them, the history of its tickets, its economics and its
+deliverables. Call as many as you need, one question at a time.
 
 How to look:
 - Search first with the key terms of the question (names, codes, order numbers), then read the
