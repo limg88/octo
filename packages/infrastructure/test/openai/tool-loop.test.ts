@@ -197,7 +197,13 @@ describe('the loop of tools on an OpenAI-compatible server', () => {
     expect(output.text).toBe('in forma')
     // The choice is left to the model by saying nothing: a strict server refuses what it need not read.
     expect(sent(0).tool_choice).toBeUndefined()
-    expect(sent(1).tool_choice).toEqual({ type: 'function', function: { name: FINAL_ANSWER_TOOL } })
+    // Asked in words, in the same request as before: nothing a server may refuse or not read.
+    expect(sent(1).tool_choice).toBeUndefined()
+    expect(sent(1).tools).toEqual(sent(0).tools)
+    expect(sent(1).messages.at(-1)).toEqual({
+      role: 'user',
+      content: `Give your answer now, by calling ${FINAL_ANSWER_TOOL}.`,
+    })
   })
 
   it('repairs an answer out of shape once, then gives up', async () => {
@@ -308,10 +314,13 @@ describe('the loop of tools on an OpenAI-compatible server', () => {
         tier: 'standard',
       }),
     ).rejects.toMatchObject({ code: 'agent_failed' })
-    expect(sent(MAX_TOOL_ROUNDS - 1).tool_choice).toEqual({
-      type: 'function',
-      function: { name: FINAL_ANSWER_TOOL },
-    })
+    // The last request is the same as the others, and what it read last says it is the last.
+    const last = sent(MAX_TOOL_ROUNDS - 1)
+    expect(last.tool_choice).toBeUndefined()
+    expect(last.tools).toEqual(sent(0).tools)
+    expect(last.messages.at(-1)?.content).toMatch(/found it\n\n\[This was the last reading/)
+    // Only in what is sent: the request before it carries no such line.
+    expect(JSON.stringify(sent(MAX_TOOL_ROUNDS - 2).messages)).not.toContain('last reading')
   })
 
   it('cuts what a tool gives back to its share of the window', async () => {
@@ -469,37 +478,19 @@ describe('caps and costs', () => {
     expect(told).toEqual([])
   })
 
-  it('asks again without tool_choice when the server refuses it, and never sends it again', async () => {
-    const refused = {
-      status: 400,
-      body: { error: { message: 'Parametro non supportato: tool_choice' } },
-    }
-    const config = await engine([
-      writes('la risposta in prosa'),
-      refused,
-      callsTool(FINAL_ANSWER_TOOL, { text: 'ciao' }),
-      callsTool(FINAL_ANSWER_TOOL, { text: 'ciao', n: 1 }),
-    ])
-    const output = await runTools(config, {
-      input: 'q',
-      systemPrompt: 's',
-      schema,
-      tools: [],
-      tier: 'standard',
-    })
-    expect(output).toEqual({ text: 'ciao', n: 1 })
-    expect(sent(1).tool_choice).toBeDefined()
-    expect(sent(2).tool_choice).toBeUndefined()
-    expect(sent(2).messages).toEqual(sent(1).messages)
-    expect(sent(3).tool_choice).toBeUndefined()
-  })
-
-  it('fails on a request the server refuses for another reason', async () => {
-    const config = await engine([{ status: 400, body: { error: { message: 'no' } } }])
+  it('gives up on a model that writes again once asked to answer in shape', async () => {
+    const config = await engine([writes('prosa'), writes('ancora prosa'), writes('mai letta')])
     await expect(
       runTools(config, { input: 'q', systemPrompt: 's', schema, tools: [], tier: 'standard' }),
-    ).rejects.toMatchObject({ code: 'agent_failed' })
-    expect(fake?.requests).toHaveLength(1)
+    ).rejects.toMatchObject({ code: 'agent_output_invalid' })
+    expect(fake?.requests).toHaveLength(2)
+  })
+
+  it('sends no credential to a server that asks for none', async () => {
+    fake = await startFakeOpenAi({ script: [], models: ['small'] })
+    const client = createChatClient({ baseUrl: fake.url, apiKey: null })
+    expect(await client.models()).toEqual(['small'])
+    expect(fake.requests[0]?.auth).toBe('')
   })
 
   it('never sends back an answer of the model that says nothing and calls nothing', async () => {

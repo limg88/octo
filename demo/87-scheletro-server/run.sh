@@ -22,6 +22,7 @@ if [ "${1:-}" = "--compose" ]; then
   export OCTO_PUBLISHED_ADDRESS=127.0.0.1:8087
   # Not a credential: no question is asked here, so no provider is called.
   export OCTO_LLM_API_KEY=demo-nessun-provider
+  export OCTO_LLM_BASE_URL=http://127.0.0.1:9/v1
   trap 'docker compose -f deploy/compose.yml down --volumes >/dev/null 2>&1' EXIT
   docker compose -f deploy/compose.yml up -d --build --wait
   echo "GET http://127.0.0.1:8087/health -> $(curl -s http://127.0.0.1:8087/health)"

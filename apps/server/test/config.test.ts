@@ -131,10 +131,21 @@ describe('the configuration of the worker', () => {
     })
   })
 
-  it('does not start without the credential of the provider, and never says a value', () => {
-    expect(() => workerConfigOf({ ...WORKER, OCTO_LLM_API_KEY: '' })).toThrow(
-      'The worker is not configured: check OCTO_LLM_API_KEY',
-    )
+  it('reaches a gateway with the token of a subscription, or with no credential at all', () => {
+    const { OCTO_LLM_API_KEY: _key, ...bare } = WORKER
+    expect(workerConfigOf(bare).provider).toEqual({ apiKey: null, baseUrl: null })
+    const seat = { ...bare, OCTO_LLM_OAUTH_TOKEN: 'token-dell-abbonamento' }
+    expect(workerConfigOf(seat).provider.apiKey).toBe('token-dell-abbonamento')
+    // A key paid by use comes first: the token of a person is the fallback, never the default.
+    expect(workerConfigOf({ ...seat, OCTO_LLM_API_KEY: 'chiave' }).provider.apiKey).toBe('chiave')
+    expect(
+      serverConfigOf({ ...ENV, ...seat, OCTO_LLM_BASE_URL: 'http://127.0.0.1:8080/v1' }).engine
+        .provider,
+    ).toEqual({ apiKey: 'token-dell-abbonamento', baseUrl: 'http://127.0.0.1:8080/v1' })
+    expect(
+      serverConfigOf({ ...ENV, OCTO_LLM_BASE_URL: 'http://127.0.0.1:8080/v1' }).engine.provider,
+    ).toEqual({ apiKey: null, baseUrl: 'http://127.0.0.1:8080/v1' })
+    expect(serverConfigOf({ ...ENV, OCTO_LLM_API_KEY: 'chiave' }).engine.provider).toBeNull()
   })
 
   it('takes the main key of the credentials and the hours of the readings', () => {

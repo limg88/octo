@@ -63,17 +63,24 @@ Sessione di verifica dopo la chiusura del piano. DEEM è stato letto dalla sua c
 - Demo 120 (`bash demo/120-ticket-e-note-sul-banco/run.sh`).
 - Il server di prova: `node deploy/prove/brainy-galley.ts [--worker] --import <cartella> <nome>` importa una cartella vera nel suo database, con tetto di 20 $ e la persona di prova tra chi può scegliere il modello.
 
-### Il gateway llm-api (5/12/2026, letto e non provato)
-Il fornitore con cui l'abbonamento Claude si può usare è il gateway `llm-api` (`~/dev/llm-api`, `limg88/llm-api` a `31bfea4`), che lancia la CLI ufficiale con il login dell'utente. Non era in ascolto: l'adattatore è stato confrontato con il suo contratto letto dal sorgente (`src/contract.js`, `src/tool-contract.js`, `docs/PROTOCOL.md`, `docs/MCP-BRIDGE.md`), **senza alcuna chiamata**.
+### Il fornitore come lo usa arvel (5/12/2026, letto e non provato)
+Riferimento: `brainy-org/arvel` a `3cb7e58` (`crates/llm-api`, `docs/decisions/2026-10-31-same-request-on-the-last-round.md`) e il gateway che arvel usa, `brainy-org/llm-api` a `d101f3b` (Go). **Nessuna chiamata fatta:** l'adattatore è stato allineato leggendo i due sorgenti.
 
-Corretto nell'adattatore, con il test prima:
-- Il gateway rifiuta con 400 ogni campo che non conosce, e `tool_choice` non è tra quelli: ogni richiesta di Octo sarebbe fallita. Ora `tool_choice` non si manda quando la scelta è del modello; quando si impone `final_answer` e il server rifiuta la richiesta (400), la si ripete una volta senza e per il resto della corsa si chiede solo a parole.
-- Una risposta del modello senza testo e senza chiamate non viene più rimandata nella storia (`content: null` senza `tool_calls` è rifiutato).
+Che cosa fa arvel, e che cosa è cambiato in Octo (ogni punto con il test scritto prima):
+- **La credenziale.** llm-api, avviato con `CREDENTIAL_PER_REQUEST=1`, prende il Bearer della richiesta come credenziale di chi chiama: un token `sk-ant-oat…` fatto con `claude setup-token`, oppure una chiave API; e lancia la CLI ufficiale con quella. Senza `-api-key` non chiede alcun Bearer. Arvel manda il Bearer solo se ha una chiave. In Octo: `OCTO_LLM_OAUTH_TOKEN` è ora letto da server e worker ed è mandato come Bearer quando `OCTO_LLM_API_KEY` manca; senza nessuno dei due non si manda alcun Bearer. Basta l'indirizzo (`OCTO_LLM_BASE_URL`) perché il motore sia configurato. Il token non si manda mai direttamente ad Anthropic: va solo all'indirizzo scritto in configurazione.
+- **Mai `tool_choice`, e la stessa richiesta a ogni giro.** Arvel non lo manda: llm-api tiene pronto un processo per la stessa riga di comando, funzioni comprese, e con `tool_choice` lo perde; in più, senza funzioni il modello imitava le chiamate come testo. In Octo `tool_choice` non esiste più nel client: quando il modello scrive invece di rispondere, `final_answer` gli è chiesta a parole una volta (poi `agent_output_invalid`); all'ultimo giro l'ultima uscita di uno strumento porta, solo in ciò che si manda, una riga che dice che non si leggerà altro. La ripetizione su 400 scritta la mattina è stata tolta: non serve più.
+- **Il controllo «il server serve questo modello».** Come `serves` di arvel: un modello vale se è nell'elenco o se lo è il nome prima della `/` (`claude/sonnet`), e un fornitore che non elenca nulla è creduto sulla parola.
+- **Il compose.** Il server non riceveva né l'indirizzo del fornitore né `OCTO_ENGINE_ADMINS`: in un deploy vero «Modello del server» non si poteva salvare e il motore non avrebbe mai avuto un modello. Ora `deploy/compose.yml` li passa a server e worker, e `OCTO_LLM_BASE_URL` è obbligatorio.
 
-Da sapere per la prova, non verificato:
-- A Octo servono `OCTO_LLM_BASE_URL=http://127.0.0.1:8080/v1` e, come `OCTO_LLM_API_KEY`, il token di un'app del gateway. `OCTO_LLM_OAUTH_TOKEN` a Octo non serve e al gateway non va mandato: il login lo usa la CLI.
-- Gli strumenti sono serviti solo dagli alias `claude/sonnet-tools` e `claude/haiku-tools` (backend `claude-mcp-seat`), che nella configurazione locale sono concessi alla sola app `octobrief` e sono rifiutati in produzione.
-- Su quegli alias `reasoning_effort` è rifiutato: in «Modello del server» il ragionamento va lasciato «Non indicato».
-- Limiti del gateway più stretti di quelli di Octo: 8 generazioni per conversazione (`mcp.maxNativeTurns`, al più 32) contro 24 giri; 90 secondi per richiesta contro 180; una richiesta alla volta (`maxConcurrency` 1) contro due corse; corpo di 1 MiB. Una domanda che legge molte fonti può fermarsi con `mcp_generation_limit`.
-- L'uscita predefinita è di 4.096 token (`defaultMaxOutputTokens`): Octo non manda `max_tokens`, quindi una risposta lunga o la bozza di un deliverable può essere tagliata.
+Per la prova con l'abbonamento, da avviare a mano: `CREDENTIAL_PER_REQUEST=1 ./llm-api -addr 127.0.0.1:8080` (gateway `brainy-org/llm-api`), poi in `.env.local` `OCTO_LLM_BASE_URL=http://127.0.0.1:8080/v1`; `OCTO_LLM_OAUTH_TOKEN` c'è già. Modelli: `claude/sonnet`, `claude/haiku`, `claude/opus`.
 
+Non allineato ad arvel, e perché:
+- **Formato Responses e sonda del formato**: Octo parla solo Chat Completions, che llm-api serve.
+- **Streaming**: arvel lo usa per la voce; Octo aspetta la risposta intera, con 3 minuti per richiesta. Una bozza lunga attraverso la CLI può superarli: da misurare.
+- **Tetti di arvel sulla storia** (tre giri di strumenti tenuti, 32.000 caratteri): Octo tiene i suoi, calcolati dalla finestra.
+- llm-api ignora `max_tokens` e non dà il costo: una corsa attraverso il gateway si conta a prenotazione, salvo mettere il modello nel listino.
+
+Da decidere, non tecnico: `architettura-server.md` dice che l'abbonamento di una persona non è utilizzabile da un server. Per una prova in locale con il proprio abbonamento la scelta è di chi lo possiede; per il server condiviso resta da verificare sul contratto.
+
+### Il gateway locale `~/dev/llm-api` (5/12/2026, letto e non provato)
+È un altro gateway (`limg88/llm-api`, Node, `31bfea4`), più stretto di quello di arvel: non accetta il token dell'abbonamento come Bearer (usa il login della CLI e un token per app), serve gli strumenti solo dagli alias `claude/sonnet-tools` e `claude/haiku-tools`, concessi alla sola app `octobrief`, rifiuta `reasoning_effort` su quegli alias, e ha 8 generazioni per conversazione, 90 secondi per richiesta e 4.096 token di uscita predefiniti. Dopo l'allineamento ad arvel Octo non gli manda più campi che rifiuta, ma con questi limiti una domanda che legge molte fonti può fermarsi.

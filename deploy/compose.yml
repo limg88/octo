@@ -59,6 +59,12 @@ services:
       # The same budget the worker counts with: the server refuses a question over the cap.
       OCTO_LLM_MONTHLY_CAP_USD: ${OCTO_LLM_MONTHLY_CAP_USD:-}
       OCTO_LLM_RESERVATION_USD: ${OCTO_LLM_RESERVATION_USD:-}
+      # The provider, asked here only for the models it serves, and who may choose among them on
+      # «Modello del server»: without the address and an admin the engine never has a model.
+      OCTO_LLM_BASE_URL: ${OCTO_LLM_BASE_URL:?set OCTO_LLM_BASE_URL}
+      OCTO_LLM_API_KEY: ${OCTO_LLM_API_KEY:-}
+      OCTO_LLM_OAUTH_TOKEN: ${OCTO_LLM_OAUTH_TOKEN:-}
+      OCTO_ENGINE_ADMINS: ${OCTO_ENGINE_ADMINS:-}
       # The main key of the credentials of the sources: the server seals them, the worker opens
       # them. Without it nobody can give a credential and no source is read.
       OCTO_MASTER_KEY: ${OCTO_MASTER_KEY:-}
@@ -93,8 +99,9 @@ services:
       OCTO_S3_URL: http://objects:8333
       OCTO_S3_ACCESS_KEY: ${OCTO_S3_ACCESS_KEY:-octo}
       OCTO_S3_SECRET_KEY: ${OCTO_S3_SECRET_KEY}
-      OCTO_LLM_API_KEY: ${OCTO_LLM_API_KEY:?set OCTO_LLM_API_KEY}
-      OCTO_LLM_BASE_URL: ${OCTO_LLM_BASE_URL:-}
+      OCTO_LLM_BASE_URL: ${OCTO_LLM_BASE_URL:?set OCTO_LLM_BASE_URL}
+      OCTO_LLM_API_KEY: ${OCTO_LLM_API_KEY:-}
+      OCTO_LLM_OAUTH_TOKEN: ${OCTO_LLM_OAUTH_TOKEN:-}
       OCTO_LLM_MONTHLY_CAP_USD: ${OCTO_LLM_MONTHLY_CAP_USD:-}
       OCTO_LLM_RESERVATION_USD: ${OCTO_LLM_RESERVATION_USD:-}
       OCTO_RUN_CONCURRENCY: ${OCTO_RUN_CONCURRENCY:-}

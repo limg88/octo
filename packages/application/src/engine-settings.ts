@@ -44,11 +44,23 @@ export type EngineSettingsDeps = {
 export type EngineSettingsCase = {
   view(person: Identity): Promise<EngineSettingsView>
   /**
-   * Keeps the settings sent once they hold and the provider serves every model they name.
+   * Keeps the settings sent once they hold and the provider serves every model they name
+   * (`offers`).
    * Throws `access_denied`, `engine_settings_invalid`, `engine_not_configured` or
    * `engine_model_not_served`.
    */
   save(person: Identity, sent: unknown): Promise<EngineSettingsView>
+}
+
+/**
+ * Whether a provider that lists these models serves this one: it is in the list, or the name
+ * before its `/` is (a gateway lists `claude` and routes `claude/<model>` past its list). A
+ * provider that lists nothing is taken on its word.
+ */
+function offers(listed: readonly string[], model: string): boolean {
+  if (listed.length === 0 || listed.includes(model)) return true
+  const slash = model.indexOf('/')
+  return slash > 0 && listed.includes(model.slice(0, slash))
 }
 
 export function createEngineSettings(deps: EngineSettingsDeps): EngineSettingsCase {
@@ -78,7 +90,7 @@ export function createEngineSettings(deps: EngineSettingsDeps): EngineSettingsCa
       const settings = cleanEngineSettings(sent)
       const { models, reachable } = await served()
       if (!reachable) throw new DomainError('engine_not_configured')
-      const missing = modelsNamed(settings).filter((model) => !models.includes(model))
+      const missing = modelsNamed(settings).filter((model) => !offers(models, model))
       if (missing.length > 0) throw new DomainError('engine_model_not_served', missing.join(', '))
       await deps.store.save(settings, person)
       return view(person)

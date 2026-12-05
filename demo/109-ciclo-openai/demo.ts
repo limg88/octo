@@ -27,7 +27,7 @@ const fake = await startFakeOpenAi({
   ],
 })
 
-type SentBody = { model?: string; tool_choice?: { function?: { name?: string } } | string }
+type SentBody = { model?: string; tool_choice?: unknown }
 
 try {
   step('Il server finto e i suoi modelli')
@@ -74,10 +74,9 @@ try {
   ok(output.citations === 1, 'la risposta riparata rispetta lo schema')
   const bodies = fake.requests.filter((r) => r.method === 'POST').map((r) => r.body as SentBody)
   ok(bodies[0]?.model === 'modello-forte', 'il livello strong sceglie il modello forte')
-  const forced = bodies[3]?.tool_choice
   ok(
-    typeof forced === 'object' && forced.function?.name === FINAL_ANSWER_TOOL,
-    'dopo la prosa, final_answer è imposta con tool_choice',
+    bodies.every((body) => body.tool_choice === undefined),
+    'nessuna richiesta manda tool_choice: dopo la prosa la risposta è chiesta a parole',
   )
   ok(
     bodies.length === 5,

@@ -1,15 +1,8 @@
 import type { AgentProgress, AgentUsage, DeskTool } from '@octo/application'
 import { DomainError, type ModelTier } from '@octo/domain'
 import { toJSONSchema, type z } from 'zod'
-import type {
-  ChatClient,
-  ChatMessage,
-  ChatResponse,
-  ChatTool,
-  ToolCall,
-  ToolChoice,
-} from './chat-client.ts'
-import { isUnusableFinish, RefusedRequest } from './errors.ts'
+import type { ChatClient, ChatMessage, ChatResponse, ChatTool, ToolCall } from './chat-client.ts'
+import { isUnusableFinish } from './errors.ts'
 import { addTokens, NO_TOKENS, type PriceList, tokensOf, usageWithCost } from './usage.ts'
 
 /** The model and the effort of one tier; a null effort is not sent. */
@@ -50,6 +43,13 @@ export const HISTORY_SHARE = 0.7
 const CUT_NOTE = '\n[… cut: the output was longer than a run may read at once]'
 const DROPPED_NOTE = '[output dropped: the run had read too much; ask again if needed]'
 const ASK_FOR_ANSWER = `Give your answer now, by calling ${FINAL_ANSWER_TOOL}.`
+/**
+ * What the last request adds to the latest output of a tool, in what is sent only: the bound on
+ * the rounds is kept in words, never with `tool_choice`, so every request of a run offers the
+ * same functions (a server that runs a CLI keeps a process warm for the same request, and a
+ * strict one refuses what it does not read).
+ */
+const LAST_ROUND = `\n\n[This was the last reading of this run: no other tool will be run. Call ${FINAL_ANSWER_TOOL} now with what you have.]`
 const MAX_PROGRESS_TARGET_CHARS = 120
 
 const tierModel = (config: EngineConfig, tier: ModelTier): TierModel =>
@@ -64,8 +64,6 @@ const asFunction = (tool: Pick<DeskTool, 'name' | 'description' | 'input'>): Cha
   type: 'function',
   function: { name: tool.name, description: tool.description, parameters: tool.input },
 })
-
-const forced = (name: string): ToolChoice => ({ type: 'function', function: { name } })
 
 /** The longest text one tool may give back to a run under this window. */
 export const toolOutputCap = (contextWindow: number): number =>
@@ -98,6 +96,13 @@ export function trimHistory(messages: ChatMessage[], contextWindow: number): voi
     if (sizeOf(messages) <= cap) return
     if (message.role === 'tool' && message.content !== DROPPED_NOTE) message.content = DROPPED_NOTE
   }
+}
+
+/** The history as the last request sends it: its latest output of a tool says it was the last. */
+function closing(messages: readonly ChatMessage[]): ChatMessage[] {
+  const latest = messages.at(-1)
+  if (latest?.role !== 'tool') return [...messages]
+  return [...messages.slice(0, -1), { ...latest, content: `${latest.content}${LAST_ROUND}` }]
 }
 
 function argumentsOf(call: ToolCall): Record<string, unknown> | null {
@@ -145,8 +150,6 @@ export async function runTools<Output>(
   let answering: string | null = null
   let repaired = false
   let mustAnswer = false
-  /** True once the provider refused a request that named the function to call. */
-  let choiceRefused = false
   /**
    * What the run used so far, priced as the model the provider named when the list knows it, as
    * the model chosen otherwise: a provider may answer with a dated name of the same model.
@@ -166,36 +169,24 @@ export async function runTools<Output>(
     throw error
   }
 
-  /**
-   * One request. The answer is pressed for by naming `final_answer` as the function to call; a
-   * server that does not read `tool_choice` and refuses the request is asked again without it,
-   * once, and from then on the run only asks in words.
-   */
-  async function complete(pressed: boolean): Promise<ChatResponse> {
-    const request = {
-      model,
-      messages,
-      tools: functions,
-      ...(effort === null ? {} : { reasoning_effort: effort }),
-    }
-    if (!pressed || choiceRefused) return config.client.complete(request, run.signal)
-    try {
-      return await config.client.complete(
-        { ...request, tool_choice: forced(FINAL_ANSWER_TOOL) },
-        run.signal,
-      )
-    } catch (error) {
-      if (!(error instanceof RefusedRequest)) throw error
-      choiceRefused = true
-      return config.client.complete(request, run.signal)
-    }
+  /** One request: the same model, functions and effort every time, and the history as it is. */
+  function complete(history: ChatMessage[]): Promise<ChatResponse> {
+    return config.client.complete(
+      {
+        model,
+        messages: history,
+        tools: functions,
+        ...(effort === null ? {} : { reasoning_effort: effort }),
+      },
+      run.signal,
+    )
   }
 
   async function rounds(): Promise<Output> {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
       if (run.signal?.aborted) throw new DomainError('agent_cancelled')
       const lastRound = round === MAX_TOOL_ROUNDS - 1
-      const response = await complete(mustAnswer || lastRound)
+      const response = await complete(lastRound ? closing(messages) : messages)
       tokens = addTokens(tokens, tokensOf(response.usage))
       if (answering === null && response.model) {
         answering = response.model
@@ -216,7 +207,8 @@ export async function runTools<Output>(
         })
       }
       if (calls.length === 0) {
-        // It wrote instead of answering: it is asked, once and for all, to answer in shape.
+        // It wrote instead of answering: it is asked, once, to answer in shape.
+        if (mustAnswer) throw new DomainError('agent_output_invalid')
         messages.push({ role: 'user', content: ASK_FOR_ANSWER })
         mustAnswer = true
         continue

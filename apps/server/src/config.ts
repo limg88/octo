@@ -56,6 +56,15 @@ const commonSchema = z.object({
   OCTO_DEV_JIRA_URL: onThisComputer.optional(),
   OCTO_DEV_ADO_URL: onThisComputer.optional(),
   OCTO_DEV_CONFLUENCE_URL: onThisComputer.optional(),
+  /**
+   * The provider of the model: an OpenAI-compatible address, and what it asks as the bearer of a
+   * request. A key paid by use; or, for a gateway that runs the official CLI with the account of
+   * who calls (llm-api with a credential per request), the token of a subscription. The key comes
+   * first; with neither, no bearer is sent, for a gateway that asks for none.
+   */
+  OCTO_LLM_API_KEY: z.string().min(1).optional(),
+  OCTO_LLM_OAUTH_TOKEN: z.string().min(1).optional(),
+  OCTO_LLM_BASE_URL: z.url().optional(),
   /** The MCP endpoints of Brainy and Galley: of the server, never typed by a person. */
   OCTO_BRAINY_URL: z.url().optional(),
   OCTO_GALLEY_URL: z.url().optional(),
@@ -86,9 +95,6 @@ const environmentSchema = commonSchema.extend({
   OCTO_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
   /** Demos and tests only: a sign-in on this computer, reached without TLS. */
   OCTO_ALLOW_LOOPBACK_AUTHORITY: z.enum(['true', 'false']).default('false'),
-  /** The provider, asked here only for the models it serves: the page «Modello». */
-  OCTO_LLM_API_KEY: z.string().min(1).optional(),
-  OCTO_LLM_BASE_URL: z.url().optional(),
   /** Who may change the model of the server, by the object id the sign-in gives, separated by commas. */
   OCTO_ENGINE_ADMINS: z.string().optional(),
 })
@@ -104,9 +110,6 @@ const DEFAULT_CALC_FOLDER = '/var/lib/octo/calcoli'
 const SANDBOX_USER = { uid: 65534, gid: 65534 }
 
 const workerSchema = commonSchema.extend({
-  /** The credential of the provider, paid by use: never the subscription of a person. */
-  OCTO_LLM_API_KEY: z.string().min(1),
-  OCTO_LLM_BASE_URL: z.url().optional(),
   OCTO_RUN_CONCURRENCY: z.coerce
     .number()
     .int()
@@ -150,7 +153,7 @@ export type WorkerConfig = {
   databaseUrl: string
   dataFolder: string
   budget: UsageBudget
-  provider: { apiKey: string; baseUrl: string | null }
+  provider: { apiKey: string | null; baseUrl: string | null }
   concurrency: number
   sources: SourcesAccess
   readingsCron: string
@@ -165,8 +168,8 @@ export type SourcesAccess = {
 
 /** How the server engine is chosen and reached. */
 export type EngineAccess = {
-  /** Null when the server has no address or no credential of a provider. */
-  provider: { apiKey: string; baseUrl: string } | null
+  /** Null when the server has no address of a provider. */
+  provider: { apiKey: string | null; baseUrl: string } | null
   admins: string[]
 }
 
@@ -233,6 +236,10 @@ const originalsOf = (found: z.infer<typeof originalsSchema>): OriginalsAccess =>
 export const originalsConfigOf = (env: Record<string, string | undefined>): OriginalsAccess =>
   originalsOf(read(originalsSchema, env, 'storage of the originals'))
 
+/** What is sent as the bearer of a request to the provider; null: nothing. */
+const credentialOf = (found: z.infer<typeof commonSchema>): string | null =>
+  found.OCTO_LLM_API_KEY ?? found.OCTO_LLM_OAUTH_TOKEN ?? null
+
 const budgetOf = (found: z.infer<typeof commonSchema>): UsageBudget => ({
   monthlyCapUsd: found.OCTO_LLM_MONTHLY_CAP_USD,
   reservationUsd: found.OCTO_LLM_RESERVATION_USD,
@@ -246,7 +253,7 @@ export function workerConfigOf(env: Record<string, string | undefined>): WorkerC
     databaseUrl: found.OCTO_DATABASE_URL,
     dataFolder: found.OCTO_DATA_FOLDER,
     budget: budgetOf(found),
-    provider: { apiKey: found.OCTO_LLM_API_KEY, baseUrl: found.OCTO_LLM_BASE_URL ?? null },
+    provider: { apiKey: credentialOf(found), baseUrl: found.OCTO_LLM_BASE_URL ?? null },
     concurrency: found.OCTO_RUN_CONCURRENCY,
     sources: sourcesOf(found),
     readingsCron: found.OCTO_READINGS_CRON,
@@ -267,10 +274,9 @@ export function serverConfigOf(env: Record<string, string | undefined>): ServerC
   const found = read(environmentSchema, env, 'server')
   return {
     engine: {
-      provider:
-        found.OCTO_LLM_API_KEY && found.OCTO_LLM_BASE_URL
-          ? { apiKey: found.OCTO_LLM_API_KEY, baseUrl: found.OCTO_LLM_BASE_URL }
-          : null,
+      provider: found.OCTO_LLM_BASE_URL
+        ? { apiKey: credentialOf(found), baseUrl: found.OCTO_LLM_BASE_URL }
+        : null,
       admins: (found.OCTO_ENGINE_ADMINS ?? '')
         .split(',')
         .map((id) => id.trim())

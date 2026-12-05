@@ -32,7 +32,7 @@ import {
 } from '@octo/persistence'
 
 /** Where the provider is: an engine with no address of its own is not set. */
-export type EngineProvider = { apiKey: string; baseUrl: string | null }
+export type EngineProvider = { apiKey: string | null; baseUrl: string | null }
 
 /**
  * The engine of the server on the desk: the models of each task as the page sets them, the tools

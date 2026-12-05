@@ -1,11 +1,12 @@
 import { DomainError } from '@octo/domain'
-import { httpFailure, requestFailure } from './errors.ts'
+import { httpFailureCode, requestFailure } from './errors.ts'
 
 /** Where an OpenAI-compatible server is and the credential it asks: configuration, never code. */
 export type OpenAiAccess = {
   /** The address the paths are appended to, e.g. `https://provider.example/v1`. */
   baseUrl: string
-  apiKey: string
+  /** Sent as the bearer of every request; null for a server that asks for none. */
+  apiKey: string | null
   /** The longest one request may take; absent: the default. */
   requestTimeoutMs?: number
 }
@@ -27,14 +28,10 @@ export type ChatTool = {
   function: { name: string; description: string; parameters: Record<string, unknown> }
 }
 
-/** Left out, the choice is the model's: that is what every server takes it to mean. */
-export type ToolChoice = { type: 'function'; function: { name: string } }
-
 export type ChatRequest = {
   model: string
   messages: ChatMessage[]
   tools?: ChatTool[]
-  tool_choice?: ToolChoice
   /** How hard a reasoning model thinks; left out for a model that has none. */
   reasoning_effort?: string
 }
@@ -80,7 +77,7 @@ export function createChatClient(
       response = await fetcher(pathOf(access.baseUrl, path), {
         ...init,
         headers: {
-          Authorization: `Bearer ${access.apiKey}`,
+          ...(access.apiKey === null ? {} : { Authorization: `Bearer ${access.apiKey}` }),
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
@@ -91,7 +88,7 @@ export function createChatClient(
     }
     if (!response.ok) {
       const detail = (await response.text().catch(() => '')).slice(0, MAX_DETAIL_CHARS)
-      throw httpFailure(response.status, `HTTP ${response.status} ${detail}`)
+      throw new DomainError(httpFailureCode(response.status), `HTTP ${response.status} ${detail}`)
     }
     try {
       return await response.json()

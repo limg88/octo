@@ -66,6 +66,15 @@ describe('the settings of the server engine', () => {
     expect(kept()).toBeNull()
   })
 
+  it('takes a model named under one the provider lists, and any model of a provider that lists none', async () => {
+    // A gateway lists `claude` and routes `claude/<model>` past its list.
+    const routed = setup(async () => ['small', 'big/turbo', 'big'])
+    const named = { ...sent, strong: { model: 'big/opus', effort: 'high' } }
+    expect((await routed.settings.save(ADMIN, named)).settings?.strong?.model).toBe('big/opus')
+    const silent = setup(async () => [])
+    expect((await silent.settings.save(ADMIN, sent)).settings?.standard.model).toBe('small')
+  })
+
   it('refuses who is not among the admins, and settings that do not hold', async () => {
     const { settings } = setup()
     await expect(settings.save(PM, sent)).rejects.toMatchObject({ code: 'access_denied' })

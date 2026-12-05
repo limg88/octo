@@ -4,8 +4,10 @@
 // keeps it running until Ctrl-C. What is real is only what the person links from «Fonti»: the
 // sign-in to Brainy and Galley, and what Octo then reads, creates and moves there.
 // With `--worker` the worker starts too, so that «Chiedi» answers: every question is then a run
-// of the model, paid to the OpenAI-compatible provider of OCTO_LLM_API_KEY and OCTO_LLM_BASE_URL
-// (from the environment or .env.local), with the models chosen on «Modello del server». Its scheduled
+// of the model, asked of the OpenAI-compatible provider of OCTO_LLM_BASE_URL with the bearer of
+// OCTO_LLM_API_KEY (a key paid by use) or OCTO_LLM_OAUTH_TOKEN (the token of a subscription, for a
+// gateway that runs the official CLI with it: llm-api with CREDENTIAL_PER_REQUEST=1), from the
+// environment or .env.local, with the models chosen on «Modello del server». Its scheduled
 // readings stay off: here a reading, and the sorting it starts, happens only when asked.
 // Without `--worker` no model is called and «Chiedi» does not answer.
 // Needs `pnpm db:setup` and `pnpm --filter @octo/web build`.
@@ -57,22 +59,32 @@ const withWorker = args.values.worker
 const importedFolder = args.values.import
 const projectName = args.positionals[0] ?? 'Prova'
 
-/** The provider the runs of the worker are paid to; null with no key or no address. */
+const PROVIDER_VARIABLES = [
+  'OCTO_LLM_BASE_URL',
+  'OCTO_LLM_API_KEY',
+  'OCTO_LLM_OAUTH_TOKEN',
+] as const
+
+/** The provider the runs of the worker are asked of; null with no address. */
 async function modelAccess(): Promise<{ paidBy: string; env: Record<string, string> } | null> {
   const local = await readFile(root('.env.local'), 'utf8').then(parseEnv, () => ({}))
-  const found = (name: string): string | undefined => process.env[name] || local[name]
-  const apiKey = found('OCTO_LLM_API_KEY')
-  const baseUrl = found('OCTO_LLM_BASE_URL')
-  if (!apiKey || !baseUrl) return null
-  return {
-    paidBy: 'il provider, a consumo (OCTO_LLM_API_KEY)',
-    env: { OCTO_LLM_API_KEY: apiKey, OCTO_LLM_BASE_URL: baseUrl },
+  const env: Record<string, string> = {}
+  for (const name of PROVIDER_VARIABLES) {
+    const value = process.env[name] || local[name]
+    if (value) env[name] = value
   }
+  if (!env.OCTO_LLM_BASE_URL) return null
+  const paidBy = env.OCTO_LLM_API_KEY
+    ? 'il provider, a consumo (OCTO_LLM_API_KEY)'
+    : env.OCTO_LLM_OAUTH_TOKEN
+      ? 'l’abbonamento di OCTO_LLM_OAUTH_TOKEN, attraverso il gateway'
+      : 'il gateway, senza credenziale'
+  return { paidBy, env }
 }
 
 const model = withWorker ? await modelAccess() : null
 if (withWorker && model === null) {
-  throw new Error(`${WORKER_FLAG} needs OCTO_LLM_API_KEY and OCTO_LLM_BASE_URL`)
+  throw new Error(`${WORKER_FLAG} needs OCTO_LLM_BASE_URL`)
 }
 
 const dataFolder = await mkdtemp(join(tmpdir(), 'octo-prova-brainy-galley-'))
