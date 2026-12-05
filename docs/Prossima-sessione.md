@@ -17,7 +17,7 @@ Branch `feat/a14-openai-senza-cartella`, non pushato. Esiti completi: `docs/esit
 
 ## Da fare, in ordine
 
-1. Demo dello strumento `list_recent` (`demo/NN-…`), non ancora scritta; demo 87 mai rilanciata.
+1. Demo 87 mai rilanciata dopo il cambio della configurazione del fornitore.
 2. **Uso e costo attraverso il gateway:** llm-api non riporta il costo e i token solo ogni tanto; oggi ogni corsa è contata a prenotazione. Decidere se chiedere i token al gateway o tenere la prenotazione.
 3. **La cartella dei dati sul server** (incremento nuovo): «Oggi», punti, letture e viste delle corse su Postgres. Finché manca, su un progetto importato «Oggi» è vuoto e il cruscotto vuole una lettura del tracker.
 4. Minori trovati dalla prova: la scheda di una fonte dice «data non nota» anche per una mail datata; «10 punti da controllare» sulle fonti di Galley; il database della prova che riparte da zero a ogni avvio.
