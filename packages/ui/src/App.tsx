@@ -157,6 +157,17 @@ export function App({
   }, [api])
 
   const signedIn = session?.identity != null
+  /** True when the sign-in ended while the person was working: the sign-in page says so. */
+  const [ended, setEnded] = useState(false)
+  // A sign-in the server no longer takes closes the pages: they would explain it wrongly.
+  useEffect(
+    () =>
+      api.onSessionEnded?.(() => {
+        setEnded(true)
+        setSession((known) => (known === null ? known : { ...known, identity: null }))
+      }),
+    [api],
+  )
 
   /** What the project in view offers: one of the server, only what the server serves. */
   const inView = projects.find((project) => project.id === selectedId)
@@ -574,7 +585,9 @@ export function App({
         api={api}
         session={session}
         error={error}
+        ended={ended}
         onSignedIn={(next) => {
+          setEnded(false)
           setError(null)
           setSession(next)
         }}

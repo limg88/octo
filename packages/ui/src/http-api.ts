@@ -22,6 +22,7 @@ import {
   type OctoApi,
   type PointConflict,
   type Result,
+  SERVER_UNREACHABLE,
   UNEXPECTED_ERROR,
 } from './api.ts'
 import type { WebSignIn } from './web-sign-in.ts'
@@ -35,6 +36,7 @@ export type ServerApi = Pick<
   | 'session'
   | 'signIn'
   | 'signOut'
+  | 'onSessionEnded'
   | 'cancelSignIn'
   | 'listProjects'
   | 'todayView'
@@ -158,6 +160,8 @@ const listed = (project: SharedProjectView): Project => ({
 export function createHttpApi(deps: HttpApiDeps): OctoApi {
   /** The version of each open point as the page last read it, by project: a change says it. */
   const versions = new Map<string, Record<string, number>>()
+  /** Who is told that the sign-in ended while the person was working. */
+  const watchingSession = new Set<() => void>()
 
   /** What the server answers, or the reason nothing was asked or nothing came back. */
   async function send(
@@ -176,11 +180,15 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
-      // A token the server no longer takes is a sign-in that ended.
-      if (response.status === UNAUTHORIZED) deps.signIn.signOut()
+      // A token the server no longer takes is a sign-in that ended: said once, to who listens.
+      if (response.status === UNAUTHORIZED) {
+        deps.signIn.signOut()
+        for (const told of watchingSession) told()
+        return { ok: false, code: 'not_signed_in' }
+      }
       return response
     } catch {
-      return { ok: false, code: UNEXPECTED_ERROR }
+      return { ok: false, code: SERVER_UNREACHABLE }
     }
   }
 
@@ -291,6 +299,10 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       const session = await get<SessionView>('/api/session')
       // A sign-in that ended is nobody signed in, not a failure to explain.
       return session.ok || deps.signIn.token() !== null ? session : { ok: true, value: NOBODY }
+    },
+    onSessionEnded(listener) {
+      watchingSession.add(listener)
+      return () => watchingSession.delete(listener)
     },
     async signIn() {
       await deps.signIn.start()

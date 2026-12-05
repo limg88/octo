@@ -9,6 +9,8 @@ type Props = {
   /** Null while Octo is still finding out whether somebody is signed in. */
   session: SessionView | null
   error: ErrorCode | null
+  /** True when the person was signed in and the sign-in ended: said above the button. */
+  ended?: boolean
   /** Told the session as it is after a sign-in, or after Octo learnt where to sign in. */
   onSignedIn: (session: SessionView) => void
 }
@@ -16,7 +18,7 @@ type Props = {
 const text = messages.session
 
 /** The only page of Octo while nobody is signed in: the sign-in itself happens in the browser. */
-export function SignIn({ api, session, error, onSignedIn }: Props) {
+export function SignIn({ api, session, error, ended = false, onSignedIn }: Props) {
   const [waiting, setWaiting] = useState(false)
   const [failure, setFailure] = useState<ErrorCode | null>(null)
   const [tenantId, setTenantId] = useState('')
@@ -88,6 +90,7 @@ export function SignIn({ api, session, error, onSignedIn }: Props) {
             </form>
           ) : (
             <>
+              {ended && <p role="status">{text.ended}</p>}
               <p>{text.body}</p>
               {shown && (
                 <p className="warning" role="alert">

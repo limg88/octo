@@ -207,11 +207,26 @@ describe('OctoApi over HTTP', () => {
     expect(await api.todayView('a/b')).toEqual({ ok: false, code: 'access_denied' })
   })
 
-  it('says a failure it cannot name, and one of the network, as unexpected', async () => {
+  it('says a failure it cannot name as unexpected, and a server it cannot reach as that', async () => {
     const { api } = setup({ '/api/projects': { status: 500, body: { error: 'internal' } } })
 
     expect(await api.listProjects()).toEqual({ ok: false, code: 'unexpected' })
-    expect(await api.todayView('aurora')).toEqual({ ok: false, code: 'unexpected' })
+    expect(await api.todayView('aurora')).toEqual({ ok: false, code: 'server_unreachable' })
+  })
+
+  it('tells who listens that the sign-in ended, once, when the server no longer takes the token', async () => {
+    const { api, token } = setup({
+      '/api/projects': { status: 401, body: { error: 'sign_in_failed' } },
+    })
+    let ended = 0
+    const stop = api.onSessionEnded?.(() => {
+      ended += 1
+    })
+
+    expect(await api.listProjects()).toEqual({ ok: false, code: 'not_signed_in' })
+    await api.listProjects()
+    expect([ended, token()]).toEqual([1, null])
+    stop?.()
   })
 
   it('says what the server does not answer yet, and never tells what only the app is told', async () => {

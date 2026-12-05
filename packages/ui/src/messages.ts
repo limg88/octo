@@ -44,6 +44,7 @@ export const messages = {
     title: 'Entra in Octo',
     body: 'Octo si apre con il tuo utente aziendale. L’accesso avviene nel browser: qui non scrivi nessuna password.',
     signIn: 'Entra con l’utente aziendale',
+    ended: 'La sessione è finita: entra di nuovo e torni dove eri.',
     waiting: 'Ti aspetto nel browser: completa l’accesso e torna qui…',
     cancel: 'Annulla',
     checking: 'Controllo chi sei…',
@@ -2379,6 +2380,7 @@ const errors: Record<ErrorCode, string> = {
   update_not_installable:
     'Non posso sostituire Octo dov’è ora. Spostalo nella cartella Applicazioni (non aprirlo dal disco di installazione) e riprova.',
   unexpected: 'Qualcosa non ha funzionato. Riprova.',
+  server_unreachable: 'Il server di Octo non si raggiunge: controlla la rete e riprova.',
 }
 
 const progress: Record<AgentProgress['kind'], string> = {

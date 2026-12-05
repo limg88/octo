@@ -94,7 +94,9 @@ import type {
 
 /** A failure that is not one of the expected ones: the detail is in the app's log. */
 export const UNEXPECTED_ERROR = 'unexpected'
-export type ErrorCode = DomainErrorCode | typeof UNEXPECTED_ERROR
+/** The server gave no answer at all: the network, or the server itself, is not there. */
+export const SERVER_UNREACHABLE = 'server_unreachable'
+export type ErrorCode = DomainErrorCode | typeof UNEXPECTED_ERROR | typeof SERVER_UNREACHABLE
 
 /** Two versions of an open point: the one on the server, and what the person meant to write. */
 export type PointConflict = Conflict<OpenPoint>
@@ -587,6 +589,11 @@ export type OctoApi = {
    * function that stops listening.
    */
   onTodayEntered(listener: (entered: TodayEntered) => void): () => void
+  /**
+   * Tells when the sign-in ended while the person was working: the server no longer takes it.
+   * Returns the function that stops listening. Absent where a sign-in does not end this way.
+   */
+  onSessionEnded?(listener: () => void): () => void
   /** When the sources of every project are read next by themselves; null when not known. */
   nextReading(): Promise<Result<string | null>>
   /** Brings the window of Octo in front of the others. */

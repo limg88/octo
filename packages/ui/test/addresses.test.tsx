@@ -130,4 +130,22 @@ describe('the address of where the person is', () => {
     render(<App api={api} addresses={bar.addresses} />)
     await waitFor(() => expect(bar.addresses.path()).toBe('/progetti/p-1/oggi'))
   })
+
+  it('goes back to the sign-in when the server no longer takes it, and says why', async () => {
+    let end = () => {}
+    const { api } = fakeApi({
+      onSessionEnded: (listener) => {
+        end = listener
+        return () => {}
+      },
+    })
+    render(<App api={api} />)
+    await screen.findByRole('heading', { name: 'Aurora' })
+
+    act(() => end())
+
+    expect(await screen.findByText(messages.session.ended)).toBeTruthy()
+    expect(screen.getByRole('button', { name: messages.session.signIn })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Aurora' })).toBeNull()
+  })
 })
