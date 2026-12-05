@@ -5,6 +5,7 @@ import {
   type Project,
 } from '@octo/domain'
 import { useEffect, useState } from 'react'
+import { provenanceOf } from './answer-text.ts'
 import type { ErrorCode, OctoApi } from './api.ts'
 import { Failure } from './Failure.tsx'
 import { messages } from './messages.ts'
@@ -14,6 +15,13 @@ const text = messages.serverEvidence
 const SHOWN = 30
 
 type Props = { api: OctoApi; project: Project }
+
+/** Where a file comes from, in a word: the mail, a tracker, the documents. */
+function provenanceName(path: string): string {
+  const from = provenanceOf(path)
+  const words = messages.citation.provenance
+  return from.kind === 'feed' ? words.feed(from.name) : words[from.kind]
+}
 
 /**
  * Who each file of a shared project may be shown to, said by who owns the project: a
@@ -48,36 +56,60 @@ export function ServerEvidenceClassView({ api, project }: Props) {
   }
 
   const wanted = search.trim().toLowerCase()
-  const found = files.filter((file) => file.path.toLowerCase().includes(wanted))
+  const found = files.filter((file) =>
+    `${file.title ?? ''}\n${file.path}`.toLowerCase().includes(wanted),
+  )
+  const shown = found.slice(0, SHOWN)
   return (
     <section className="panel" aria-label={text.title}>
       <h3>{text.title}</h3>
       <p className="hint">{text.intro}</p>
       {error && <Failure code={error} />}
-      <label>
-        {text.search}{' '}
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+      <label className="evidence-search">
+        {text.search}
+        <input
+          type="search"
+          value={search}
+          placeholder={text.searchHint}
+          onChange={(event) => setSearch(event.target.value)}
+        />
       </label>
-      {found.length === 0 && <p className="hint">{text.none}</p>}
+      {/* How many there are is said before the list, not after thirty rows of it. */}
+      <p className="hint" role="status">
+        {found.length === 0
+          ? text.none
+          : found.length > SHOWN
+            ? `${text.count(found.length, files.length)} · ${text.shown(SHOWN)}`
+            : text.count(found.length, files.length)}
+      </p>
       <ul className="today-point-list">
-        {found.slice(0, SHOWN).map((file) => (
-          <li key={file.path} className="list-row">
-            <span className="list-row-text">{file.path}</span>
-            <select
-              aria-label={text.classOf(file.path)}
-              value={file.class ?? EVIDENCE_CLASSES[0]}
-              onChange={(event) => void say(file.path, event.target.value as EvidenceClass)}
-            >
-              {EVIDENCE_CLASSES.map((name) => (
-                <option key={name} value={name}>
-                  {text.classes[name]}
-                </option>
-              ))}
-            </select>
-          </li>
-        ))}
+        {shown.map((file) => {
+          const name = file.title ?? file.path
+          return (
+            <li key={file.path} className="list-row evidence-row">
+              <span className="list-row-text">
+                <span className="evidence-name">{name}</span>
+                {file.title !== undefined && (
+                  <span className="hint evidence-from" title={file.path}>
+                    {provenanceName(file.path)} · {file.path}
+                  </span>
+                )}
+              </span>
+              <select
+                aria-label={text.classOf(name)}
+                value={file.class ?? EVIDENCE_CLASSES[0]}
+                onChange={(event) => void say(file.path, event.target.value as EvidenceClass)}
+              >
+                {EVIDENCE_CLASSES.map((name) => (
+                  <option key={name} value={name}>
+                    {text.classes[name]}
+                  </option>
+                ))}
+              </select>
+            </li>
+          )
+        })}
       </ul>
-      {found.length > SHOWN && <p className="hint">{text.more(found.length - SHOWN)}</p>}
     </section>
   )
 }

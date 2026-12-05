@@ -376,8 +376,12 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
         texts.map((file) => [file.path, file.class]),
       )
       for (const evidence of register) classes.set(evidence.path, evidence.class)
+      const titles = new Map(texts.map((file) => [file.path, file.title]))
       return [...classes]
-        .map(([path, as]) => ({ path, class: as }))
+        .map(([path, as]) => {
+          const title = titles.get(path)
+          return { path, class: as, ...(title === undefined ? {} : { title }) }
+        })
         .sort((one, other) => one.path.localeCompare(other.path))
     },
 

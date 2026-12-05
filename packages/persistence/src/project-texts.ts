@@ -229,14 +229,15 @@ export function createPgProjectTexts(db: OctoDatabase): ProjectTexts {
     },
 
     async files(projectId) {
+      // A file read as more than one text (a report and its transcript) is named by the first.
       const rows = await db
         .selectFrom('project_text')
-        .select(['path', 'class'])
-        .distinct()
+        .select(({ fn }) => ['path', 'class', fn.min('title').as('title')])
         .where('project_id', '=', projectId)
+        .groupBy(['path', 'class'])
         .orderBy('path')
         .execute()
-      return rows.map((row) => ({ path: row.path, class: row.class }))
+      return rows.map((row) => ({ path: row.path, class: row.class, title: row.title }))
     },
   }
 }

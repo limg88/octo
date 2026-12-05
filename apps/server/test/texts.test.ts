@@ -100,7 +100,7 @@ describe('the texts of the projects in Postgres', () => {
       await createPgAcquisitions(database.db).classify('aurora', 'non/esiste.md', 'cliente'),
     ).toBe(false)
     expect(await texts.files('aurora')).toEqual([
-      { path: '_octo/testo/contratti/aurora.pdf.md', class: 'cliente' },
+      { path: '_octo/testo/contratti/aurora.pdf.md', class: 'cliente', title: 'Contratto Aurora' },
     ])
     expect(await texts.files('borea')).toEqual([])
     expect((await texts.read('aurora', 'document', 'contratti/aurora.pdf'))?.text.class).toBe(

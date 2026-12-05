@@ -315,6 +315,7 @@ describe('the tickets and the classes of the evidence of a shared project', () =
     const files = [
       { id: 'e-1', path: 'wiki/stato.md', sha256: 'a', revision: 1 },
       { id: 'e-2', path: 'contratti/offerta.md', sha256: 'b', revision: 2, class: 'cliente' },
+      { path: '_octo/posta/2026-12/a1b2.md', title: 'Penali di ritardo' },
     ]
     const classifyEvidence = vi.fn(async (_id: string, path: string, as: string) =>
       ok({ path, class: as }),
@@ -329,12 +330,20 @@ describe('the tickets and the classes of the evidence of a shared project', () =
       screen.getByLabelText<HTMLSelectElement>(labels.classOf('contratti/offerta.md')).value,
     ).toBe('cliente')
 
+    // How many there are is said before the list; a text is named by its title, and found by it.
+    expect(screen.getByText(labels.count(3, 3))).toBeTruthy()
+    expect(screen.getByText('Penali di ritardo')).toBeTruthy()
+    expect(screen.getByLabelText(labels.classOf('Penali di ritardo'))).toBeTruthy()
+
     fireEvent.change(state, { target: { value: 'cliente' } })
     await waitFor(() => expect(state.value).toBe('cliente'))
     expect(classifyEvidence).toHaveBeenCalledWith('aurora', 'wiki/stato.md', 'cliente')
 
     fireEvent.change(screen.getByLabelText(labels.search), { target: { value: 'offerta' } })
     expect(screen.queryByLabelText(labels.classOf('wiki/stato.md'))).toBeNull()
+    expect(screen.getByText(labels.count(1, 3))).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(labels.search), { target: { value: 'penali' } })
+    expect(screen.getByText('Penali di ritardo')).toBeTruthy()
     fireEvent.change(screen.getByLabelText(labels.search), { target: { value: 'nessuno' } })
     expect(screen.getByText(labels.none)).toBeTruthy()
   })

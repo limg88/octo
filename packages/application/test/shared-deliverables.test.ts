@@ -72,7 +72,7 @@ function setup() {
     texts: {
       files: async () => [
         { path: STATE, class: 'interna' },
-        { path: 'Meetings/kickoff.md', class: 'cliente' },
+        { path: 'Meetings/kickoff.md', class: 'cliente', title: 'Kickoff' },
         { path: 'SOW/sow.md', class: 'interna' },
       ],
     },
@@ -245,7 +245,8 @@ describe('a deliverable of a shared project that may ask Brainy and Galley', () 
   it('lists who each file may be shown to: the evidence of the register and the texts beside it', async () => {
     // The register says it for a file it holds; a text brought from a folder says its own.
     expect(await setup().deliverables.classes('aurora')).toEqual([
-      { path: 'Meetings/kickoff.md', class: 'cliente' },
+      // A file is found by the title of its text, not by where it is kept.
+      { path: 'Meetings/kickoff.md', class: 'cliente', title: 'Kickoff' },
       { path: 'SOW/sow.md', class: 'interna' },
       { path: STATE, class: 'cliente' },
     ])
