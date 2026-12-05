@@ -5,6 +5,7 @@ import {
   createHttpApi,
   createWebSignIn,
   SERVED_BY_SERVER,
+  sayServerWords,
   type WebSignInConfig,
 } from '@octo/ui'
 import { StrictMode } from 'react'
@@ -33,6 +34,8 @@ async function start(): Promise<void> {
     fetch: (input, init) => window.fetch(input, init),
     open: (address) => window.open(address, '_blank', 'noopener'),
   })
+  // Here every project is of the server: who evaluates is its model, and the texts say so.
+  sayServerWords()
   const root = document.getElementById('root')
   if (root) {
     createRoot(root).render(

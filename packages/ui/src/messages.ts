@@ -1,6 +1,7 @@
 import type { AgentProgress } from '@octo/application'
 import type { CitationStatus } from '@octo/domain'
 import type { ErrorCode } from './api.ts'
+import { engineWords } from './engine-words.ts'
 
 /** Every text the PM reads, in one place: a second language is a second file like this. */
 const MINUTES_IN_HOUR = 60
@@ -1913,7 +1914,7 @@ export const messages = {
   projectRules: {
     title: 'Regole del progetto',
     intro:
-      'Valgono per ogni risposta e ogni deliverable che il server scrive su questo progetto: per esempio il tono con il cliente o le analisi da non fare. Sul desktop sono il CLAUDE.md della cartella.',
+      'Valgono per ogni risposta e ogni deliverable che il server scrive su questo progetto: per esempio il tono con il cliente o le analisi da non fare.',
     readOnly: 'Le cambia chi configura il progetto.',
     placeholder: 'Per esempio: con il cliente si dà del lei.',
     save: 'Salva',
@@ -2392,6 +2393,16 @@ const progress: Record<AgentProgress['kind'], string> = {
   writing: 'Scrivo la risposta',
   checking: 'Bozza scritta: controllo le fonti una per una',
   reviewing: 'Rilettura critica in corso: la bozza si può già leggere',
+}
+
+/**
+ * Makes every text say «il modello» where it says Claude: for an app that shows only projects of
+ * a server, called once before its first page.
+ */
+export function sayServerWords(): void {
+  engineWords(messages)
+  engineWords(errors)
+  engineWords(progress)
 }
 
 export const citationStatusText = (status: CitationStatus): string => citationStatus[status]
