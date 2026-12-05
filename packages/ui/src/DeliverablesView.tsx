@@ -4,6 +4,7 @@ import {
   costOf,
   type Deliverable,
   type DeliverableKind,
+  type EvidenceClass,
   isOwnKind,
   type OwnKindInput,
   ownKindInput,
@@ -47,6 +48,8 @@ type Props = {
   onHandoffDone?: () => void
   /** False while the page stays mounted out of sight: back in sight, kinds and list are read again. */
   active?: boolean
+  /** Leads to where the evidence is marked for the client, when that is done from here. */
+  onOpenEvidence?: () => void
 } & ItemAt
 
 /** Which step on a deliverable is running: the button that started it says so. */
@@ -79,6 +82,7 @@ export function DeliverablesView({
   handoff = null,
   onHandoffDone,
   active = true,
+  onOpenEvidence,
   at,
   onAt,
 }: Props) {
@@ -313,6 +317,7 @@ export function DeliverablesView({
             busy={busy}
             writing={step === 'start'}
             handoff={handoff}
+            onOpenEvidence={onOpenEvidence}
             started={making?.kindId === formKind.id ? making.inputs : null}
             onKindChanged={() => {
               void api.deliverableCatalog(project.id).then((next) => {
@@ -348,6 +353,8 @@ export function DeliverablesView({
 }
 
 /** The kinds of the catalog go by who reads them: what leaves the company first. */
+/** The class of the evidence a text for the client may be written from. */
+const CLIENT_EVIDENCE: EvidenceClass = 'cliente'
 const AUDIENCES: ReadonlyArray<DeliverableKind['audience']> = ['client', 'internal']
 
 /** The state of a deliverable as a mark: amber while it waits for the PM, green once approved. */
@@ -462,6 +469,7 @@ function KindForm({
   started,
   onStart,
   onKindChanged,
+  onOpenEvidence,
 }: {
   api: OctoApi
   project: Project
@@ -474,6 +482,7 @@ function KindForm({
   onStart: (inputs: Record<string, string>) => void
   /** How the kind is written changed: the catalog is read again. */
   onKindChanged: () => void
+  onOpenEvidence?: (() => void) | undefined
 }) {
   const filledField = handoff ? handoffField(kind) : null
   /** What the form starts with: the context of an answer in its field, when there is one. */
@@ -482,6 +491,22 @@ function KindForm({
   const [inputs, setInputs] = useState<Record<string, string>>(initial)
   const [instructions, setInstructions] = useState('')
   const [saved, setSaved] = useState(false)
+  /** How many texts the client may be shown; null while it is not known, or not said here. */
+  const [forClient, setForClient] = useState<number | null>(null)
+
+  useEffect(() => {
+    let current = true
+    setForClient(null)
+    if (kind.audience !== 'client') return
+    void api.evidenceClasses?.(project.id).then((result) => {
+      if (current && result.ok) {
+        setForClient(result.value.filter((file) => file.class === CLIENT_EVIDENCE).length)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [api, project.id, kind.audience])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the form starts again with another kind or another context, not at every render.
   useEffect(() => {
@@ -500,7 +525,11 @@ function KindForm({
     event.preventDefault()
     onStart(inputs)
   }
-  const missing = kind.fields.some((field) => field.required && !inputs[field.key]?.trim())
+  const missing = kind.fields
+    .filter((field) => field.required && !inputs[field.key]?.trim())
+    .map((field) => field.label)
+
+  const missingId = `deliverable-${kind.id}-missing`
 
   async function saveInstructions() {
     const result = await api.saveDeliverableInstructions(project.id, kind.id, instructions)
@@ -511,6 +540,16 @@ function KindForm({
     <>
       <h3>{kind.title}</h3>
       <p className="hint">{kind.summary}</p>
+      {forClient === 0 && (
+        <div className="notice-bar notice-bar-warning">
+          <p role="status">{messages.clientEvidence.none}</p>
+          {onOpenEvidence && (
+            <button type="button" onClick={onOpenEvidence}>
+              {messages.clientEvidence.open}
+            </button>
+          )}
+        </div>
+      )}
       <form className="source-form" onSubmit={submit}>
         {kind.fields.map((field) => {
           const id = `deliverable-${kind.id}-${field.key}`
@@ -546,10 +585,16 @@ function KindForm({
             type="submit"
             busy={writing}
             busyLabel={messages.wait.writing}
-            disabled={busy || missing}
+            disabled={busy || missing.length > 0}
+            aria-describedby={missing.length > 0 ? missingId : undefined}
           >
             {messages.deliverableWrite}
           </BusyButton>
+          {missing.length > 0 && (
+            <span id={missingId} className="hint">
+              {messages.deliverableMissing(missing)}
+            </span>
+          )}
         </div>
       </form>
       {servedFor(api, project.id, 'kindTemplates') && (

@@ -5065,6 +5065,13 @@ button.marker[aria-pressed="true"] {
     flex-wrap: wrap;
   }
 
+  /* The catalogue of the deliverables: what each kind is goes under its name, whole. */
+  .grouped .list-row-text,
+  .catalog-part .list-row-text {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+
   .split {
     grid-template-columns: minmax(0, 1fr);
   }

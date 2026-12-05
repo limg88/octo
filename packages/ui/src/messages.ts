@@ -1653,6 +1653,8 @@ export const messages = {
     restore: 'Torna alle istruzioni di Octo',
     restored: 'Questo tipo è tornato alle istruzioni di Octo.',
     now: 'Istruzioni in uso',
+    nowHint:
+      'Sono le istruzioni che legge il modello, scritte in inglese: non sono il testo della bozza.',
   },
   kindTemplate: {
     title: 'Modello di questo tipo',
@@ -1715,6 +1717,11 @@ export const messages = {
   },
   deliverableFor: { client: 'Per il cliente', internal: 'Interno' },
   deliverableWrite: 'Scrivi la bozza',
+  deliverableMissing: (labels: string[]) => `Per scrivere manca: ${labels.join(', ')}.`,
+  clientEvidence: {
+    none: 'Nessuna evidenza di questo progetto è segnata «per il cliente»: la bozza uscirebbe senza fonti.',
+    open: 'Apri «Evidenze»',
+  },
   deliverableWriting:
     'Sto scrivendo la bozza: leggo il progetto, controllo le fonti, la rileggo come farebbe chi la riceve…',
   deliverableStatus: {

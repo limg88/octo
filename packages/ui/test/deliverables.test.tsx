@@ -118,7 +118,7 @@ type DeliverablesApi = Pick<
 // The deliverables with a script stand under the catalog and have their own tests.
 vi.mock('../src/ScriptedDeliverables.tsx', () => ({ ScriptedDeliverables: () => null }))
 
-function fakeApi(overrides: Partial<DeliverablesApi> = {}) {
+function fakeApi(overrides: Partial<DeliverablesApi & Pick<OctoApi, 'evidenceClasses'>> = {}) {
   let progress: (projectId: string, step: AgentProgress) => void = () => {}
   let drafted: (projectId: string, deliverable: Deliverable) => void = () => {}
   const api: DeliverablesApi = {
@@ -867,5 +867,53 @@ describe('a file the deliverables of the project are written on', () => {
     fireEvent.click(screen.getByRole('button', { name: messages.letterheadRemove }))
     await waitFor(() => expect(screen.queryByText(messages.deckModelTitle)).toBeNull())
     expect(remove).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the form of a kind, before the draft', () => {
+  const email = DELIVERABLE_CATALOG.find((kind) => kind.id === 'email-cliente')
+  const required = (email?.fields ?? []).filter((field) => field.required).map((f) => f.label)
+
+  it('says which answers are still missing, and stops saying it when they are given', async () => {
+    const { api } = fakeApi()
+    render(<DeliverablesView api={api} project={project} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Email al cliente/ }))
+
+    expect(screen.getByText(messages.deliverableMissing(required))).toBeTruthy()
+    type('A chi scrivi', 'Carla Bianchi')
+    expect(screen.getByText(messages.deliverableMissing(required.slice(1)))).toBeTruthy()
+    type(/^Di che cosa/, 'Collaudo')
+    type(/^Che cosa chiedi/, 'Conferma la data')
+    expect(screen.queryByText(/^Per scrivere manca/)).toBeNull()
+  })
+
+  it('warns that a text for the client has nothing it may cite, and leads to where that is said', async () => {
+    const onOpenEvidence = vi.fn()
+    const { api } = fakeApi({
+      evidenceClasses: vi.fn(async () => ok([{ path: 'posta/a.md', class: 'interna' as const }])),
+    })
+    render(<DeliverablesView api={api} project={project} onOpenEvidence={onOpenEvidence} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Email al cliente/ }))
+
+    expect(await screen.findByText(messages.clientEvidence.none)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: messages.clientEvidence.open }))
+    expect(onOpenEvidence).toHaveBeenCalled()
+  })
+
+  it('says nothing of the evidence when some is for the client, or the text is internal', async () => {
+    const { api } = fakeApi({
+      evidenceClasses: vi.fn(async () => ok([{ path: 'posta/a.md', class: 'cliente' as const }])),
+    })
+    render(<DeliverablesView api={api} project={project} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Email al cliente/ }))
+    await waitFor(() => expect(api.evidenceClasses).toHaveBeenCalled())
+    expect(screen.queryByText(messages.clientEvidence.none)).toBeNull()
+  })
+
+  it('says that the instructions of a kind are what the model reads, not the draft', async () => {
+    const { api } = fakeApi()
+    render(<DeliverablesView api={api} project={project} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Email al cliente/ }))
+    expect(screen.getByText(messages.kindCorrection.nowHint)).toBeTruthy()
   })
 })

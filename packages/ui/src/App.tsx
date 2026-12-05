@@ -24,7 +24,7 @@ import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
 import { type Addresses, memoryAddresses, placeOf, placePath, placeTitle } from './place.ts'
 import { SECTION_PANEL_ID, SectionNav, tabId } from './SectionNav.tsx'
-import { ServerSettings } from './ServerSettings.tsx'
+import { ServerSettings, type ServerSettingsPart } from './ServerSettings.tsx'
 import { ServerSheetView } from './ServerSheetView.tsx'
 import { SignIn } from './SignIn.tsx'
 import { type SourceAsked, SourceReader } from './SourceReader.tsx'
@@ -60,6 +60,8 @@ const SHEET_PLACES_OF_SERVER: readonly Section[] = ['sheet', 'hours', 'forecast'
 const SHORTCUT_PROJECTS = 9
 /** Where the page starts: what the way past the menu leads to. */
 const CONTENT_ID = 'contenuto'
+/** The part of the settings of a shared project where the evidence is marked for the client. */
+const EVIDENCE_PART: ServerSettingsPart = 'evidenze'
 
 /** The sections of a project the PM already opened: they stay as they were left, out of sight. */
 type Opened = { projectId: string | null; sections: readonly Section[] }
@@ -556,6 +558,9 @@ export function App({
           active={active}
           handoff={handoff}
           onHandoffDone={() => setHandoff(null)}
+          {...(project.shared && project.role === 'owner'
+            ? { onOpenEvidence: () => goTo(project, 'sources', EVIDENCE_PART) }
+            : {})}
           {...itemOf(project, 'deliverables')}
         />
       )

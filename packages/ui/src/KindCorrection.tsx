@@ -77,6 +77,7 @@ export function KindCorrection({ api, project, kind, onChanged }: Props) {
       )}
       <details>
         <summary>{text.now}</summary>
+        <p className="hint">{text.nowHint}</p>
         <pre className="scripted-file">{kind.instructions}</pre>
       </details>
       <textarea
