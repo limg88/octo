@@ -13,18 +13,21 @@
 // Needs `pnpm db:setup` and `pnpm --filter @octo/web build`.
 // With `--import <folder>` the folder of a project of this computer is brought into the database
 // of the trial first (its mails, meetings and texts; the folder is only read), so that the desk
-// has real data to answer on. Who signs in may set the models on «Modello del server».
+// has real data to answer on. What its Jira, Azure DevOps and Confluence feeds read comes
+// with it, so that a credential can be given from «Impostazioni»: giving one reads the real system. Who signs in may set the models on «Modello del server».
 // Usage: node deploy/prove/brainy-galley.ts [--worker] [--import <folder>] [name of the project]
 //        OCTO_PORT, OCTO_BRAINY_URL and OCTO_GALLEY_URL change the defaults below.
 import { type ChildProcess, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, parseEnv } from 'node:util'
 import { importFolderInto, reportLines } from '../../apps/server/src/import-folder.ts'
 import { projectFolderOf } from '../../apps/server/src/today.ts'
+import { SETTINGS_FOLDER } from '../../packages/domain/src/extracted-document.ts'
+import { SERVER_FEEDS } from '../../packages/domain/src/server-readings.ts'
 import { startFakeEntra } from '../../packages/infrastructure/test/support/fake-entra.ts'
 import {
   createTestDatabase,
@@ -42,6 +45,8 @@ const DEFAULT_GALLEY = 'https://galley.self-en.uk/mcp'
 const MAIN_KEY_BYTES = 32
 const STARTS_WITHIN_MS = 20_000
 const PROJECT_ID = 'prova'
+/** The file of a project that says what each of its sources reads. */
+const SOURCES_FILE = 'sources.json'
 const WORKER_FLAG = '--worker'
 /** What who tries may spend on the model in the month of the trial, in dollars. */
 const TRIAL_CAP_USD = '20'
@@ -87,6 +92,23 @@ if (withWorker && model === null) {
   throw new Error(`${WORKER_FLAG} needs OCTO_LLM_BASE_URL`)
 }
 
+/**
+ * What the feeds of the server read (site, project, spaces) is said in the settings of the
+ * project, which the import does not bring: here they are copied from the folder, for the feeds
+ * the server reads and nothing else. The folder is only read.
+ */
+async function bringFeedSettings(from: string, to: string): Promise<string[]> {
+  const read = await readFile(join(from, SETTINGS_FOLDER, SOURCES_FILE), 'utf8').catch(() => null)
+  if (read === null) return []
+  const settings = JSON.parse(read) as Record<string, unknown>
+  const kept = Object.fromEntries(
+    SERVER_FEEDS.filter((feed) => settings[feed] != null).map((feed) => [feed, settings[feed]]),
+  )
+  await mkdir(join(to, SETTINGS_FOLDER), { recursive: true })
+  await writeFile(join(to, SETTINGS_FOLDER, SOURCES_FILE), JSON.stringify(kept, null, 2))
+  return Object.keys(kept)
+}
+
 const dataFolder = await mkdtemp(join(tmpdir(), 'octo-prova-brainy-galley-'))
 await mkdir(projectFolderOf(dataFolder, PROJECT_ID), { recursive: true })
 
@@ -111,6 +133,8 @@ if (importedFolder !== undefined) {
     dryRun: false,
   })
   console.log(reportLines(report).slice(0, 5).join('\n'))
+  const feeds = await bringFeedSettings(importedFolder, projectFolderOf(dataFolder, PROJECT_ID))
+  console.log(`fonti del server configurate dalla cartella: ${feeds.join(', ') || 'nessuna'}`)
 }
 
 /** What the server and the worker both read: the same database, folder, key and services. */
