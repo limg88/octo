@@ -4701,8 +4701,24 @@ button.marker[aria-pressed="true"] {
   }
 
   .theme-toggle button {
-    min-height: 40px;
-    width: 40px;
+    min-height: 44px;
+    width: 44px;
+  }
+
+  /* The project in view, the field of «Chiedi» and its round command: a finger wide too. */
+  .switcher-button {
+    min-height: 44px;
+  }
+
+  .composer .composer-field,
+  .composer .composer-field:focus {
+    min-height: 44px;
+    padding-block: 10px;
+  }
+
+  .composer-round {
+    width: 44px;
+    min-height: 44px;
   }
 
   input:not([type="checkbox"], [type="radio"]),
