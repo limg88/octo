@@ -28,6 +28,7 @@ import {
   type ForecastExternalRate,
   type ForecastSettings,
   GLOSSARY_FILE,
+  type Glossary,
   isDomainError,
   NO_DECISIONS,
   NO_FORECAST_PROJECT,
@@ -35,6 +36,7 @@ import {
   PHASES,
   PLAN_GROUPS,
   PRIVATE_FOLDER,
+  type ProjectTeam,
   RETIRED_PLANS_FILE,
   TEAM_ADDRESSES,
   TEAM_SIDES,
@@ -322,6 +324,12 @@ const teamSchema = z.object({
   periods: z.array(z.object({ name: z.string(), from: z.string(), to: z.string() })).default([]),
 })
 
+/** The people and the calendar as something sent says them; null when it is not a team. */
+export function parseProjectTeam(value: unknown): ProjectTeam | null {
+  const parsed = teamSchema.safeParse(value)
+  return parsed.success ? cleanTeam(parsed.data) : null
+}
+
 export function createFsTeamStore(): TeamStore {
   const fileOf = (projectFolder: string) =>
     join(projectFolder, PROJECT_SETTINGS_FOLDER, TEAM_SETTINGS_FILE)
@@ -340,6 +348,12 @@ const glossarySchema = z.object({
   entries: z.array(pairSchema).default([]),
   proposed: z.array(pairSchema).default([]),
 })
+
+/** A glossary as something sent says it, made tidy; null when it is not one. */
+export function parseGlossary(value: unknown): Glossary | null {
+  const parsed = glossarySchema.safeParse(value)
+  return parsed.success ? cleanGlossary(parsed.data) : null
+}
 
 /** The glossary of a project, kept with its settings; a file that cannot be read is no glossary. */
 export function createFsGlossaryStore(): GlossaryStore {

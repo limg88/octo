@@ -47,11 +47,17 @@ import {
   TICKET_ORIGINS,
   TODAY_KINDS,
 } from '@octo/domain'
-import { parseDashboardSettings, parseForecastSettings } from '@octo/infrastructure'
+import {
+  parseDashboardSettings,
+  parseForecastSettings,
+  parseGlossary,
+  parseProjectTeam,
+} from '@octo/infrastructure'
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { AdviceAsk, SharedAdvice } from './advice.ts'
 import type { WebSignInConfig } from './config.ts'
+import type { ProjectPeople } from './readings.ts'
 import type { SectionsOnServer, TodayOnServer } from './today.ts'
 
 type OwnToday = ReturnType<SectionsOnServer>['own']
@@ -90,6 +96,8 @@ export type AppDeps = {
   tickets: TicketChanges | null
   /** Brainy and Galley for the projects; null as the readings, for the same reason. */
   linked?: LinkedSources | null
+  /** The people and the glossary of the projects; absent or null: not served. */
+  people?: ProjectPeople | null
   company: Company
   ledger: TicketLedger
   deliverables: SharedDeliverables
@@ -799,6 +807,31 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return feed
   }
   const INVALID_FEED = 'source_config_invalid'
+
+  // The people, the calendar and the glossary of a project: of everyone who works on it, set by
+  // who may configure it, as in the settings of the desktop.
+  const people = (): ProjectPeople => {
+    if (!deps.people) throw new DomainError('not_served')
+    return deps.people
+  }
+  const TEAM = `${API}projects/:projectId/team`
+  const GLOSSARY = `${API}projects/:projectId/glossary`
+  app.get(TEAM, { config: { action: 'project.work' } }, async (request) =>
+    people().team(await grantedProject(request)),
+  )
+  app.put(TEAM, { config: { action: 'project.configure' } }, async (request) => {
+    const team = parseProjectTeam(request.body)
+    if (team === null) throw new DomainError('team_invalid')
+    return people().saveTeam(await grantedProject(request), team)
+  })
+  app.get(GLOSSARY, { config: { action: 'project.work' } }, async (request) =>
+    people().glossary(await grantedProject(request)),
+  )
+  app.put(GLOSSARY, { config: { action: 'project.configure' } }, async (request) => {
+    const glossary = parseGlossary(request.body)
+    if (glossary === null) throw new DomainError('glossary_invalid')
+    return people().saveGlossary(await grantedProject(request), glossary)
+  })
 
   // What a feed reads is set here, from the web: checked against its system, kept for the project.
   app.get(`${FEEDS}/:feed`, { config: { action: 'project.work' } }, async (request) =>

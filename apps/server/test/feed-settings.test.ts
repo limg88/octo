@@ -309,4 +309,48 @@ describe('what a feed of the server reads, set from the web on a project with no
       body: { error: 'source_not_configured' },
     })
   })
+
+  describe('the people and the glossary of the project, kept by the server', () => {
+    const TEAM = {
+      people: [{ name: 'Marta Neri', role: 'Analista', side: 'client' }],
+      periods: [{ name: 'Sprint 1', from: '2026-11-02', to: '2026-11-13' }],
+    }
+    const GLOSSARY = { entries: [{ heard: 'boreal', right: 'Boreale' }], proposed: [] }
+
+    it('starts with nobody and no word, and refuses what is not a team or a glossary', async () => {
+      expect((await call(PAOLA, 'GET', 'team')).body).toEqual({ people: [], periods: [] })
+      expect((await call(PAOLA, 'GET', 'glossary')).body).toEqual({ entries: [], proposed: [] })
+      expect(await call(PAOLA, 'PUT', 'team', { people: 'tutti' })).toEqual({
+        status: 400,
+        body: { error: 'team_invalid' },
+      })
+      expect(await call(PAOLA, 'PUT', 'glossary', { entries: [7] })).toEqual({
+        status: 400,
+        body: { error: 'glossary_invalid' },
+      })
+    })
+
+    it('keeps the people for everyone who works on the project, as a text that can be cited', async () => {
+      const saved = await call(PAOLA, 'PUT', 'team', TEAM)
+
+      expect(saved.status).toBe(200)
+      expect(saved.body.people).toEqual([expect.objectContaining({ name: 'Marta Neri' })])
+      expect((await call(LUCIA, 'GET', 'team')).body.periods).toEqual(TEAM.periods)
+      const written = await readFile(
+        join(projectFolderOf(dataFolder, 'boreale'), '_octo/progetto/persone-e-calendario.md'),
+        'utf8',
+      )
+      expect(written).toContain('Marta Neri')
+    })
+
+    it('keeps the glossary, tidy, for everyone who works on the project', async () => {
+      const saved = await call(PAOLA, 'PUT', 'glossary', {
+        ...GLOSSARY,
+        entries: [...GLOSSARY.entries, { heard: ' ', right: 'nulla' }],
+      })
+
+      expect(saved.body).toEqual(GLOSSARY)
+      expect((await call(LUCIA, 'GET', 'glossary')).body).toEqual(GLOSSARY)
+    })
+  })
 })

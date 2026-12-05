@@ -68,6 +68,7 @@ export const DOMAIN_ERROR_CODES = [
   'update_signature_invalid',
   'update_not_installable',
   'team_invalid',
+  'glossary_invalid',
   'project_name_invalid',
   'project_folder_exists',
   'backup_invalid',

@@ -93,6 +93,7 @@ const app = buildApp({
   readings: sources?.readings ?? null,
   tickets: sources?.tickets ?? null,
   linked: sources?.linked ?? null,
+  people: sources?.people ?? null,
   company,
   ledger: createTicketLedger({
     events: createPgTicketEvents(db),

@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import {
   createFeeds,
   createGalleyDocuments,
+  createGlossary,
   createHours,
   createIngestion,
   createLinkedSources,
@@ -24,12 +25,21 @@ import {
   type TicketChanges,
   trackerSource,
 } from '@octo/application'
-import { type Identity, isServerFeed, type LinkedService, splitSources } from '@octo/domain'
+import {
+  type Glossary,
+  type Identity,
+  isServerFeed,
+  type LinkedService,
+  type ProjectTeam,
+  type SharedProject,
+  splitSources,
+} from '@octo/domain'
 import {
   createConnectorFeedReader,
   createFsDashboardSettings,
   createFsEvidenceContents,
   createFsFeedIndexes,
+  createFsGlossaryStore,
   createFsHoursSettings,
   createFsMemoryWriter,
   createFsProjectFiles,
@@ -68,6 +78,20 @@ export type ServerSources = {
   linked: LinkedSources
   /** What a question may ask of Brainy and Galley while it is answered, as who asked it. */
   questionTools: QuestionTools
+  /** The people, the calendar and the glossary of the projects. */
+  people: ProjectPeople
+}
+
+/**
+ * Who works on a shared project and how its words are written, kept by the server for everyone
+ * who works on it. The people are also written as a text of the project, to be read and cited;
+ * the glossary puts right the transcripts that enter.
+ */
+export type ProjectPeople = {
+  team(shared: SharedProject): Promise<ProjectTeam>
+  saveTeam(shared: SharedProject, team: ProjectTeam): Promise<ProjectTeam>
+  glossary(shared: SharedProject): Promise<Glossary>
+  saveGlossary(shared: SharedProject, glossary: Glossary): Promise<Glossary>
 }
 
 /**
@@ -188,6 +212,7 @@ export function serverReadingsOf(
     })
   const report = (error: unknown) => console.error(error)
   const team = createTeam({ store: createFsTeamStore(), writer })
+  const glossary = createGlossary({ store: createFsGlossaryStore() })
   const { publicUrl, ...services } = linkedEndpoints
   const access = createLinkedAccess({
     links: createPgServiceLinks(db, cipher),
@@ -218,6 +243,7 @@ export function serverReadingsOf(
         writer,
         clock,
         team: (project) => team.get(project),
+        glossary: (project) => glossary.entries(project),
       }),
     documentsOf: (person, source) =>
       createGalleyDocuments({ settings: stored, readings: turnsOf(person), source, files, writer }),
@@ -302,5 +328,12 @@ export function serverReadingsOf(
     },
     clock,
   })
-  return { readings, tickets, linked, questionTools }
+  const onServer = (shared: SharedProject) => projectOnServer(dataFolder, shared)
+  const people: ProjectPeople = {
+    team: (shared) => team.get(onServer(shared)),
+    saveTeam: (shared, kept) => team.save(onServer(shared), kept),
+    glossary: (shared) => glossary.get(onServer(shared)),
+    saveGlossary: (shared, kept) => glossary.save(onServer(shared), kept),
+  }
+  return { readings, tickets, linked, questionTools, people }
 }
