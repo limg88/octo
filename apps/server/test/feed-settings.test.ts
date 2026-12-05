@@ -295,10 +295,21 @@ describe('what a feed of the server reads, set from the web on a project with no
     expect(picture.body).toMatchObject({ tracker: 'jira', items: 2 })
     const kept = join(projectFolderOf(dataFolder, 'boreale'), '_octo/cruscotto/jira.json')
     expect(JSON.parse(await readFile(kept, 'utf8'))).toHaveProperty('exported_at')
-    // What the tracker holds is weeks old: a page that asks by itself has it read again.
-    expect((await call(PAOLA, 'POST', 'dashboard/refresh')).body).toMatchObject({
-      tracker: 'jira',
-    })
+    // A page that asks by itself finds the reading just made: the tracker is not read again.
+    expect((await call(PAOLA, 'POST', 'dashboard/refresh')).body).toBeNull()
+    // Two who ask at once: one reading of the tracker of a project at a time, whoever asks.
+    const both = await Promise.all([
+      call(PAOLA, 'POST', 'dashboard/readings'),
+      call(PAOLA, 'POST', 'dashboard/readings'),
+    ])
+    expect(both.filter((one) => one.body.error === 'source_busy')).toHaveLength(1)
+    expect(both.filter((one) => one.body.tracker === 'jira')).toHaveLength(1)
+    const period = { from: '2026-11-01', to: '2026-11-30' }
+    const twice = await Promise.all([
+      call(PAOLA, 'POST', 'hours/readings', period),
+      call(PAOLA, 'POST', 'hours/readings', period),
+    ])
+    expect(twice.filter((one) => one.body.error === 'source_busy')).toHaveLength(1)
 
     const hours = await call(PAOLA, 'POST', 'hours/readings', {
       from: '2026-11-01',

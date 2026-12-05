@@ -28,11 +28,14 @@ import {
   trackerSource,
 } from '@octo/application'
 import {
+  DomainError,
   type Glossary,
   type HoursPeriod,
   type Identity,
+  isDomainError,
   isServerFeed,
   type LinkedService,
+  type Project,
   type ProjectTeam,
   type SharedProject,
   splitSources,
@@ -49,6 +52,7 @@ import {
   createFsSharedReadings,
   createFsSourceSettings,
   createFsTeamStore,
+  createFsTrackerExports,
   createJiraHoursReader,
   createJiraTicketStates,
   createJsonSourceStates,
@@ -129,6 +133,9 @@ const WITH_ACCOUNT = ['jira', 'confluence'] as const
 const SEPARATOR = '/'
 /** The feeds that are trackers: the dashboard is computed from what they hold. */
 const TRACKERS: readonly string[] = ['ado', 'jira']
+/** The two readings of a tracker that one project makes one at a time on this server. */
+const TRACKER_TURN = 'tracker'
+const HOURS_TURN = 'hours'
 
 /**
  * The readings of the server, wired for who keeps the credentials (the server) and for who reads
@@ -271,10 +278,35 @@ export function serverReadingsOf(
     report,
   })
 
+  // A reading is made as one person, so its service is built for each request: what holds for
+  // the project whoever asks (one reading at a time) is kept here, once for the server.
+  const busy = new Set<string>()
+  async function oneAtATime<T>(what: string, project: Project, read: () => Promise<T>): Promise<T> {
+    const turn = `${what}:${project.id}`
+    if (busy.has(turn)) throw new DomainError('source_busy', what)
+    busy.add(turn)
+    try {
+      return await read()
+    } finally {
+      busy.delete(turn)
+    }
+  }
+  /** What a reading that found another one running answers: nothing, the other one will do. */
+  const unlessBusy = (error: unknown): null => {
+    if (isDomainError(error) && error.code === 'source_busy') return null
+    throw error
+  }
+  const readSnapshot = (project: Project, person: Identity) =>
+    oneAtATime(TRACKER_TURN, project, () => snapshotsOf(person).read(project))
+  const readHours = (project: Project, person: Identity, period: HoursPeriod) =>
+    oneAtATime(HOURS_TURN, project, () => hoursOf(person).readFromTracker(project, period))
+
   /** The tracker as it is now, read as one person, for the dashboard. */
   const snapshotsOf = (person: Identity) =>
     createTrackerSnapshots({
       settings: createFsDashboardSettings(),
+      // With the reading the dashboard uses at hand, one made a moment ago is not made again.
+      exports: createFsTrackerExports(),
       sources: settingsOf(person),
       secrets: vaultOf(person),
       tracker: createTrackerReader({ devEndpoints }),
@@ -323,21 +355,20 @@ export function serverReadingsOf(
     // after the feed of a tracker, the tracker itself, as the same person.
     async afterReading(project, person, feed) {
       if (!TRACKERS.includes(feed)) return
-      const snapshots = snapshotsOf(person)
       const source = trackerSource(await settingsOf(person).load(project.folder))
       // Azure DevOps comes before Jira where a project has both: only its reading takes the picture.
-      if (source?.kind === feed) await snapshots.read(project)
+      // Somebody who is reading it right now from a page takes the same picture.
+      if (source?.kind === feed) await readSnapshot(project, person).catch(unlessBusy)
       // «Ore» compares the timesheets with the hours logged on Jira: read with the same reading,
       // for the month that runs and the one before, whole.
       if (feed !== 'jira') return
-      const hours = hoursOf(person)
       const now = clock.now()
       const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
       const day = (date: Date) => date.toISOString().slice(0, DAY_CHARS)
       // Hours that cannot be read leave the reading of the tickets as it went.
-      await hours
-        .readFromTracker(project, { from: day(from), to: day(now) })
-        .catch((error: unknown) => console.error('the hours of the tracker were not read', error))
+      await readHours(project, person, { from: day(from), to: day(now) }).catch((error: unknown) =>
+        console.error('the hours of the tracker were not read', error),
+      )
     },
   })
   const tickets = createTicketChanges({
@@ -359,9 +390,13 @@ export function serverReadingsOf(
     saveGlossary: (shared, kept) => glossary.save(onServer(shared), kept),
   }
   const trackerNow: TrackerNow = {
-    snapshot: (shared, person) => snapshotsOf(person).read(onServer(shared)),
-    refresh: (shared, person) => snapshotsOf(person).refresh(onServer(shared)),
-    hours: (shared, person, period) => hoursOf(person).readFromTracker(onServer(shared), period),
+    snapshot: (shared, person) => readSnapshot(onServer(shared), person),
+    // A page that asks by itself while a reading runs waits for that one.
+    refresh: (shared, person) =>
+      oneAtATime(TRACKER_TURN, onServer(shared), () =>
+        snapshotsOf(person).refresh(onServer(shared)),
+      ).catch(unlessBusy),
+    hours: (shared, person, period) => readHours(onServer(shared), person, period),
   }
   return { readings, tickets, linked, questionTools, people, trackerNow }
 }
