@@ -273,7 +273,7 @@ Due colonne: quella di sinistra è fissa a 232 px, su fondo `panel`, con il sele
 
 Dentro la pagina vale una riga per elemento finché non si apre un dettaglio. L'elenco con il dettaglio a fianco è lo schema ricorrente: l'elenco prende lo spazio, il dettaglio una colonna fissa (da 336 a 440 px secondo la sezione). Nella prima schermata stanno il risultato o l'azione frequente; impostazioni e dettagli occupano meno spazio del risultato.
 
-La finestra di riferimento è 1280×860; la minima è 900×600 e deve restare usabile. Le soglie già in uso sono 1120, 1040, 1000 e 960 px: sotto 1120 px ciò che sta a fianco va sotto, a tutta larghezza. Se serve scorrere in orizzontale, scorre solo la tabella dentro il suo riquadro.
+La finestra di riferimento è 1280×860; la minima è 900×600 e deve restare usabile. Le soglie già in uso sono 1120, 1040, 1000, 960 e 720 px: sotto 1120 px ciò che sta a fianco va sotto, a tutta larghezza; sotto 720 px, nel browser di un telefono, l'intestazione sta su una riga, le sezioni vanno a capo restando tutte a vista e ogni pagina è una colonna sola. Se serve scorrere in orizzontale, scorre solo la tabella dentro il suo riquadro.
 
 ## Elevation & Depth
 
