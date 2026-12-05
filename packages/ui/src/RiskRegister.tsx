@@ -118,7 +118,7 @@ export function RiskRegister({ api, project, canJudge, onBack }: Props) {
         ))}
       </ul>
       <form
-        className="actions"
+        className="actions risk-add"
         onSubmit={(event) => {
           event.preventDefault()
           void add()

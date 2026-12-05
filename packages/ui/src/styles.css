@@ -4730,6 +4730,17 @@ button.marker[aria-pressed="true"] {
   margin: 0;
 }
 
+/* A risk is a sentence: its field is as wide as one, not as its first words. */
+.risk-add {
+  justify-content: flex-start;
+}
+
+.risk-add input {
+  flex: 1;
+  min-width: 0;
+  max-width: 480px;
+}
+
 /* The rules are a text to read whole: the field is as wide as the panel, its command under it. */
 .server-settings .panel > form {
   display: flex;
