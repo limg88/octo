@@ -3646,10 +3646,11 @@ button.marker {
   min-height: 20px;
   height: 20px;
   padding: 0 5px;
-  border: 1px solid var(--accent-edge);
-  background: var(--surface);
+  /* Green says the sentence was found in its source; violet is kept for the marker chosen. */
+  border: 1px solid var(--ok-edge);
+  background: var(--ok-bg);
   box-shadow: none;
-  color: var(--accent-text);
+  color: var(--ok);
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 600;

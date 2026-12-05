@@ -74,5 +74,11 @@ describe('the models of a project', () => {
     expect(text.wroteAndReviewed('a', 'a')).toBe('modello a')
     expect(text.wroteAndReviewed('a', null)).toBe('modello a')
     expect(text.wroteAndReviewed('a', 'b')).toBe('scritto da a, riletto da b')
+    // A model of the server is named as its provider and its name: the person reads the name.
+    expect(text.used('claude/sonnet')).toBe('modello Sonnet')
+    expect(text.used('openai/gpt-4o')).toBe('modello gpt-4o')
+    expect(text.wroteAndReviewed('claude/sonnet', 'claude/opus')).toBe(
+      'scritto da Sonnet, riletto da Opus',
+    )
   })
 })

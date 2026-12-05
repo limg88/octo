@@ -14,6 +14,21 @@ function hoursAhead(minutes: number): string {
   return rest === 0 ? `Fra ${hours}` : `Fra ${hours} e ${rest} minuti`
 }
 
+/** The names of the models the person chooses among, as they are written. */
+const MODEL_NAMES: Readonly<Record<string, string>> = {
+  fable: 'Fable',
+  opus: 'Opus',
+  sonnet: 'Sonnet',
+  haiku: 'Haiku',
+}
+const PROVIDER_MARK = '/'
+
+/** A model as the person reads it: the server names it «provider/name», and the name is enough. */
+function modelName(model: string): string {
+  const name = model.slice(model.lastIndexOf(PROVIDER_MARK) + 1)
+  return MODEL_NAMES[name] ?? name
+}
+
 export const messages = {
   appName: 'Octo',
   projects: 'Progetti',
@@ -863,15 +878,15 @@ export const messages = {
       review: 'Rilettura critica dei deliverable',
     },
     byDefault: 'Predefinito di Claude Code',
-    choice: { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' },
+    choice: MODEL_NAMES as { fable: string; opus: string; sonnet: string; haiku: string },
     save: 'Salva i modelli',
     saved: 'Modelli salvati: valgono dalla prossima domanda e dal prossimo deliverable.',
     nothingToSave: 'Nessuna modifica da salvare',
-    used: (model: string) => `modello ${model}`,
+    used: (model: string) => `modello ${modelName(model)}`,
     wroteAndReviewed: (write: string, review: string | null) =>
       review === null || review === write
-        ? `modello ${write}`
-        : `scritto da ${write}, riletto da ${review}`,
+        ? `modello ${modelName(write)}`
+        : `scritto da ${modelName(write)}, riletto da ${modelName(review)}`,
   },
   newProjectName: 'Nome del nuovo progetto',
   newProjectCreate: 'Scegli dove crearla…',
