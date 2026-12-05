@@ -262,6 +262,7 @@ type Api = Pick<
   | 'dashboardCandidates'
   | 'dashboardView'
   | 'readTrackerSnapshot'
+  | 'serves'
   | 'refreshTrackerSnapshot'
   | 'openTrackerItem'
   | 'commentDashboard'
@@ -427,8 +428,28 @@ describe('dashboard', () => {
     expect(screen.getByText(text.trendNumbers).closest('details')?.open).toBe(false)
   })
 
+  it('offers the reading on a shared project whose server takes it, with one’s own credential', async () => {
+    const api = fakeApi({
+      readTrackerSnapshot: vi.fn(async () => ({
+        ok: false as const,
+        code: 'secret_missing' as const,
+      })),
+    })
+    render(<DashboardView api={api} project={project} now={now} local={false} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Leggi da/ }))
+
+    await waitFor(() => expect(api.readTrackerSnapshot).toHaveBeenCalledWith(project.id))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    // Where the reading is kept stays the server's to say.
+    fireEvent.click(screen.getByRole('button', { name: text.settings }))
+    expect(screen.queryByLabelText(text.exportPath)).toBeNull()
+  })
+
   it('asks for no reading on a shared project, and sets everything but where the export is', async () => {
-    const api = fakeApi()
+    const api = fakeApi({
+      serves: (_id: string, operation: string) => operation !== 'readTrackerSnapshot',
+    })
     render(<DashboardView api={api} project={project} now={now} local={false} />)
 
     await screen.findByRole('button', { name: /8 settimane/ })
@@ -442,13 +463,20 @@ describe('dashboard', () => {
 
   it('says how the dashboard of a shared project will come, while the server has read no tracker', async () => {
     const waiting = text.waitingForServer
-    const unset = fakeApi({ dashboardSettings: async () => ok({ ...configured, exportPath: '' }) })
+    const noReading = {
+      serves: (_id: string, operation: string) => operation !== 'readTrackerSnapshot',
+    }
+    const unset = fakeApi({
+      ...noReading,
+      dashboardSettings: async () => ok({ ...configured, exportPath: '' }),
+    })
     const first = render(<DashboardView api={unset} project={project} now={now} local={false} />)
     expect(await screen.findByText(waiting)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Leggi da/ })).toBeNull()
     first.unmount()
 
     const unread = fakeApi({
+      ...noReading,
       dashboardView: async () => ({
         ok: false as const,
         code: 'tracker_export_missing' as const,

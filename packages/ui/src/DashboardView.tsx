@@ -13,7 +13,7 @@ import {
   withoutTrackerDecision,
 } from '@octo/domain'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ErrorCode, OctoApi } from './api.ts'
+import { type ErrorCode, type OctoApi, servedFor } from './api.ts'
 import {
   DASHBOARD_TABS,
   type DashboardFocus,
@@ -41,6 +41,7 @@ type DashboardApi = Pick<
   | 'dashboardCandidates'
   | 'dashboardView'
   | 'readTrackerSnapshot'
+  | 'serves'
   | 'refreshTrackerSnapshot'
   | 'chooseProjectPath'
   | 'openTrackerItem'
@@ -67,8 +68,8 @@ type Props = {
   /** False while the page stays mounted out of sight: back in sight, it reads again. */
   active?: boolean
   /**
-   * False for a shared project: the server reads the tracker by itself, and the dashboard is
-   * set on a computer. Nothing here then asks for a reading or opens its settings.
+   * False for a shared project: the server keeps the reading, and where it is kept is not set
+   * here. A reading is asked for only where the server takes it, with one's own credential.
    */
   local?: boolean
 }
@@ -287,6 +288,8 @@ export function DashboardView({
       )}
     </>
   )
+  /** A reading can be asked here: always on a computer, on a server only where it takes one. */
+  const readable = local || servedFor(api, project.id, 'readTrackerSnapshot')
   const readButton = (main: boolean) => (
     <BusyButton
       {...(main ? { className: 'primary' } : {})}
@@ -346,6 +349,7 @@ export function DashboardView({
   if (!local && (settings.exportPath === '' || unread)) {
     return (
       <div className="dashboard">
+        {error && !unread && <Failure code={error} />}
         <p className="hint">
           {text.waitingForServer}{' '}
           {onOpenSources && (
@@ -354,6 +358,12 @@ export function DashboardView({
             </button>
           )}
         </p>
+        {readable && (
+          <>
+            {reader}
+            <div className="actions">{readButton(true)}</div>
+          </>
+        )}
       </div>
     )
   }
@@ -441,7 +451,7 @@ export function DashboardView({
               {text.age[view.age]}
             </span>
           )}
-          {local && readButton(false)}
+          {readable && readButton(false)}
           <button
             type="button"
             className="quiet"

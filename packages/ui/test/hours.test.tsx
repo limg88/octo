@@ -85,6 +85,7 @@ type Api = Pick<
   | 'hoursCandidates'
   | 'hoursView'
   | 'readTrackerHours'
+  | 'serves'
   | 'readTimesheets'
 >
 
@@ -167,6 +168,7 @@ describe('hours', () => {
   it('shows of a shared project the comparison the server computes, and reads nothing itself', async () => {
     // Where the hours are is the server's to know: no path was ever set here.
     const api = fakeApi({
+      serves: (_id: string, operation: string) => operation !== 'readTrackerHours',
       hoursSettings: vi.fn(async () => ok({ ...configured, timesheetPath: '', worklogPath: '' })),
     })
     render(<HoursView api={api} project={project} now={now} shared />)
@@ -175,6 +177,20 @@ describe('hours', () => {
     expect(api.hoursView).toHaveBeenCalledTimes(1)
     expect(api.hoursCandidates).not.toHaveBeenCalled()
     expect(screen.queryByRole('region', { name: messages.hours.refreshTitle })).toBeNull()
+    expect(screen.queryByLabelText(messages.hours.worklogPath)).toBeNull()
+  })
+
+  it('reads the hours of the tracker of a shared project whose server takes the reading', async () => {
+    const api = fakeApi({
+      hoursSettings: vi.fn(async () => ok({ ...configured, timesheetPath: '', worklogPath: '' })),
+    })
+    render(<HoursView api={api} project={project} now={now} shared />)
+
+    fireEvent.click(await screen.findByRole('button', { name: text.readTracker }))
+
+    await waitFor(() => expect(api.readTrackerHours).toHaveBeenCalledTimes(1))
+    // The timesheets are another system's: the server reads none, and none is offered.
+    expect(screen.queryByRole('button', { name: text.readTimesheets })).toBeNull()
     expect(screen.queryByLabelText(messages.hours.worklogPath)).toBeNull()
   })
 

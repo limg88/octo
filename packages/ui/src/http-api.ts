@@ -110,6 +110,8 @@ export type ServerApi = Pick<
   | 'syncFeed'
   | 'feedingStatus'
   | 'fill'
+  | 'readTrackerSnapshot'
+  | 'readTrackerHours'
   | 'team'
   | 'saveTeam'
   | 'glossary'
@@ -420,8 +422,12 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       const query = new URLSearchParams({ ...range, ...(sprint ? { sprint } : {}) })
       return get(`${of(projectId)}/dashboard?${query}`)
     },
-    // The server reads the tracker by itself, at its hours: the page asks for no reading.
-    refreshTrackerSnapshot: async () => ({ ok: true, value: null }),
+    // The server reads the tracker at its hours; a page that finds its reading old asks again,
+    // and who has a credential of their own for it may read it now.
+    refreshTrackerSnapshot: (projectId) => call('POST', `${of(projectId)}/dashboard/refresh`),
+    readTrackerSnapshot: (projectId) => call('POST', `${of(projectId)}/dashboard/readings`),
+    readTrackerHours: (projectId, period) =>
+      call('POST', `${of(projectId)}/hours/readings`, period),
     dashboardCandidates: async () => ({ ok: true, value: { exports: [], histories: [] } }),
     dashboardSettings: (projectId) => get(`${of(projectId)}/dashboard/settings`),
     saveDashboardSettings: (projectId, settings) =>

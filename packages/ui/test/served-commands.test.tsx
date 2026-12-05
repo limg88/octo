@@ -55,6 +55,9 @@ describe('the commands of what a server does not serve', () => {
     await api.syncFeed('aurora', 'jira')
     await api.feedingStatus('aurora')
     await api.fill('aurora')
+    await api.readTrackerSnapshot('aurora')
+    await api.refreshTrackerSnapshot('aurora')
+    await api.readTrackerHours('aurora', { from: '2026-11-01', to: '2026-11-30' })
     await api.team('aurora')
     await api.saveTeam('aurora', { people: [], periods: [] })
     await api.glossary('aurora')
@@ -67,6 +70,9 @@ describe('the commands of what a server does not serve', () => {
       ['POST', '/api/projects/aurora/feeds/jira/readings', null],
       ['GET', '/api/projects/aurora/feeding', null],
       ['POST', '/api/projects/aurora/feeding', null],
+      ['POST', '/api/projects/aurora/dashboard/readings', null],
+      ['POST', '/api/projects/aurora/dashboard/refresh', null],
+      ['POST', '/api/projects/aurora/hours/readings', { from: '2026-11-01', to: '2026-11-30' }],
       ['GET', '/api/projects/aurora/team', null],
       ['PUT', '/api/projects/aurora/team', { people: [], periods: [] }],
       ['GET', '/api/projects/aurora/glossary', null],

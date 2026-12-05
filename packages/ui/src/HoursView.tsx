@@ -1,7 +1,7 @@
 import type { HoursCandidates, TrackerHoursRun, HoursView as View } from '@octo/application'
 import type { HoursPeriod, HoursRow, HoursSettings, Project } from '@octo/domain'
 import { type ReactNode, useEffect, useId, useState } from 'react'
-import type { ErrorCode, OctoApi } from './api.ts'
+import { type ErrorCode, type OctoApi, servedFor } from './api.ts'
 import { type DataColumn, DataTable } from './DataTable.tsx'
 import { Failure } from './Failure.tsx'
 import { FieldProblems, NotSaved } from './FieldProblems.tsx'
@@ -23,6 +23,7 @@ type HoursApi = Pick<
   | 'hoursCandidates'
   | 'hoursView'
   | 'readTrackerHours'
+  | 'serves'
   | 'readTimesheets'
   | 'chooseProjectPath'
 >
@@ -384,7 +385,15 @@ export function HoursView({
       </div>
       {/* Reading the hours again is what is done every month: beside the period, not below. */}
       {shared ? (
-        <p className="hint">{text.readByServer}</p>
+        <>
+          <p className="hint">{text.readByServer}</p>
+          {servedFor(api, project.id, 'readTrackerHours') && (
+            <section aria-label={text.refreshTitle}>
+              <div className="actions">{trackerButton(false)}</div>
+              {trackerStatus}
+            </section>
+          )}
+        </>
       ) : (
         <section aria-label={text.refreshTitle}>
           <div className="actions">
