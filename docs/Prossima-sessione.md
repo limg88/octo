@@ -1,10 +1,11 @@
 # Prossima sessione
 
-Aggiornato il 5/12/2026, dopo la revisione di usabilità della web app.
-Branch `fix/usabilita-web` (31 commit sopra `feat/a14-openai-senza-cartella`), non pushato, nessuna pull request. Esiti di A14: `docs/esiti-a14.md` (ultima sezione). Inventario dell'usabilità con l'esito di ogni difetto: `output/usabilita-web.md`.
+Aggiornato il 5/12/2026 (sera), dopo la prima sessione di «fonti e funzioni vere».
+Branch `feat/fonti-e-funzioni-vere` (da `fix/usabilita-web`), su origin, nessuna pull request. Obiettivo: parità della web app del server con il desktop. **Inventario, comando per comando, con l'ordine degli incrementi: `output/fonti-e-funzioni.md`**; scelte fatte in autonomia: `output/decisioni.md`. Esiti di A14: `docs/esiti-a14.md`. Usabilità: `output/usabilita-web.md`.
 
 ## Stato
 
+- **Fonti e funzioni vere (5/12 sera, `feat/fonti-e-funzioni-vere`):** `OctoApi` ha 168 comandi; il server ne serve 94 (erano 84), 74 no, 6 sono finti. Fatto: (1) Jira, Confluence e Azure DevOps si configurano dal web con il modulo del desktop (`GET`/`PUT …/feeds/:feed`, `…/choices`, `…/readings`); il server scrive `sources.json` nella cartella del progetto, tiene l'account di ciascuno con la sua credenziale, e la credenziale è offerta solo a fonte collegata; cambiare che cosa legge una fonte toglie le credenziali degli altri. (2) «Leggi ora» di «Oggi» sul web (`…/feeding`). (3) «Oggi» non dice più «manca la credenziale» per una fonte che il server custodisce. (4) Parte «Persone e glossario» in «Impostazioni» (`…/team`, `…/glossary`). Demo 123 e 124.
 - **Usabilità della web app (5/12, `fix/usabilita-web`):** ogni posto ha un indirizzo (`/progetti/<id>/<sezione>/<cosa aperta>`, `packages/ui/src/place.ts`; il server serve la pagina su `/progetti/*`), con titolo della scheda, indietro e avanti, ritorno dall'accesso; una sessione finita riporta alla pagina di accesso; dal telefono tutte le sezioni sono a vista e la fonte di un richiamo viene portata in vista; i comandi che il server non serve non si mostrano; sul web i testi dicono «il modello» dove dicevano «Claude» (`sayServerWords`); la scheda di una fonte dice tipo, titolo e data; «Impostazioni» di un progetto condiviso è a parti (`ServerSettings.tsx`), «Evidenze» mostra titoli e conteggio; la bozza di «Chiedi» resta al ricaricamento. Secondo giro, stesso giorno: le sezioni hanno il loro pannello e c'è «Salta al contenuto»; in «Deliverable» il modulo dice che cosa manca e avvisa se nessuna evidenza è «per il cliente»; guida al token in «Fonti»; «mai letta» è un'etichetta di stato; richiami verdi se riscontrati, viola solo quello scelto; «modello Sonnet» invece di «claude/sonnet»; con il dito i comandi sono alti 44 px. Demo 122. Suite a chiusura: 2.103 test verdi in 184 file, copertura 96,98% righe e 89,4% rami; `pnpm typecheck` e `pnpm arch` puliti; `pnpm lint` segnala solo il formato di `output/forget-recent-meetings.ts`.
 
 - Il motore nuovo risponde con un modello vero attraverso il gateway `brainy-org/llm-api` (`~/dev/llm-api`, `CREDENTIAL_PER_REQUEST=1`, porta 8080) e il token dell'abbonamento: «Chiedi», deliverable interno e per il cliente, Galley e Brainy veri provati dal browser su DEEM.
@@ -19,6 +20,8 @@ Branch `fix/usabilita-web` (31 commit sopra `feat/a14-openai-senza-cartella`), n
 
 ## Da fare, in ordine
 
+**Prima di tutto il resto: `output/fonti-e-funzioni.md` §4**, nell'ordine: resto dell'incremento 2 (dati di «Oggi» su Postgres: è il punto 3 qui sotto; `readTrackerSnapshot`, `readTrackerHours`, `refreshTrackerSnapshot` e `nextReading` veri; lettura in coda con avanzamento al posto della lettura dentro la richiesta), resto del 3 (creare, importare, archiviare un progetto dal web; modello per progetto; preferenze; «Tutti i progetti»; `proposeGlossary`), poi 4 (DWSI), 5 (posta, riunioni e documenti caricati), 6 (allegati e «Apri la fonte»), 7 (eventi), 8 (deliverable completi), 9 (previsionale compilato, copia dei dati).
+
 0. **Usabilità, rimasto aperto** (`output/usabilita-web.md`): aprire dal server il testo di una fonte letta dagli strumenti (funzione nuova); «Technical proposal» resta il nome del tipo nel catalogo; il punteggio delle euristiche non è stato ricalcolato. Decisioni dell'utente: «il modello» al posto di «Claude» sul web; se «Modello del server» deve uscire dalle impostazioni del progetto; «Registro dei tempi» come nome del registro dei deliverable; le sezioni rimaste schede (con pannello) e non link.
 1. Demo 87 mai rilanciata dopo il cambio della configurazione del fornitore.
 2. **Uso e costo attraverso il gateway:** llm-api non riporta il costo e i token solo ogni tanto; oggi ogni corsa è contata a prenotazione. Decidere se chiedere i token al gateway o tenere la prenotazione.
@@ -29,5 +32,7 @@ Branch `fix/usabilita-web` (31 commit sopra `feat/a14-openai-senza-cartella`), n
 7. Decidere se cancellare lo sportello MCP (`desk/desk-server.ts`, `recinto/desk.recinto.ts`) e Claude Code nell'immagine delle prove.
 
 ## Non verificato
+
+Di «fonti e funzioni vere»: nessuna credenziale vera (Jira, Confluence, Azure DevOps provati solo con il Jira finto; Confluence e Azure DevOps non a schermo); una lettura lunga dal web (risponde a lettura finita); due persone a schermo sulla stessa fonte (solo nei test); il glossario applicato a una trascrizione vera di Brainy; persone e glossario su un server senza chiave delle credenziali; nessuna corsa con un modello vero in questa sessione; il desktop a schermo (solo i suoi test).
 
 Della revisione di usabilità: la scheda della fonte e «Chiedi» con una risposta di un modello vero (viste solo con una risposta seminata nel database di prova); il ritorno riuscito da Brainy e Galley; i ruoli delegato e responsabile di BU; l'app installata sul telefono; il desktop a schermo (solo i suoi test). «Oggi» e consiglio del cruscotto sul motore nuovo; `reasoning_effort` diverso da «non indicato»; se «Leggi ora» avvia lo smistamento in Brainy; la fondatezza dei rilievi della rilettura critica; le citazioni oltre quelle riscontrate a mano; gVisor su Linux vero.
