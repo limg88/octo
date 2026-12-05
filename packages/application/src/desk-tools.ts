@@ -24,6 +24,7 @@ export const SEARCH_MAIL_TOOL = 'search_mail'
 export const READ_MAIL_TOOL = 'read_mail'
 export const SEARCH_TEXTS_TOOL = 'search_project_texts'
 export const SEARCH_RECORDS_TOOL = 'search_records'
+export const LIST_RECENT_TOOL = 'list_recent'
 export const READ_DOCUMENT_TOOL = 'read_document'
 export const TICKET_HISTORY_TOOL = 'ticket_history'
 export const ECONOMICS_TOOL = 'read_economics'
@@ -47,6 +48,11 @@ const INTERNAL: EvidenceClass = 'interna'
 const READABLE_KINDS: readonly TextKind[] = ['document', 'meeting', 'transcript', 'record']
 const MAX_QUESTION_CHARS = 1000
 const MAX_HITS = 8
+/** What a search cannot say: which mails and meetings are the latest. */
+const LISTED_KINDS = ['mail', 'meeting'] as const
+const DEFAULT_LISTED = 15
+const MAX_LISTED = 40
+const DAY_LENGTH = 'YYYY-MM-DD'.length
 /** The pages one reading gives at most: a long document is read a piece at a time. */
 const MAX_PAGES_READ = 10
 const MAX_CHANGES_TOLD = 50
@@ -83,7 +89,7 @@ const CITE_BY_DOCUMENT =
   'To cite it, give the document id, the page or the minute when there is one, and a sentence copied from the text.'
 
 export type DeskToolsDeps = {
-  texts: Pick<ProjectTexts, 'search' | 'read'>
+  texts: Pick<ProjectTexts, 'search' | 'read' | 'list'>
   company: Pick<CompanyRecords, 'economics' | 'orders' | 'timesheets'>
   tickets: Pick<TicketChangeLog, 'of'>
   records: Pick<SharedRecords, 'list'>
@@ -211,6 +217,42 @@ export function createDeskTools(deps: DeskToolsDeps) {
       return told.length === 0
         ? 'No ticket or wiki page of this project answers this.'
         : told.join('\n\n')
+    },
+  })
+
+  const listRecent = (run: DeskRun): Consulting => ({
+    name: LIST_RECENT_TOOL,
+    kind: 'listing',
+    description: `Lists the latest mails or the latest meetings of this project by their date, the newest first: day, id, title. Use it when the question is about what is recent or last (the last meeting, the latest stand-ups, the mails of these days), which a search by words cannot tell. It gives no text: read what matters with ${READ_MAIL_TOOL} or ${READ_DOCUMENT_TOOL} before citing it.`,
+    input: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: [...LISTED_KINDS], description: 'What to list.' },
+        limit: {
+          type: 'integer',
+          description: `How many, at most ${MAX_LISTED} (${DEFAULT_LISTED} when not said).`,
+        },
+      },
+      required: ['kind'],
+    },
+    async run(input, note) {
+      const kind = LISTED_KINDS.find((listed) => listed === input.kind)
+      if (kind === undefined) return `Ask for one of: ${LISTED_KINDS.join(', ')}.`
+      note(kind, 0)
+      const limit = Number.isInteger(input.limit)
+        ? Math.min(MAX_LISTED, Math.max(1, Number(input.limit)))
+        : DEFAULT_LISTED
+      const listed = (await deps.texts.list(run.projectId, kind, filterOf(run, limit))).filter(
+        (text) => kept(run, text.path, text.class),
+      )
+      note(kind, listed.length)
+      if (listed.length === 0) return `This project has no ${kind}.`
+      return listed
+        .map(
+          (text) =>
+            `${text.at?.slice(0, DAY_LENGTH) ?? 'undated'} ${documentIdOf(text)} — ${text.title}`,
+        )
+        .join('\n')
     },
   })
 
@@ -439,6 +481,7 @@ export function createDeskTools(deps: DeskToolsDeps) {
         readMail(run),
         searchTexts(run),
         searchRecords(run),
+        listRecent(run),
         readDocument(run),
       ]
       if (kept(run, DESK_SOURCES.tracker, INTERNAL)) tools.push(ticketHistory(run))

@@ -19,6 +19,7 @@ import {
   READ_DOCUMENT_TOOL,
   READ_MAIL_TOOL,
   SEARCH_MAIL_TOOL,
+  LIST_RECENT_TOOL,
   SEARCH_RECORDS_TOOL,
   SEARCH_TEXTS_TOOL,
   TICKET_HISTORY_TOOL,
@@ -163,6 +164,7 @@ describe('the tools of the desk of the server', () => {
       READ_MAIL_TOOL,
       SEARCH_TEXTS_TOOL,
       SEARCH_RECORDS_TOOL,
+      LIST_RECENT_TOOL,
       READ_DOCUMENT_TOOL,
       TICKET_HISTORY_TOOL,
       ECONOMICS_TOOL,
@@ -233,6 +235,54 @@ describe('the tools of the desk of the server', () => {
       question: 'penale consegna',
     })
     expect(found).toContain('Contratto Aurora, p. 4')
+  })
+
+  it('lists the latest meetings or mails by their date, the newest first, each with its id', async () => {
+    const texts = createMemoryTexts()
+    const meeting = (id: string, title: string, at: string | null): ProjectText => ({
+      ...base,
+      kind: 'meeting',
+      id,
+      title,
+      at,
+      class: 'interna',
+      path: `_octo/riunioni/${id}/report.md`,
+      meta: {},
+    })
+    await texts.put(
+      'aurora',
+      meeting('2026-11-25_daily', 'Daily del 25', '2026-11-25T00:00:00.000Z'),
+      [passage('Blocco: client secret.')],
+    )
+    await texts.put(
+      'aurora',
+      meeting('2026-12-01_daily', 'Daily del primo', '2026-12-01T00:00:00.000Z'),
+      [passage('Blocco: certificati.')],
+    )
+    await texts.put('aurora', meeting('sal', 'SAL senza data', null), [passage('Avanzamento.')])
+    const run = runOf()
+    const list = toolNamed(createDeskTools({ ...(await deps()), texts }).for(run), LIST_RECENT_TOOL)
+
+    expect(await list.call({ kind: 'meeting' })).toBe(
+      [
+        '2026-12-01 meeting:2026-12-01_daily — Daily del primo',
+        '2026-11-25 meeting:2026-11-25_daily — Daily del 25',
+        'undated meeting:sal — SAL senza data',
+      ].join('\n'),
+    )
+    expect(await list.call({ kind: 'meeting', limit: 1 })).toBe(
+      '2026-12-01 meeting:2026-12-01_daily — Daily del primo',
+    )
+    // A list is not a reading: nothing of it can be cited until the text is read.
+    expect(run.register).toEqual([])
+    expect(await list.call({ kind: 'mail' })).toBe('This project has no mail.')
+    expect(await list.call({ kind: 'contract' })).toMatch(/^Ask for one of/)
+
+    const forClient = toolNamed(
+      createDeskTools({ ...(await deps()), texts }).for(runOf({ destination: 'cliente' })),
+      LIST_RECENT_TOOL,
+    )
+    expect(await forClient.call({ kind: 'meeting' })).toBe('This project has no meeting.')
   })
 
   it('reads a text without pages a few parts at a time, to its end', async () => {
