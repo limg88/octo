@@ -82,5 +82,38 @@ Non allineato ad arvel, e perché:
 
 Da decidere, non tecnico: `architettura-server.md` dice che l'abbonamento di una persona non è utilizzabile da un server. Per una prova in locale con il proprio abbonamento la scelta è di chi lo possiede; per il server condiviso resta da verificare sul contratto.
 
-### Il gateway locale `~/dev/llm-api` (5/12/2026, letto e non provato)
-È un altro gateway (`limg88/llm-api`, Node, `31bfea4`), più stretto di quello di arvel: non accetta il token dell'abbonamento come Bearer (usa il login della CLI e un token per app), serve gli strumenti solo dagli alias `claude/sonnet-tools` e `claude/haiku-tools`, concessi alla sola app `octobrief`, rifiuta `reasoning_effort` su quegli alias, e ha 8 generazioni per conversazione, 90 secondi per richiesta e 4.096 token di uscita predefiniti. Dopo l'allineamento ad arvel Octo non gli manda più campi che rifiuta, ma con questi limiti una domanda che legge molte fonti può fermarsi.
+### Prova con un modello vero attraverso llm-api (5/12/2026, dal browser)
+
+La sezione «Chiamate a un modello vero: non fatte» qui sopra è superata da questa. In `~/dev/llm-api` ora c'è il gateway di arvel (`brainy-org/llm-api`, Go, `d101f3b`), avviato con `CREDENTIAL_PER_REQUEST=1` su `127.0.0.1:8080`; Octo lo raggiunge con `OCTO_LLM_BASE_URL=http://127.0.0.1:8080/v1` e `OCTO_LLM_OAUTH_TOKEN` come Bearer. Server di prova: `node deploy/prove/brainy-galley.ts --worker --import ~/Documents/Projects/DEEM DEEM`. Modelli: `claude/sonnet` (standard), `claude/opus` (forte).
+
+| Prova | Esito |
+|---|---|
+| «Modello del server» | il menu elenca i modelli del gateway; salvataggio riuscito |
+| «Chiedi», documento a pagine (SoW PI7) | risposta con date, sprint e ambito; 6 citazioni riscontrate dall'app |
+| «Chiedi», domanda di seguito (confronto con PI6) | usa la conversazione; 11 citazioni |
+| «Chiedi», mail (Data Quality & Alerting) | mittente, data, richieste; 4 citazioni |
+| «Chiedi», ultimi daily | prima della correzione si fermava al 25/11; dopo: 1/12, 30/11, 27/11 con 18 citazioni |
+| «Chiedi», senza risposta nei dati (penale di PI7) | dice che non la trova, nessuna cifra inventata |
+| Deliverable interno (verbale del daily del 30/11) | scritto da `claude/opus`, un giro, citazioni numerate |
+| Deliverable per il cliente, nessuna fonte «cliente» | bozza vuota, nessuna fonte interna usata, rilettura critica «da correggere» |
+| Deliverable per il cliente, SoW e Technical Proposal di PI7 segnati «cliente» | mail con 20 citazioni; nel record salvato compaiono solo quei due documenti; i blocchi dei daily, chiesti apposta, non sono entrati |
+| Galley vero | 1 ricerca, 8 passaggi, risposta con fonti |
+| Brainy vero | dopo «Leggi ora» (119 riunioni lette, nessuna spesa sul modello): 1 ricerca, 8 riunioni, 1 trascrizione letta, 22 citazioni |
+
+Riscontri fatti a mano sui file di DEEM: SoW PI7 p. 3, la mail del 14/9, tre punti dei verbali del 27/11, 30/11 e 1/12. Le altre citazioni le ha riscontrate solo l'app. Ogni risposta di «Chiedi» è arrivata in meno di un minuto (stima dagli orari a schermo), un deliverable in due o tre minuti.
+
+**Difetti trovati dalla prova e corretti** (ognuno con il suo test):
+- I riquadri sotto «Deleghe» in «Impostazioni» di un progetto condiviso («Ticket», «Evidenze per il cliente», «Regole del progetto», «Modello del server») erano schiacciati a 2 px: non si vedevano. `a587447`.
+- Una riunione entrava nei testi senza data: ora la prende dal nome della cartella. `9862df2`.
+- Il banco non sapeva dire quali mail e riunioni sono le ultime (la ricerca ordina per parole): nuovo strumento `list_recent`. `d4adcff`.
+- Un testo portato da una cartella non si poteva segnare «per il cliente»: il pannello elencava solo il registro delle acquisizioni e la classificazione rispondeva `evidence_not_found` pur aggiornando il testo. Ora il pannello legge `GET /evidence/classes` (registro più testi). `9b86a9b`.
+
+**Non provabile su un progetto importato:** «Oggi» resta vuoto e «Leggi ora» risponde che si fa dall'app sul computer; il cruscotto chiede una lettura del tracker con la credenziale della persona.
+
+**Aperto, non corretto:**
+- Il gateway non riporta il costo, e i token solo ogni tanto (una corsa su cinque nel primo giro): ogni corsa è contata a prenotazione, 0,50 $. Somma delle prenotazioni della giornata, su più avvii: circa 6 $ su 20 (provvisorio, sommato a mano).
+- La scheda di una fonte dice «data non nota» anche per una mail che la data ce l'ha.
+- La risposta su Galley mostra «10 punti da controllare» su 14 fonti invece di «citazioni riscontrate»: non indagato.
+- Non verificato se «Leggi ora» abbia avviato lo smistamento in Brainy, né se i rilievi della rilettura critica siano fondati.
+- Il database della prova è nuovo a ogni avvio: modello, classi e collegamenti vanno rifatti.
+- Suite completa non rilanciata dopo i commit `cd5711d`…`9b86a9b`; test mirati verdi a ogni correzione, `pnpm typecheck` e `pnpm arch` puliti all'ultima.
