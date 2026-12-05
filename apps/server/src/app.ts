@@ -676,6 +676,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     deps.ingestion.register((request.params as { projectId: string }).projectId),
   )
 
+  // Who each file may be shown to: the register and the texts kept beside it, for who says it.
+  app.get(
+    `${API}projects/:projectId/evidence/classes`,
+    { config: { action: 'project.work' } },
+    (request) => deps.deliverables.classes((request.params as { projectId: string }).projectId),
+  )
+
   // «Chiedi»: a question is put in line and followed while a worker answers it. The questions
   // and their sources are of who asked: every reading passes the policy again.
   const QUESTIONS = `${API}projects/:projectId/questions`

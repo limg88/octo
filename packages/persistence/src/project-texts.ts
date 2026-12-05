@@ -227,6 +227,17 @@ export function createPgProjectTexts(db: OctoDatabase): ProjectTexts {
         .executeTakeFirst()
       return Number(changed.numUpdatedRows)
     },
+
+    async files(projectId) {
+      const rows = await db
+        .selectFrom('project_text')
+        .select(['path', 'class'])
+        .distinct()
+        .where('project_id', '=', projectId)
+        .orderBy('path')
+        .execute()
+      return rows.map((row) => ({ path: row.path, class: row.class }))
+    },
   }
 }
 

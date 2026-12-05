@@ -7,6 +7,7 @@ import type {
   Author,
   Backup,
   BrainySourceConfig,
+  ClassifiedFile,
   CodeEconomics,
   ConversationTurn,
   DashboardSettings,
@@ -422,6 +423,8 @@ export interface ProjectTexts {
   removeByPath(projectId: string, path: string): Promise<number>
   /** Says who the texts of a file may be shown to; how many there were. */
   classify(projectId: string, path: string, as: EvidenceClass): Promise<number>
+  /** The files the texts of a project were read from, each with who it may be shown to. */
+  files(projectId: string): Promise<ClassifiedFile[]>
 }
 
 /** The rules the PM wrote for a project, in place of the CLAUDE.md of its folder. */

@@ -86,6 +86,10 @@ export function createMemoryTexts(): ProjectTexts & { all(): Kept[] } {
       }
       return changed
     },
+    async files(projectId) {
+      const classes = new Map(ofProject(projectId).map(({ text }) => [text.path, text.class]))
+      return [...classes].sort().map(([path, as]) => ({ path, class: as }))
+    },
   }
 }
 

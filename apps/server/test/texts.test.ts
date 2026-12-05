@@ -88,11 +88,21 @@ describe('the texts of the projects in Postgres', () => {
     expect(await texts.list('aurora', 'document', { classes: [] })).toEqual([])
 
     // A class given to the evidence is given to the text read from the same file.
-    await createPgAcquisitions(database.db).classify(
-      'aurora',
-      '_octo/testo/contratti/aurora.pdf.md',
-      'cliente',
-    )
+    // A text brought from a folder has no evidence beside it: it is classified all the same.
+    expect(
+      await createPgAcquisitions(database.db).classify(
+        'aurora',
+        '_octo/testo/contratti/aurora.pdf.md',
+        'cliente',
+      ),
+    ).toBe(true)
+    expect(
+      await createPgAcquisitions(database.db).classify('aurora', 'non/esiste.md', 'cliente'),
+    ).toBe(false)
+    expect(await texts.files('aurora')).toEqual([
+      { path: '_octo/testo/contratti/aurora.pdf.md', class: 'cliente' },
+    ])
+    expect(await texts.files('borea')).toEqual([])
     expect((await texts.read('aurora', 'document', 'contratti/aurora.pdf'))?.text.class).toBe(
       'cliente',
     )

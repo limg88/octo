@@ -454,7 +454,7 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       call('POST', `${of(projectId)}/ticket-exports/preview`, { text, mapping }),
     takeTicketExport: (projectId, text, mapping) =>
       call('POST', `${of(projectId)}/ticket-exports`, { text, mapping }),
-    evidenceClasses: (projectId) => get(`${of(projectId)}/evidence`),
+    evidenceClasses: (projectId) => get(`${of(projectId)}/evidence/classes`),
     engineSettings: () => get('/api/engine'),
     saveEngineSettings: (settings) => call('PUT', '/api/engine', settings),
     projectRules: (projectId) => get(`/api/projects/${encodeURIComponent(projectId)}/rules`),

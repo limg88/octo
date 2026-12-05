@@ -69,6 +69,13 @@ function setup() {
       ],
       classify: async () => true,
     } as never,
+    texts: {
+      files: async () => [
+        { path: STATE, class: 'interna' },
+        { path: 'Meetings/kickoff.md', class: 'cliente' },
+        { path: 'SOW/sow.md', class: 'interna' },
+      ],
+    },
     evidence: {
       read: async (_folder, path): Promise<Evidence> =>
         path === FOUND
@@ -138,7 +145,7 @@ function setup() {
     await deliverables.run({ projectId: 'aurora', questionId: id }, deps)
     return (await deliverables.get('aurora', id)).value.deliverable
   }
-  return { written, run, drafts, reviews, desks, places, closed: () => viewClosed }
+  return { written, run, drafts, reviews, desks, places, deliverables, closed: () => viewClosed }
 }
 
 describe('a deliverable of a shared project that may ask Brainy and Galley', () => {
@@ -233,5 +240,14 @@ describe('a deliverable of a shared project that may ask Brainy and Galley', () 
     const still = await broken.written('sal', broken.run({ tools: failing }))
     expect(broken.drafts).toEqual([undefined])
     expect(still.status).toBe('review')
+  })
+
+  it('lists who each file may be shown to: the evidence of the register and the texts beside it', async () => {
+    // The register says it for a file it holds; a text brought from a folder says its own.
+    expect(await setup().deliverables.classes('aurora')).toEqual([
+      { path: 'Meetings/kickoff.md', class: 'cliente' },
+      { path: 'SOW/sow.md', class: 'interna' },
+      { path: STATE, class: 'cliente' },
+    ])
   })
 })

@@ -112,13 +112,14 @@ export function createPgAcquisitions(db: OctoDatabase): Acquisitions {
           .returning('id')
           .execute()
         // The text read from the same file is shown to whom the file is.
-        await trx
+        const texts = await trx
           .updateTable('project_text')
           .set({ class: evidenceClass })
           .where('project_id', '=', projectId)
           .where('path', '=', path)
-          .execute()
-        return changed.length > 0
+          .executeTakeFirst()
+        // A text brought from a folder has no evidence beside it: the file is known all the same.
+        return changed.length > 0 || Number(texts.numUpdatedRows) > 0
       })
     },
 

@@ -1,6 +1,7 @@
 import {
   type Author,
   type CheckedAnswer,
+  type ClassifiedFile,
   type Conflict,
   ConflictError,
   checkAnswer,
@@ -30,6 +31,7 @@ import type {
   DocumentRenderer,
   EvidenceReader,
   IdGenerator,
+  ProjectTexts,
   RunQueue,
   RunViews,
   SharedRecords,
@@ -56,6 +58,8 @@ export type SharedDeliverablesDeps = {
   budget: UsageBudget
   queue: RunQueue
   acquisitions: Pick<Acquisitions, 'register' | 'classify'>
+  /** The texts kept beside the register: one brought from a folder is known only here. */
+  texts: Pick<ProjectTexts, 'files'>
   evidence: EvidenceReader
   renderer: Pick<DocumentRenderer, 'word'>
   projectFolder: (projectId: string) => string
@@ -107,6 +111,8 @@ export type SharedDeliverables = {
   ): Promise<Versioned<SharedDeliverable>>
   /** The approved text as a Word file. `deliverable_not_ready` before the approval. */
   word(projectId: string, id: string): Promise<{ name: string; bytes: Uint8Array }>
+  /** Who each file of the project may be shown to: the evidence of the register and the texts. */
+  classes(projectId: string): Promise<ClassifiedFile[]>
   /** Says who a file of the project may be shown to. `evidence_not_found` for no such file. */
   classify(projectId: string, path: string, evidenceClass: string): Promise<void>
   /** Writes a deliverable in line. It never throws for a writing that failed: that is its outcome. */
@@ -358,6 +364,21 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
         name: `${deliverable.title}.docx`,
         bytes: await deps.renderer.word(deliverable.title, text),
       }
+    },
+
+    async classes(projectId) {
+      const [register, texts] = await Promise.all([
+        deps.acquisitions.register(projectId),
+        deps.texts.files(projectId),
+      ])
+      // The register says it for a file it holds; a text with no evidence says its own.
+      const classes = new Map<string, string | undefined>(
+        texts.map((file) => [file.path, file.class]),
+      )
+      for (const evidence of register) classes.set(evidence.path, evidence.class)
+      return [...classes]
+        .map(([path, as]) => ({ path, class: as }))
+        .sort((one, other) => one.path.localeCompare(other.path))
     },
 
     async classify(projectId, path, evidenceClass) {

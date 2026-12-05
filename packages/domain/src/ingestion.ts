@@ -38,6 +38,9 @@ export type RegisteredEvidence = EvidencePart & {
   class?: string | undefined
 }
 
+/** A file of a project and who it may be shown to; absent: the people of the company only. */
+export type ClassifiedFile = { path: string; class?: string | undefined }
+
 /** A revision an acquisition adds to the register. */
 export type EvidenceChange = RegisteredEvidence & { isNew: boolean }
 

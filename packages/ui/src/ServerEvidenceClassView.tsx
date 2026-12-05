@@ -1,8 +1,8 @@
 import {
+  type ClassifiedFile,
   EVIDENCE_CLASSES,
   type EvidenceClass,
   type Project,
-  type RegisteredEvidence,
 } from '@octo/domain'
 import { useEffect, useState } from 'react'
 import type { ErrorCode, OctoApi } from './api.ts'
@@ -20,7 +20,7 @@ type Props = { api: OctoApi; project: Project }
  * deliverable for the client is written only from what is marked for the client here.
  */
 export function ServerEvidenceClassView({ api, project }: Props) {
-  const [files, setFiles] = useState<RegisteredEvidence[]>([])
+  const [files, setFiles] = useState<ClassifiedFile[]>([])
   const [search, setSearch] = useState('')
   const [error, setError] = useState<ErrorCode | null>(null)
 

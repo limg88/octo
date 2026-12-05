@@ -264,6 +264,8 @@ describe('the deliverables of a shared project, written by the worker and approv
         })
       ).status,
     ).toBe(200)
+    const classes = (await call(PAOLA, 'GET', 'projects/aurora/evidence/classes')).body
+    expect(classes).toContainEqual({ path: STATE, class: 'cliente' })
     const missing = { path: 'wiki/non-esiste.md', class: 'cliente' }
     expect((await call(PAOLA, 'PUT', 'projects/aurora/evidence/class', missing)).body).toEqual({
       error: 'evidence_not_found',

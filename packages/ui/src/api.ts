@@ -46,6 +46,7 @@ import type {
   Assignment,
   BrainySourceConfig,
   ChatAttachment,
+  ClassifiedFile,
   Conflict,
   DashboardSettings,
   Delegation,
@@ -79,7 +80,6 @@ import type {
   ProjectTeam,
   QuestionRecord,
   ReconciledTicket,
-  RegisteredEvidence,
   RestoreOutcome,
   RiskChange,
   RiskRegister,
@@ -676,7 +676,7 @@ export type OctoApi = {
   projectRules?(projectId: string): Promise<Result<{ rules: string }>>
   saveProjectRules?(projectId: string, rules: string): Promise<Result<{ rules: string }>>
   /** Only on a shared project: its files with who each may be shown to. */
-  evidenceClasses?(projectId: string): Promise<Result<RegisteredEvidence[]>>
+  evidenceClasses?(projectId: string): Promise<Result<ClassifiedFile[]>>
   classifyEvidence?(
     projectId: string,
     path: string,
