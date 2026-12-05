@@ -276,9 +276,11 @@ const classSchema = z.object({
   class: z.enum(EVIDENCE_CLASSES),
 })
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+/** The end of a period: a day, or the instant its last day ends at, as the pages ask it. */
+const dayOrInstant = z.union([day, z.iso.datetime()])
 const dashboardSchema = z.object({
   from: day,
-  to: day,
+  to: dayOrInstant,
   granularity: z.enum(['week', 'month']),
   sprint: z.string().max(MAX_STATE_CHARS).optional(),
 })

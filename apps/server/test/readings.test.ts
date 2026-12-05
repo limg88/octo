@@ -400,6 +400,10 @@ describe('the readings of the server, with nobody’s computer on', () => {
 
     expect(view.status).toBe(200)
     expect(view.body.exportedAt).not.toBeNull()
+    // The page asks for the whole last day, as an instant: the same period, the same answer.
+    const whole = encodeURIComponent('2026-11-30T23:59:59.999Z')
+    const asked = await call(PAOLA, 'GET', `dashboard?from=2026-10-01&to=${whole}&granularity=week`)
+    expect(asked.status).toBe(200)
     expect((await call(PAOLA, 'GET', 'dashboard/settings')).body.exportPath).toBe(
       '_octo/cruscotto/jira.json',
     )
