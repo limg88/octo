@@ -628,22 +628,24 @@ export function App({ api, notify = systemNotify, served = SERVED_ON_DESKTOP }: 
             {section === 'sources' && selected.shared && (
               <>
                 <ServerSourcesView api={api} project={selected} />
-                {selected.role !== 'bu_manager' && (
-                  <ServerTicketsView api={api} project={selected} />
-                )}
-                {/* Who a file may be shown to is said by who owns the project. */}
-                {selected.role === 'owner' && (
-                  <ServerEvidenceClassView api={api} project={selected} />
-                )}
-                {api.projectRules && selected.role !== 'bu_manager' && (
-                  <ProjectRulesView
-                    api={api}
-                    projectId={selected.id}
-                    editable={selected.role === 'owner' || selected.role === 'delegate'}
-                  />
-                )}
-                {/* One for the whole server: who may change it is said by the server. */}
-                {api.engineSettings && <ServerEngineView api={api} />}
+                <div className="server-settings">
+                  {selected.role !== 'bu_manager' && (
+                    <ServerTicketsView api={api} project={selected} />
+                  )}
+                  {/* Who a file may be shown to is said by who owns the project. */}
+                  {selected.role === 'owner' && (
+                    <ServerEvidenceClassView api={api} project={selected} />
+                  )}
+                  {api.projectRules && selected.role !== 'bu_manager' && (
+                    <ProjectRulesView
+                      api={api}
+                      projectId={selected.id}
+                      editable={selected.role === 'owner' || selected.role === 'delegate'}
+                    />
+                  )}
+                  {/* One for the whole server: who may change it is said by the server. */}
+                  {api.engineSettings && <ServerEngineView api={api} />}
+                </div>
               </>
             )}
             {section === 'sources' && !selected.shared && (

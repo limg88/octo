@@ -4678,6 +4678,7 @@ button.marker[aria-pressed="true"] {
  */
 /* The sheet and the sources of a shared project: what the server says and does by itself. */
 .server-sources,
+.server-settings,
 .server-sheet {
   display: flex;
   flex-direction: column;
@@ -4685,8 +4686,14 @@ button.marker[aria-pressed="true"] {
   margin: 20px 24px;
 }
 
+/* The settings follow the sources as one column: the same gap between them as inside. */
+.server-settings {
+  margin-top: -4px;
+}
+
 .server-sheet,
-.server-sources .panel {
+.server-sources .panel,
+.server-settings .panel {
   padding: 16px 18px;
 }
 
@@ -4728,8 +4735,13 @@ button.marker[aria-pressed="true"] {
 
 @media (max-width: 720px) {
   .server-sources,
+  .server-settings,
   .server-sheet {
     margin: 12px;
+  }
+
+  .server-settings {
+    margin-top: 4px;
   }
 
   /* «Deliverable» on a phone: the list in a strip above, the draft as wide as the screen. */
