@@ -783,6 +783,11 @@ describe('project tabs', () => {
     expect(selected()).toBe(messages.sourcesTab)
     fireEvent.keyDown(today, { key: 'a' })
     expect(selected()).toBe(messages.sourcesTab)
+    // On a narrow screen the sections are in a row: right and left move through it as well.
+    fireEvent.keyDown(today, { key: 'ArrowRight' })
+    expect(selected()).toBe(messages.ask)
+    fireEvent.keyDown(today, { key: 'ArrowLeft' })
+    expect(selected()).toBe(messages.sourcesTab)
     // Inside «Commessa» the hours are a place of their own, and the sidebar stays on the section.
     fireEvent.click(screen.getByRole('tab', { name: messages.sheetTab }))
     fireEvent.click(await screen.findByRole('tab', { name: messages.sheet.parts.hours }))

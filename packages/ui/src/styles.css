@@ -3675,7 +3675,21 @@ span.marker-warning {
   flex-wrap: wrap;
   gap: 4px 14px;
   padding-left: 0;
-  list-style-position: inside;
+  list-style: none;
+}
+
+/* The number is written beside the title: a title longer than the row wraps beside it. */
+.answer .sources-inline li {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.answer .sources-inline li::before {
+  content: attr(value) ".";
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .sources-actions {
@@ -4846,9 +4860,24 @@ button.marker[aria-pressed="true"] {
     display: none;
   }
 
+  /* One row for the mark, the theme, the project and the way out: the page keeps the height. */
+  .sidebar .brand {
+    padding: 0;
+  }
+
+  .sidebar .brand h1,
+  .sidebar-foot .who {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .sidebar .switcher {
-    order: 2;
-    flex: 1 1 100%;
+    order: 1;
+    flex: 1 1 0;
     min-width: 0;
   }
 
@@ -4858,15 +4887,16 @@ button.marker[aria-pressed="true"] {
     gap: 6px;
   }
 
+  /* Every section is in sight: the row goes to a second line, it never scrolls sideways. */
   .section-nav {
     order: 3;
     width: 100%;
-    overflow-x: auto;
+    flex-wrap: wrap;
   }
 
   .sidebar-foot {
-    order: 1;
-    margin: 0 0 0 auto;
+    order: 2;
+    margin: 0;
     padding: 0;
     border: 0;
   }
@@ -4880,6 +4910,27 @@ button.marker[aria-pressed="true"] {
   .project-header,
   .notice-bar {
     margin-inline: 12px;
+  }
+
+  /* «Il punto» with nothing in it: what it says goes under its title instead of being cut. */
+  .today-points-empty > .list-row {
+    flex-wrap: wrap;
+  }
+
+  .today-points-empty .list-row-text {
+    order: 1;
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+
+  /* The project and the section are already said by the row above: the title is kept for who
+     listens to the page, and gives its height back to the content. */
+  .project-header:not(:has(.folder-detail)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .today {

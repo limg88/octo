@@ -21,7 +21,13 @@ type Props = {
 }
 
 /** Where the arrow keys go from a section: the one before or after it, round the list. */
-const STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 }
+const STEPS: Readonly<Record<string, number>> = {
+  ArrowDown: 1,
+  ArrowUp: -1,
+  // On a narrow screen the sections are in a row.
+  ArrowRight: 1,
+  ArrowLeft: -1,
+}
 
 /**
  * The sections of a project in the sidebar, grouped by how often they are used. One list for the

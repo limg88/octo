@@ -630,7 +630,7 @@ export function App({
         <div className="sidebar-foot">
           {session?.identity && (
             <p className="agent">
-              {messages.session.signedInAs(session.identity.name)}{' '}
+              <span className="who">{messages.session.signedInAs(session.identity.name)} </span>
               <button type="button" className="quiet" onClick={() => void signOut()}>
                 {messages.session.signOut}
               </button>
