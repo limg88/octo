@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { App } from '../src/App.tsx'
+import { draftsOf, keepDraft, keptDraft } from '../src/kept-draft.ts'
 import { messages } from '../src/messages.ts'
 import { fakeApi } from './support/fake-api.ts'
 
@@ -30,5 +31,21 @@ describe('the question being written in «Chiedi»', () => {
     cleanup()
     render(<App api={fakeApi().api} />)
     expect((await composer()).value).toBe('')
+  })
+
+  it('is forgotten when the person signs out, and is never shown to another person', async () => {
+    render(<App api={fakeApi().api} />)
+    fireEvent.change(await composer(), { target: { value: 'Una domanda riservata' } })
+    fireEvent.click(screen.getByRole('button', { name: messages.session.signOut }))
+    await screen.findByRole('button', { name: messages.session.signIn })
+    expect(keptDraft('ask.p-1')).toBe('')
+
+    // A sign-in that ended keeps the draft for who comes back, not for somebody else.
+    keepDraft('ask.p-1', 'Di chi era entrato prima')
+    draftsOf('un-altra-persona')
+    expect(keptDraft('ask.p-1')).toBe('')
+    keepDraft('ask.p-1', 'Mia')
+    draftsOf('un-altra-persona')
+    expect(keptDraft('ask.p-1')).toBe('Mia')
   })
 })

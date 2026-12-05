@@ -14,6 +14,7 @@ import {
 } from './context.ts'
 import { DashboardView } from './DashboardView.tsx'
 import { DeliverablesView } from './DeliverablesView.tsx'
+import { draftsOf, forgetDrafts } from './kept-draft.ts'
 import { Logo } from './Logo.tsx'
 import { errorText, messages } from './messages.ts'
 import { type SystemNotify, systemNotify } from './notify.ts'
@@ -153,6 +154,9 @@ export function App({
   }, [api])
 
   const signedIn = session?.identity != null
+  const personId = session?.identity?.id ?? null
+  // What was being written in this tab is of who wrote it: another person starts with nothing.
+  if (personId !== null) draftsOf(personId)
   /** True when the sign-in ended while the person was working: the sign-in page says so. */
   const [ended, setEnded] = useState(false)
   // A sign-in the server no longer takes closes the pages: they would explain it wrongly.
@@ -282,6 +286,7 @@ export function App({
     setError(null)
     const result = await api.signOut()
     if (!result.ok) return setError(result.code)
+    forgetDrafts()
     setProjects([])
     setSelectedId(null)
     setOverview(false)
