@@ -65,6 +65,19 @@ describe('the texts of a project, from the files of its folder', () => {
     expect(passages.map((passage) => passage.text).join('')).not.toMatch(/tipo:|oggetto:/)
   })
 
+  it('dates a meeting by the day its folder starts with, and leaves one without a day undated', () => {
+    const dated = textOfFile('_octo/riunioni/2026-11-10_kickoff_1a2b3c4d/report.md', '# Kickoff')
+    expect(dated).toMatchObject({ text: { kind: 'meeting', at: '2026-11-10T00:00:00.000Z' } })
+    const transcript = textOfFile('_octo/riunioni/2026-11-10_kickoff_1a2b3c4d/transcript.md', 'x')
+    expect(transcript).toMatchObject({ text: { at: '2026-11-10T00:00:00.000Z' } })
+    expect(textOfFile('_octo/riunioni/sal/report.md', '# SAL')).toMatchObject({
+      text: { at: null },
+    })
+    expect(textOfFile('_octo/riunioni/2026-13-45_sal/report.md', '# SAL')).toMatchObject({
+      text: { at: null },
+    })
+  })
+
   it('reads the report and the transcript of a meeting, and leaves its card out', () => {
     const folder = '_octo/riunioni/2026-11-10_kickoff_1a2b3c4d'
     expect(textOfFile(`${folder}/report.md`, '# Kickoff Aurora\n\nDecisioni.')).toMatchObject({

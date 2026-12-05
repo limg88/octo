@@ -176,6 +176,16 @@ const nameOf = (path: string): string => path.split('/').at(-1) ?? path
 const titleOf = (text: string, fallback: string): string =>
   /^#\s+(.+)$/m.exec(text)?.[1]?.trim() || fallback
 
+const FOLDER_DAY = /^\d{4}-\d{2}-\d{2}(?=_)/
+
+/** The day a meeting was held, as its folder is named after it; null when it starts with none. */
+function dayOfFolder(folder: string): string | null {
+  const day = FOLDER_DAY.exec(folder)?.[0]
+  if (day === undefined) return null
+  const at = new Date(`${day}T00:00:00.000Z`)
+  return Number.isNaN(at.getTime()) ? null : at.toISOString()
+}
+
 /**
  * What a file of the folder is as a text: a mail, the report or the transcript of a meeting, the
  * text of a document, a record of a source, a note of the PM. What is never a source stays out,
@@ -192,7 +202,14 @@ export function textOfFile(path: string, content: string): FileText {
     const kind = file === MEETING_REPORT_FILE ? 'meeting' : 'transcript'
     return {
       kind: 'text',
-      text: { kind, id: folder, title: titleOf(content, folder), at: null, path, meta: {} },
+      text: {
+        kind,
+        id: folder,
+        title: titleOf(content, folder),
+        at: dayOfFolder(folder),
+        path,
+        meta: {},
+      },
       passages: chunkText(content),
     }
   }
