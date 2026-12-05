@@ -129,12 +129,21 @@ describe('the texts of a project, from the files of its folder', () => {
       },
     })
     if (found.kind !== 'text') throw new Error('not a text')
+    // A ticket is found by its number: it leads its text, with the system it is of.
     expect(found.passages[0]?.text).toMatch(
-      /^# US 45102 \| Curva di regressione\n\n- state: Design/,
+      /^ado 45235\n\n# US 45102 \| Curva di regressione\n\n- state: Design/,
     )
     expect(
       textOfFile('_octo/fonti/Wiki/pfx.md', TICKET.replace('"ado"', '"confluence"')),
     ).toMatchObject({ kind: 'text', text: { kind: 'record', meta: { system: 'confluence' } } })
+  })
+
+  it('leaves out the exports of a tracker: every ticket in them is a record of its own', () => {
+    const exported = TICKET.replace('type: "record"', 'type: "document"')
+    expect(textOfFile('_octo/fonti/ADO/export.md', exported)).toEqual({
+      kind: 'skipped',
+      reason: 'tracker_export',
+    })
   })
 
   it('leaves out what the company system published: its figures are never a text', () => {

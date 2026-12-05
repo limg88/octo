@@ -51,7 +51,13 @@ export type FileText =
   | { kind: 'text'; text: Omit<ProjectText, 'class' | 'url'>; passages: TextPassage[] }
   | {
       kind: 'skipped'
-      reason: 'uncitable' | 'not_text' | 'meeting_meta' | 'company_data' | 'not_known'
+      reason:
+        | 'uncitable'
+        | 'not_text'
+        | 'meeting_meta'
+        | 'company_data'
+        | 'tracker_export'
+        | 'not_known'
     }
 
 /** The longest passage: what one search gives back stays small enough for a run. */
@@ -125,6 +131,10 @@ function cardOf(content: string): Map<string, string> {
 
 /** The systems whose deliveries are texts of a run: trackers and wikis, never the company system. */
 const RECORD_SYSTEMS: readonly string[] = [...PULL_SOURCE_KINDS, ...PAGE_SOURCE_KINDS]
+const isTracker = (system: string): boolean =>
+  (PULL_SOURCE_KINDS as readonly string[]).includes(system)
+/** How the card names one ticket, as against an export of many. */
+const RECORD_TYPE = 'record'
 
 /**
  * What a source of the project delivered, from the card Octo wrote before it: a ticket or a page
@@ -136,19 +146,25 @@ function deliveryOf(path: string, content: string): FileText | null {
   const system = header.get('system')
   if (!header.has('octobrief') || system === undefined) return null
   if (!RECORD_SYSTEMS.includes(system)) return { kind: 'skipped', reason: 'company_data' }
-  const body = content.replace(FRONT_MATTER, '')
+  // An export of a tracker repeats, as they were that day, tickets that are records of their own.
+  if (isTracker(system) && header.get('type') !== RECORD_TYPE) {
+    return { kind: 'skipped', reason: 'tracker_export' }
+  }
+  const externalId = header.get('externalId') ?? ''
+  // The number of a ticket leads its text: it is what a ticket is asked by.
+  const body = `${system} ${externalId}\n\n${content.replace(FRONT_MATTER, '').trim()}`
   const at = header.get('originAt') ?? ''
   return {
     kind: 'text',
     text: {
       kind: 'record',
       id: path,
-      title: header.get('title') || titleOf(body, nameOf(path)),
+      title: header.get('title') || nameOf(path),
       at: Number.isNaN(Date.parse(at)) ? null : at,
       path,
       meta: {
         system,
-        externalId: header.get('externalId') ?? '',
+        externalId,
         url: header.get('url') ?? '',
       },
     },
