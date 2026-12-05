@@ -674,6 +674,8 @@ main {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  /* An address or a code with no space goes to a new line: the page never scrolls sideways. */
+  overflow-wrap: break-word;
 }
 
 .answer-text ul,
