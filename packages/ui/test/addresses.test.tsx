@@ -119,7 +119,7 @@ describe('the address of where the person is', () => {
     render(<App api={api} addresses={bar.addresses} />)
 
     const billing = await screen.findByRole('tab', { name: messages.sheet.parts.billing })
-    expect(billing.getAttribute('aria-selected')).toBe('true')
+    await waitFor(() => expect(billing.getAttribute('aria-selected')).toBe('true'))
     fireEvent.click(screen.getByRole('tab', { name: messages.sheet.parts.summary }))
     await waitFor(() => expect(bar.addresses.path()).toBe('/progetti/p-1/commessa'))
   })
