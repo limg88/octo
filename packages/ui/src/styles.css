@@ -5063,6 +5063,15 @@ button.marker[aria-pressed="true"] {
   width: 320px;
 }
 
+/* On a phone a choice is as wide as its row allows, never wider than the panel. */
+@media (max-width: 720px) {
+  .model-tasks select,
+  .model-tasks .engine-window {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
 .engine-tier {
   min-width: 0;
   margin: 0;
