@@ -5,6 +5,7 @@ import {
   type FeedChoices,
   type FeedConfig,
   type FeedConfigs,
+  feedScope,
   type Identity,
   isServerFeed,
   membershipsAllowing,
@@ -263,14 +264,23 @@ export function createServerReadings(deps: ServerReadingsDeps): ServerReadings {
         }
         return feeds.view(project, feed)
       }
+      const before = (await deps.settings.load(project.folder))[feed]
       // The request was read against the fields of this feed before it came here.
-      await feeds.save(project, feed, config as FeedConfigs[ServerFeed], secret)
+      const saved = await feeds.save(project, feed, config as FeedConfigs[ServerFeed], secret)
       // The account typed is of the person, not of the project: kept with their credential.
       const entered = 'email' in config ? config.email.trim() : ''
       const kept = await deps.credentials.get(project.id, feed, person.id)
       if (kept !== null) {
         const account = entered === '' || entered === person.email ? null : entered
         await deps.credentials.set(project.id, feed, person, kept, account)
+      }
+      // A credential was given for what the feed read then. When that changes, the server reads
+      // only as who named the new perimeter: the others give theirs again, having seen it.
+      const scopeBefore = before === null ? null : feedScope(feed, before)
+      if (saved.config !== null && scopeBefore !== feedScope(feed, saved.config)) {
+        for (const holder of await deps.credentials.holders(project.id, feed)) {
+          if (holder.id !== person.id) await deps.credentials.remove(project.id, feed, holder.id)
+        }
       }
       return feeds.view(project, feed)
     },

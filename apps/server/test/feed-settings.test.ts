@@ -245,6 +245,21 @@ describe('what a feed of the server reads, set from the web on a project with no
     expect((await call(PAOLA, 'GET', 'feeds/jira')).body.config.email).toBe(PAOLA.email)
   })
 
+  it('forgets the credentials of the others when what the feed reads changes', async () => {
+    const holders = async () => jiraOf((await call(PAOLA, 'GET', 'feeds')).body)?.holders
+    // The same perimeter saved again leaves everybody's credential where it is.
+    await call(PAOLA, 'PUT', 'feeds/jira', { config: JIRA, secret: null })
+    expect(await holders()).toEqual(['Paola Verdi', 'Lucia Bruno'])
+
+    // A new perimeter is read only as who named it: nobody reads for them what only others see.
+    const wider = { ...JIRA, since: '2026-02-01' }
+    const saved = await call(PAOLA, 'PUT', 'feeds/jira', { config: wider, secret: null })
+
+    expect(saved.body).toMatchObject({ hasSecret: true, config: { since: '2026-02-01' } })
+    expect(await holders()).toEqual(['Paola Verdi'])
+    expect((await call(LUCIA, 'GET', 'feeds/jira')).body.hasSecret).toBe(false)
+  })
+
   it('reads the feed now, into the project and into the register of the evidence', async () => {
     const run = await call(PAOLA, 'POST', 'feeds/jira/readings')
 
