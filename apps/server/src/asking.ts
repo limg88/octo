@@ -23,6 +23,7 @@ import {
   createPgAcquisitions,
   createPgAskedQuestions,
   createPgCompanyRecords,
+  createPgCredentialHeld,
   createPgModelRequests,
   createPgProjectTexts,
   createPgSharedProjects,
@@ -145,6 +146,7 @@ export function sectionsOf(db: OctoDatabase, dataFolder: string) {
       createPgCompanyRecords(db),
       judge,
       { points, ...(reader ? { reader } : {}) },
+      createPgCredentialHeld(db),
     )
   return { points, sections: sectionsWith(), sectionsWith }
 }

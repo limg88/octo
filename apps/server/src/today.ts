@@ -106,6 +106,8 @@ const notHereYet = async (): Promise<never> => {
 }
 /** The credentials of the sources come to the server with their vault: until then, none. */
 const NO_SECRETS: SecretVault = { get: async () => null, set: notHereYet, remove: notHereYet }
+/** What stands for a credential the server holds, where only its presence is asked. */
+const HELD_BY_SERVER = 'held-by-the-server'
 /** The mail is read on the computers of the people, never by the server. */
 const NO_MAIL: MailArchive = { available: false, between: notHereYet, read: notHereYet }
 
@@ -190,6 +192,11 @@ export function createSectionsOnServer(
     points: Pick<SharedPoints, 'view' | 'close'>
     reader?: Pick<MeetingReader, 'closing'>
   },
+  /**
+   * Whether somebody gave the server a credential for a feed of a project: the page then says
+   * the feed is read, and asks nobody for a credential the server already holds.
+   */
+  held?: (projectId: string, feed: string) => Promise<boolean>,
 ): SectionsOnServer {
   const clock = { now }
   const files = createFsProjectFiles()
@@ -228,11 +235,19 @@ export function createSectionsOnServer(
       clock,
       files,
     })
+    // The pages only ask whether a credential is there: the readings have the vault that opens it.
+    const feedSecrets: SecretVault = {
+      ...NO_SECRETS,
+      get: async (key) => {
+        const feed = key.slice(key.lastIndexOf('/') + 1)
+        return held && (await held(shared.id, feed)) ? HELD_BY_SERVER : null
+      },
+    }
     const feeds = createFeeds({
       settings,
       readings,
       indexes: createFsFeedIndexes(),
-      secrets: NO_SECRETS,
+      secrets: feedSecrets,
       reader: createConnectorFeedReader({ owner }),
       writer,
       files,

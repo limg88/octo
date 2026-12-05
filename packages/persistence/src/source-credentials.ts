@@ -98,6 +98,22 @@ export function createPgSourceCredentials(
 }
 
 /**
+ * Whether somebody gave the server a credential for a source of a project. Nothing sealed is
+ * read: it is asked by what only shows the state of a source, and holds no key.
+ */
+export const createPgCredentialHeld =
+  (db: OctoDatabase) =>
+  async (projectId: string, source: string): Promise<boolean> => {
+    const row = await db
+      .selectFrom('source_credential')
+      .select('person_id')
+      .where('project_id', '=', projectId)
+      .where('source', '=', source)
+      .executeTakeFirst()
+    return row !== undefined
+  }
+
+/**
  * The links of the people to the services they sign in to, on Postgres: what a link keeps is
  * sealed whole, tokens and all. The state of a sign-in under way is written beside it in clear,
  * to find whose it is when the service sends the person back: it opens nothing by itself.

@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type Identity, NO_OPEN_POINTS, type SharedProject } from '@octo/domain'
+import { type Identity, NO_OPEN_POINTS, NO_SOURCES, type SharedProject } from '@octo/domain'
+import { createFsSourceSettings } from '@octo/infrastructure'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   createSectionsOnServer,
@@ -83,5 +84,36 @@ describe('the page of the day composed on the server', () => {
     expect((await sections(other, AURORA).today()).notify).toBe(before.notify)
     // Nothing of it is written in the folder of the project.
     expect(await readdir(projectFolderOf(dataFolder, AURORA.id))).toEqual([])
+  })
+
+  it('asks a credential for a feed only when nobody gave the server one', async () => {
+    const boreale: SharedProject = { id: 'boreale', name: 'Boreale', codes: [] }
+    await createFsSourceSettings().save(projectFolderOf(dataFolder, boreale.id), {
+      ...NO_SOURCES,
+      jira: {
+        since: '2026-01-01',
+        targetFolder: '_octo/fonti/Jira',
+        site: 'demo',
+        email: 'pm@example.test',
+        projects: ['BOR'],
+      },
+    })
+    const reasons = async (held: boolean): Promise<string[]> => {
+      const sections = createSectionsOnServer(
+        dataFolder,
+        () => new Date('2026-11-21T09:00:00Z'),
+        async () => NO_OPEN_POINTS,
+        undefined,
+        undefined,
+        undefined,
+        async () => held,
+      )
+      const view = await sections(PAOLA, boreale).today()
+      return view.items.flatMap((item) => (item.facts.kind === 'source' ? [item.facts.reason] : []))
+    }
+
+    expect(await reasons(false)).toEqual(['no_secret'])
+    // The server holds one, of whoever gave it: the feed is only waiting for its first reading.
+    expect(await reasons(true)).toEqual(['never'])
   })
 })
