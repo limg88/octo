@@ -23,7 +23,7 @@ import {
   useState,
 } from 'react'
 import { AnswerChecks, AnswerView } from './AnswerView.tsx'
-import type { ErrorCode, OctoApi, Result } from './api.ts'
+import { type ErrorCode, type OctoApi, type Result, servedFor } from './api.ts'
 import type { OpenSource } from './CitationPanel.tsx'
 import { Consulted } from './Consulted.tsx'
 import type { Handoff } from './context.ts'
@@ -275,13 +275,16 @@ export function DeliverablesView({
             <Catalog
               catalog={catalog}
               empty={all.length === 0}
+              ownKinds={servedFor(api, project.id, 'saveDeliverableKind')}
               onChoose={(kindId) => setShown({ view: 'form', kindId })}
               onEdit={(kindId) => setShown({ view: 'own', kindId })}
               onRemove={(kindId) =>
                 void changeCatalog(() => api.removeDeliverableKind(project.id, kindId))
               }
             />
-            <ScriptedDeliverables api={api} project={project} />
+            {servedFor(api, project.id, 'runScripted') && (
+              <ScriptedDeliverables api={api} project={project} />
+            )}
           </>
         )}
         {shown.view === 'register' && (
@@ -357,12 +360,15 @@ function Catalog({
   catalog,
   empty,
   onChoose,
+  ownKinds,
   onEdit,
   onRemove,
 }: {
   catalog: DeliverableKind[]
   empty: boolean
   onChoose: (kindId: string) => void
+  /** False where a kind cannot be made, changed or removed: the commands are not offered. */
+  ownKinds: boolean
   onEdit: (kindId: string | null) => void
   onRemove: (kindId: string) => void
 }) {
@@ -378,7 +384,7 @@ function Catalog({
       </button>
       {isOwnKind(kind.id) && <span className="status">{messages.ownKindBadge}</span>}
       <span className="list-row-text hint">{kind.summary}</span>
-      {isOwnKind(kind.id) && (
+      {ownKinds && isOwnKind(kind.id) && (
         <>
           <button
             type="button"
@@ -407,9 +413,11 @@ function Catalog({
     <>
       <div className="title-row">
         <h3>{messages.deliverableChoose}</h3>
-        <button type="button" onClick={() => onEdit(null)}>
-          {messages.ownKindNew}
-        </button>
+        {ownKinds && (
+          <button type="button" onClick={() => onEdit(null)}>
+            {messages.ownKindNew}
+          </button>
+        )}
       </div>
       {empty && <p className="hint">{messages.deliverableNone}</p>}
       <div className="grouped">
@@ -544,29 +552,33 @@ function KindForm({
           </BusyButton>
         </div>
       </form>
-      <KindTemplate api={api} project={project} kind={kind} />
-      {!isOwnKind(kind.id) && (
+      {servedFor(api, project.id, 'kindTemplates') && (
+        <KindTemplate api={api} project={project} kind={kind} />
+      )}
+      {!isOwnKind(kind.id) && servedFor(api, project.id, 'correctKind') && (
         <KindCorrection api={api} project={project} kind={kind} onChanged={onKindChanged} />
       )}
-      <details className="project-instructions">
-        <summary>{messages.deliverableProjectInstructions}</summary>
-        <p className="hint">{messages.deliverableProjectInstructionsHint}</p>
-        <textarea
-          aria-label={messages.deliverableProjectInstructions}
-          rows={5}
-          value={instructions}
-          onChange={(event) => {
-            setInstructions(event.target.value)
-            setSaved(false)
-          }}
-        />
-        <div className="actions">
-          <button type="button" onClick={() => void saveInstructions()}>
-            {messages.deliverableInstructionsSave}
-          </button>
-          {saved && <span className="hint">{messages.deliverableInstructionsSaved}</span>}
-        </div>
-      </details>
+      {servedFor(api, project.id, 'saveDeliverableInstructions') && (
+        <details className="project-instructions">
+          <summary>{messages.deliverableProjectInstructions}</summary>
+          <p className="hint">{messages.deliverableProjectInstructionsHint}</p>
+          <textarea
+            aria-label={messages.deliverableProjectInstructions}
+            rows={5}
+            value={instructions}
+            onChange={(event) => {
+              setInstructions(event.target.value)
+              setSaved(false)
+            }}
+          />
+          <div className="actions">
+            <button type="button" onClick={() => void saveInstructions()}>
+              {messages.deliverableInstructionsSave}
+            </button>
+            {saved && <span className="hint">{messages.deliverableInstructionsSaved}</span>}
+          </div>
+        </details>
+      )}
     </>
   )
 }

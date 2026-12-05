@@ -37,6 +37,7 @@ export type ServerApi = Pick<
   | 'signIn'
   | 'signOut'
   | 'onSessionEnded'
+  | 'serves'
   | 'cancelSignIn'
   | 'listProjects'
   | 'todayView'
@@ -294,6 +295,7 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
   }
 
   const served: ServerApi = {
+    serves: (_projectId, operation) => operation in served,
     async session() {
       if (deps.signIn.token() === null) return { ok: true, value: NOBODY }
       const session = await get<SessionView>('/api/session')

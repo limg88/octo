@@ -512,10 +512,15 @@ export function App({
           onFocus={setTodayFocus}
           onCount={setTodayCount}
           {...itemOf(project, 'today')}
-          onOpenSettings={() => {
-            setSettingsPart('today')
-            setTab('sources')
-          }}
+          // The settings of the page of the day are of a folder: a shared project has none.
+          {...(project.shared
+            ? {}
+            : {
+                onOpenSettings: () => {
+                  setSettingsPart('today')
+                  setTab('sources')
+                },
+              })}
         />
       )
     }

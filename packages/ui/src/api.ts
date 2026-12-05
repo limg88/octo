@@ -96,6 +96,13 @@ import type {
 export const UNEXPECTED_ERROR = 'unexpected'
 /** The server gave no answer at all: the network, or the server itself, is not there. */
 export const SERVER_UNREACHABLE = 'server_unreachable'
+/** Whether an operation can be asked for a project: yes, unless the api says it is not served. */
+export const servedFor = (
+  api: Pick<OctoApi, 'serves'>,
+  projectId: string,
+  operation: keyof OctoApi,
+): boolean => api.serves?.(projectId, operation) !== false
+
 export type ErrorCode = DomainErrorCode | typeof UNEXPECTED_ERROR | typeof SERVER_UNREACHABLE
 
 /** Two versions of an open point: the one on the server, and what the person meant to write. */
@@ -594,6 +601,12 @@ export type OctoApi = {
    * Returns the function that stops listening. Absent where a sign-in does not end this way.
    */
   onSessionEnded?(listener: () => void): () => void
+  /**
+   * Whether an operation is answered for a project. Absent where everything is, as on the
+   * folders of a computer; a server says which, so that no command is offered that it would
+   * answer `not_served`.
+   */
+  serves?(projectId: string, operation: keyof OctoApi): boolean
   /** When the sources of every project are read next by themselves; null when not known. */
   nextReading(): Promise<Result<string | null>>
   /** Brings the window of Octo in front of the others. */

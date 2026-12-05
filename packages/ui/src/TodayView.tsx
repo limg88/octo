@@ -21,11 +21,12 @@ import {
   type WeekView,
 } from '@octo/domain'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type {
-  ErrorCode,
-  OctoApi,
-  PointConflict as PointConflictOf,
-  TodayDecisionChoice,
+import {
+  type ErrorCode,
+  type OctoApi,
+  type PointConflict as PointConflictOf,
+  servedFor,
+  type TodayDecisionChoice,
 } from './api.ts'
 import {
   type BugFilter,
@@ -62,6 +63,7 @@ import { useSelection } from './use-selection.ts'
 
 type TodayApi = Pick<
   OctoApi,
+  | 'serves'
   | 'todayView'
   | 'decideToday'
   | 'muteTodayKind'
@@ -640,13 +642,16 @@ export function TodayView({
           <button type="button" onClick={() => setShowRisks(true)}>
             {messages.risks.title}
           </button>
-          <BusyButton
-            busy={reading}
-            busyLabel={messages.wait.reading}
-            onClick={() => void readNow()}
-          >
-            {text.readNow}
-          </BusyButton>
+          {/* Where the sources are read by a server at its hours, no reading is asked from here. */}
+          {servedFor(api, project.id, 'fill') && (
+            <BusyButton
+              busy={reading}
+              busyLabel={messages.wait.reading}
+              onClick={() => void readNow()}
+            >
+              {text.readNow}
+            </BusyButton>
+          )}
         </div>
       </header>
       {reading && (
