@@ -25,6 +25,7 @@ export const messages = {
   todayTab: 'Oggi',
   brand: 'octo',
   theme: { label: 'Tema', light: 'Tema chiaro', dark: 'Tema scuro' },
+  skipToContent: 'Salta al contenuto',
   shell: { folder: 'Cartella del progetto', project: (name: string) => `Progetto ${name}` },
   wait: {
     opening: 'Apro…',

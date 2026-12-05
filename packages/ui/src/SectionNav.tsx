@@ -76,6 +76,7 @@ export function SectionNav({
                 type="button"
                 role="tab"
                 aria-selected={current === section}
+                aria-controls={SECTION_PANEL_ID}
                 tabIndex={current === section ? 0 : -1}
                 className={current === section ? 'nav-item nav-item-selected' : 'nav-item'}
                 onClick={() => onSelect(section)}
@@ -105,4 +106,7 @@ export function SectionNav({
   )
 }
 
-const tabId = (section: Section): string => `section-${section}`
+/** The panel the sections show their page in: one, whatever the section. */
+export const SECTION_PANEL_ID = 'section-panel'
+/** The id of the tab of a section, by which its panel is named. */
+export const tabId = (section: Section): string => `section-${section}`

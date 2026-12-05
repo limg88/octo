@@ -23,7 +23,7 @@ import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
 import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
 import { type Addresses, memoryAddresses, placeOf, placePath, placeTitle } from './place.ts'
-import { SectionNav } from './SectionNav.tsx'
+import { SECTION_PANEL_ID, SectionNav, tabId } from './SectionNav.tsx'
 import { ServerSettings } from './ServerSettings.tsx'
 import { ServerSheetView } from './ServerSheetView.tsx'
 import { SignIn } from './SignIn.tsx'
@@ -58,6 +58,8 @@ const SHEET_PLACES_OF_SERVER: readonly Section[] = ['sheet', 'hours', 'forecast'
 
 /** How many projects the number keys reach. */
 const SHORTCUT_PROJECTS = 9
+/** Where the page starts: what the way past the menu leads to. */
+const CONTENT_ID = 'contenuto'
 
 /** The sections of a project the PM already opened: they stay as they were left, out of sight. */
 type Opened = { projectId: string | null; sections: readonly Section[] }
@@ -603,6 +605,17 @@ export function App({
 
   return (
     <div className="shell">
+      <a
+        className="skip-link"
+        href={`#${CONTENT_ID}`}
+        onClick={(event) => {
+          // The address is the place: the page is reached without changing it.
+          event.preventDefault()
+          document.getElementById(CONTENT_ID)?.focus()
+        }}
+      >
+        {messages.skipToContent}
+      </a>
       <nav className="sidebar" aria-label={messages.projects}>
         <div className="brand">
           <Logo />
@@ -645,7 +658,7 @@ export function App({
           {agent?.available && <p className="agent">{messages.agentReady(agent.version)}</p>}
         </div>
       </nav>
-      <main>
+      <main id={CONTENT_ID} tabIndex={-1}>
         {served.local && <UpdateNotice api={api} />}
         {error && dialog === null && (
           <div className="notice-bar notice-bar-warning">
@@ -692,7 +705,13 @@ export function App({
           />
         )}
         {selected ? (
-          <div className="section-view" hidden={overview}>
+          <div
+            className="section-view"
+            hidden={overview}
+            role="tabpanel"
+            id={SECTION_PANEL_ID}
+            aria-labelledby={tabId(listedSection(tab))}
+          >
             <header className="project-header">
               <div className="page-title">
                 <h2 className="eyebrow">{selected.name}</h2>
