@@ -209,7 +209,35 @@ try {
   check('nessun errore a schermo', (await page.getByRole('alert').count()) === 0)
   await page.screenshot({ path: join(work, '5-oggi-leggi-ora.png'), fullPage: true })
 
-  console.log('\n== 7. «Scollega»: la fonte torna «non collegata» per tutti')
+  console.log(
+    '\n== 7. «Cruscotto» › «Leggi da Jira»: il tracker com’è ora, con la propria credenziale',
+  )
+  await page.getByRole('tab', { name: 'Cruscotto', exact: true }).click()
+  const readTracker = page.getByRole('button', { name: 'Leggi da Jira' }).first()
+  await readTracker.click()
+  const picture = await page.waitForResponse((response) =>
+    response.url().endsWith('/dashboard/readings'),
+  )
+  const read = (await picture.json()) as { tracker?: string; items?: number }
+  check(
+    'il server ha letto il tracker',
+    read.tracker === 'jira' && read.items === 2,
+    `${read.items}`,
+  )
+  // The reading points the dashboard at what it wrote: the page computes it and stops waiting.
+  const computed = await page.waitForResponse(
+    (response) => response.url().includes('/dashboard?') && response.request().method() === 'GET',
+  )
+  const waiting = page.getByText(/Non c’è ancora una lettura/)
+  await waiting.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  check(
+    'il cruscotto si calcola dalla lettura appena fatta',
+    computed.status() === 200 && (await waiting.count()) === 0,
+    `${computed.status()}`,
+  )
+  await page.screenshot({ path: join(work, '6-cruscotto.png'), fullPage: true })
+
+  console.log('\n== 8. «Scollega»: la fonte torna «non collegata» per tutti')
   await page.getByRole('tab', { name: 'Impostazioni', exact: true }).click()
   await row.getByRole('button', { name: 'Che cosa legge' }).click()
   await row.getByRole('button', { name: 'Scollega', exact: true }).click()
