@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import type { ErrorCode, OctoApi, Result } from './api.ts'
 import { Failure } from './Failure.tsx'
 import { InfoTip } from './InfoTip.tsx'
+import { LastReading } from './LastReading.tsx'
 import { LinkedSourcesSection } from './LinkedSourcesSection.tsx'
 import { messages } from './messages.ts'
 
@@ -80,11 +81,7 @@ export function ServerSourcesView({ api, project }: Props) {
             <li key={feed.feed}>
               <div>
                 <strong>{text.feedNames[feed.feed]}</strong>
-                {feed.last === null ? (
-                  <span className="status">{text.outcome(null)}</span>
-                ) : (
-                  <span className="hint"> {text.outcome(feed.last)}</span>
-                )}
+                <LastReading last={feed.last} />
                 {feed.holders.length > 0 && (
                   <span className="hint"> · {text.holders(feed.holders)}</span>
                 )}

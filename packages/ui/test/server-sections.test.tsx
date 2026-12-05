@@ -156,6 +156,8 @@ describe('the sources and the delegations of a shared project', () => {
     render(<ServerSourcesView api={setup()} project={aurora} />)
     const ado = (await screen.findByText('Azure DevOps')).closest('li') as HTMLElement
     expect(within(ado).getByText('mai letta').className).toContain('status')
+    for (const never of screen.getAllByText('mai letta'))
+      expect(never.className).toContain('status')
 
     fireEvent.click(within(ado).getByRole('button', { name: sources.give }))
     fireEvent.click(within(ado).getByRole('button', { name: messages.feedHelpTitle.ado }))

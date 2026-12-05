@@ -9,6 +9,7 @@ import type { Project } from '@octo/domain'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import type { ErrorCode, OctoApi, Result } from './api.ts'
 import { Failure } from './Failure.tsx'
+import { LastReading } from './LastReading.tsx'
 import { messages } from './messages.ts'
 
 const sources = messages.serverSources
@@ -198,10 +199,11 @@ export function LinkedSourcesSection({ api, project }: Props) {
               <li key={service.service}>
                 <div>
                   <strong>{text.names[service.service]}</strong>
-                  <span className="hint">
-                    {' '}
-                    {service.available ? sources.outcome(service.last) : text.unavailable}
-                  </span>
+                  {service.available ? (
+                    <LastReading last={service.last} />
+                  ) : (
+                    <span className="hint"> {text.unavailable}</span>
+                  )}
                   {service.holders.length > 0 && (
                     <span className="hint"> · {text.holders(service.holders)}</span>
                   )}

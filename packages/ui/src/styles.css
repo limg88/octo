@@ -4874,6 +4874,33 @@ button.marker[aria-pressed="true"] {
   border-top: 0;
 }
 
+/* The form of a credential stands at the right edge: its guide opens towards the page. */
+@media (min-width: 721px) {
+  .server-feeds .info-tip-panel {
+    left: auto;
+    right: -8px;
+  }
+}
+
+/* On a phone the guide takes the width of its field, wherever the «i» stands on the row. */
+@media (max-width: 720px) {
+  .server-feeds .field {
+    position: relative;
+  }
+
+  .server-feeds .info-tip {
+    position: static;
+  }
+
+  .server-feeds .info-tip-panel {
+    top: 28px;
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+  }
+}
+
 @media (max-width: 720px) {
   .server-sources,
   .server-settings,
