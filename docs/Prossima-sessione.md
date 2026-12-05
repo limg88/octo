@@ -1,22 +1,24 @@
 # Prossima sessione
 
-Aggiornato il 4/12/2026, a chiusura del piano A14 (`output/piano-a14-openai-senza-cartella.md`).
-Branch `feat/a14-openai-senza-cartella`, non pushato. Esiti completi: `docs/esiti-a14.md`.
+Aggiornato il 5/12/2026, dopo la verifica critica del piano A14 e la prova su DEEM.
+Branch `feat/a14-openai-senza-cartella`, non pushato. Esiti completi: `docs/esiti-a14.md` (ultima sezione).
 
 ## Stato
 
-- Fatti A14.0–A14.8 e A14.10; A14.9 in gran parte (worker solo sul motore OpenAI, Brainy e Galley sul banco locale, niente Claude Code nell'immagine del worker).
-- Suite verde: 2.037 test, copertura 96,97% righe e 89,25% rami; `pnpm arch` pulito.
-- Nessun modello reale chiamato: il motore OpenAI è provato solo con un server finto. gVisor è provato davvero, ma in Docker sul Mac.
+- Piano A14 chiuso il 4/12; il 5/12 verifica critica con cinque difetti corretti (lettura a parti dei testi lunghi, prezzo e uso di una corsa, ticket/wiki/note del PM nei testi, ticket trovato dal numero). Demo 120.
+- Suite verde: 2.052 test, copertura 97,00% righe e 89,26% rami; `pnpm arch` pulito.
+- DEEM importato in un Postgres di prova (4.943 testi) e ricerca provata a mano. **Nessun modello vero chiamato:** il token dell'abbonamento (`OCTO_LLM_OAUTH_TOKEN`) è rifiutato dall'endpoint OpenAI-compatibile (429 fisso).
 
 ## Da fare, in ordine
 
-1. **Valutazione A12.6 sul motore nuovo** con un modello vero: chiede un sì esplicito, consuma quota.
-2. **La cartella dei dati sul server** (incremento nuovo): portare su Postgres «Oggi», punti, letture, evidenze e le viste delle corse, poi togliere `OCTO_DATA_FOLDER` e `viewsFolderOf`.
-3. **Sandbox con l'IT:** provare gVisor sull'host Linux vero (anche x86_64) e decidere i privilegi. Due rilievi di sicurezza aperti: worker intero root e privilegiato in `deploy/compose.sandbox.yml`; nessun tetto sul totale dei file scritti da un calcolo (`architettura-server.md` §20).
-4. Decidere se cancellare lo sportello MCP (`desk/desk-server.ts`, `recinto/desk.recinto.ts`), non più usato dal server, e Claude Code nell'immagine delle prove (serve alla prova ostile del desktop).
-5. Chiudere il gRPC di SeaweedFS (porta 18333) se risulta aperto; salvare e rendere modificabili dal web le cartelle non inviabili (`unsendable`).
+1. **Prova reale su DEEM con un modello vero.** Serve una chiave API in `.env.local` (`OCTO_LLM_API_KEY`, `OCTO_LLM_BASE_URL`), poi:
+   `node deploy/prove/brainy-galley.ts --worker --import ~/Documents/Projects/DEEM DEEM` e, dal browser su `http://localhost:8090`, «Modello del server», cinque domande in «Chiedi», «Oggi», cruscotto, un deliverable, Brainy e Galley da «Fonti». Tetto già a 20 $. Consuma quota.
+2. **La cartella dei dati sul server** (incremento nuovo): «Oggi», punti, letture, evidenze e viste delle corse su Postgres. Finché manca, su un progetto importato «Oggi» è vuoto e nessun testo si può segnare «per il cliente».
+3. Ricerca: mittente e destinatari di una mail nel testo cercato; rango che tenga conto della lunghezza del passaggio.
+4. **Sandbox con l'IT:** gVisor su Linux vero e privilegi del worker; due rilievi di sicurezza aperti (`architettura-server.md` §20).
+5. Decidere se cancellare lo sportello MCP (`desk/desk-server.ts`, `recinto/desk.recinto.ts`) e Claude Code nell'immagine delle prove.
+6. Minori: `packages/ui/test/hours.test.tsx` instabile sotto carico; «Il punto» nomina Claude anche sul server; con Anthropic come fornitore `GET /models` chiede `anthropic-version`; gRPC di SeaweedFS (porta 18333); cartelle non inviabili dal web.
 
 ## Non verificato
 
-Vedi la sezione omonima di `docs/esiti-a14.md` (provider vero, ricerca su un progetto vero, gVisor su Linux vero, Brainy e Galley veri sul banco locale, percorso web → coda → worker).
+Tutto ciò che chiede un modello vero (qualità, `tool_choice` con `reasoning_effort`, citazioni su dati veri, «Oggi», cruscotto e deliverable sul motore nuovo), Brainy e Galley veri sul banco locale, il percorso web → coda → worker con un fornitore vero, gVisor su Linux vero. Vedi `docs/esiti-a14.md`.

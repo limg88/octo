@@ -28,3 +28,38 @@ Nessun modello reale è stato chiamato: ogni prova del motore nuovo è contro un
 - **Revisione di sicurezza automatica dopo A14.8** (due rilievi, aperti): il worker intero è root e privilegiato in `deploy/compose.sandbox.yml`, non solo `runsc`; la cartella di lavoro di un calcolo limita la dimensione di ogni file ma non il totale. Le alternative sono in `architettura-server.md` §20 (sandbox dei calcoli); vanno decise con l'IT insieme al punto 6 della richiesta, prima di usare il compose dei calcoli fuori dalle prove.
 - **Revisione di sicurezza automatica dopo A14.9: corretta** (4/12/2026, tre rilievi sul banco locale, ciascuno con il suo test che prima falliva). (1) Una sezione `## <percorso>` scritta dentro il testo di un documento o di una pagina poteva entrare nel registro e far passare per riscontrata una citazione inventata: ora il registro accetta solo i percorsi che gli strumenti scrivono (passaggi in `_octo/consultazioni/documenti-N-M.md`, report e trascrizioni delle riunioni), il testo di un passaggio è quello del file scritto dallo strumento nella vista, e dove ci sono passaggi un'intestazione di riunione non si prende. (2) Il percorso della trascrizione si legge solo dall'avviso dello strumento, all'inizio della sua risposta, e solo nella forma di una trascrizione; il file si legge dal suo posto reale (`realpath`, `O_NOFOLLOW`), mai sopra la vista, mai attraverso un collegamento, mai senza vista. (3) Uno strumento che fallisce dice solo «could not answer» con il codice, come faceva lo sportello MCP; il motivo va nel log del worker.
 - **Revisione di sicurezza, rilievo residuo: corretto** (4/12/2026). Un titolo o un estratto di una riunione di Brainy con una riga `## <report di un'altra riunione>` apriva ancora una sezione falsa nella risposta di `search_meetings`. Ora lo strumento sposta di uno spazio ogni riga che comincia come un'intestazione (`inSection` in `question-tools.ts`), quindi nessun testo del servizio nomina un file. Vale anche sul desktop, che usa lo stesso strumento: lì cambia solo il testo di un estratto con una riga simile, e la sua suite resta verde.
+
+## Verifica critica e prova su DEEM (5/12/2026)
+
+Sessione di verifica dopo la chiusura del piano. DEEM è stato letto dalla sua cartella (`~/Documents/Projects/DEEM`, sola lettura) e importato in un Postgres di prova; l'istanza reale di Octo non è stata toccata.
+
+### Chiamate a un modello vero: non fatte
+- La credenziale indicata, `OCTO_LLM_OAUTH_TOKEN` (il token dell'abbonamento Claude), è stata sondata su `https://api.anthropic.com/v1/chat/completions` così come la manda `createChatClient` (solo `Authorization: Bearer`). Esito misurato: un modello inesistente risponde 404 (`not_found_error`), i modelli veri rispondono sempre 429 `rate_limit_error` con messaggio «Error» e senza `retry-after`. Il token è riconosciuto ma non serve i modelli a questo endpoint. Non ho aggiunto intestazioni per farlo passare da Claude Code.
+- `GET /v1/models` sullo stesso indirizzo risponde 400 «anthropic-version: header is required»: con Anthropic come fornitore la pagina «Modello del server» non avrebbe il menu dei modelli. Con altri fornitori OpenAI-compatibili non è provato.
+- Restano quindi **non verificati**: qualità delle risposte, `tool_choice` forzato con `reasoning_effort`, citazioni su dati veri, «Oggi», consiglio del cruscotto e deliverable sul motore nuovo, Brainy e Galley veri sul banco locale. Serve una chiave API di un fornitore OpenAI-compatibile in `.env.local` (`OCTO_LLM_API_KEY`, `OCTO_LLM_BASE_URL`).
+
+### Difetti trovati e corretti (ognuno con il suo test, scritto prima)
+- **`read_document` si fermava alle prime dieci parti** di un testo senza pagine (trascrizioni, report, note): `from` e `to` erano ignorati. Ora contano le parti, e la risposta dice quante sono (`e7a0836`).
+- **Costo `null` con un nome di modello diverso da quello scelto**: se il fornitore risponde con un nome datato, il listino non lo trovava e la corsa si contava a prenotazione. Ora si prezza il modello scelto (`050b531`).
+- **Token persi quando la corsa fallisce** dopo una risposta del modello (uscita non valida, tetto di giri, `finish_reason`): ora l'uso arriva al registro anche in quel caso (`050b531`).
+- **L'import lasciava fuori quasi tutto il tracker.** Su DEEM: 5.416 file `.md`, importati 1.457 (posta 1.214, trascrizioni 96, report 92, documenti 55); scartati come `not_known` 3.503 file di `_octo/fonti` (ticket di ADO e Jira, pagine di Confluence) e circa 270 note del PM (`Daily Standup Meeting`, `Meetings`). Il banco aveva solo `ticket_history`, cioè i cambi di stato confermati in Octo: nessuna domanda su un ticket poteva avere risposta. Ora un ticket o una pagina consegnati da una fonte sono testi di tipo `record`, cercati da `search_records` e letti da `read_document`; una nota fuori da `_octo` è un `document`. Lo specchio delle letture del server usa la stessa regola (`f6bc4b1`).
+- **Un ticket non si trovava dal suo numero** (il numero stava solo nella scheda, tolta dal testo) e gli **export del tracker** (194 su DEEM, ognuno con i ticket com'erano quel giorno) coprivano i ticket nei risultati. Ora il numero apre il testo del ticket e gli export restano fuori (`tracker_export`); i dati del sistema aziendale restano fuori (`company_data`): le cifre arrivano solo da `read_economics` e `read_hours` (`2c1d12a`).
+- Dopo le correzioni l'import di DEEM porta 4.943 testi: record 3.227, mail 1.214, documenti 314, trascrizioni 96, report 92.
+
+### Ricerca su DEEM, senza modello (misurata con le stesse query di `createPgProjectTexts.search`)
+- Mail per oggetto («chiarimenti sui requisiti per il test design»): le prime cinque sono il filo giusto.
+- Riunioni e note («consuntivo giornate PI6 e riallocazioni», «rischi aperti sulla virtualizzazione di Assist Energy e del data grabber»): le note giuste sono in testa.
+- Ticket per numero («45235») e per titolo («US 40130 conversione unità fisiche»): il ticket giusto è primo, dopo la correzione.
+- **Non corretto:** una mail non si trova dal mittente («mail di Politi…»), perché mittente e destinatari stanno nei metadati e non nel testo cercato. Il rango non tiene conto della lunghezza del passaggio.
+
+### App web sul server di prova con DEEM (pannello del browser, senza modello)
+- Accesso, «Oggi», «Chiedi», «Impostazioni» si aprono senza errori; «Modello del server» dice correttamente che il fornitore non è configurato.
+- «Oggi» è vuoto ed «Evidenze per il cliente» non elenca alcun file: leggono ancora la cartella dei dati, che dopo un import è vuota. È il blocco già scritto sopra (la cartella dei dati), ma ha una conseguenza da sapere: **su un progetto importato non si può segnare nulla «per il cliente»**, quindi un deliverable per il cliente non avrebbe fonti.
+- Il testo de «Il punto» dice «Claude non ha ancora letto le riunioni» anche sul server, dove il motore non è Claude.
+
+### Suite a chiusura
+- `pnpm typecheck` e `pnpm arch` puliti; `pnpm test:coverage`: 2.052 test verdi al secondo giro, copertura 97,00% righe e 89,26% rami. Al primo era caduto `packages/ui/test/hours.test.tsx` («chooses codes and people…»), che da solo passa quattro volte su quattro: instabile sotto carico, causa non misurata, non toccato.
+- `pnpm lint` segnala un solo errore, di formato, in `output/forget-recent-meetings.ts` (bozza non tracciata, non mia): non toccato. Il resto del repository è pulito.
+- Demo 120 (`bash demo/120-ticket-e-note-sul-banco/run.sh`).
+- Il server di prova: `node deploy/prove/brainy-galley.ts [--worker] --import <cartella> <nome>` importa una cartella vera nel suo database, con tetto di 20 $ e la persona di prova tra chi può scegliere il modello.
+
