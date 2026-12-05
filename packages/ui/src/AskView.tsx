@@ -17,6 +17,7 @@ import { CitationPanel } from './CitationPanel.tsx'
 import { Consulted } from './Consulted.tsx'
 import type { Handoff } from './context.ts'
 import { InfoTip } from './InfoTip.tsx'
+import { keepDraft, keptDraft } from './kept-draft.ts'
 import { Logo } from './Logo.tsx'
 import { dateTimeText, errorText, messages, progressText } from './messages.ts'
 import { Waiting } from './Spinner.tsx'
@@ -88,7 +89,10 @@ export function AskView({
   }
 
   const [records, setRecords] = useState<QuestionRecord[]>([])
-  const [question, setQuestion] = useState('')
+  /** The question being written: kept for this tab, so that a reload does not lose it. */
+  const draftName = `ask.${project.id}`
+  const [question, setQuestion] = useState(() => keptDraft(draftName))
+  useEffect(() => keepDraft(draftName, question), [draftName, question])
   const [pending, setPending] = useState<Pending | null>(null)
   /** The conversation in view; null: a new one, with nothing asked yet. */
   const [chatId, setChatId] = useState<string | null>(null)
