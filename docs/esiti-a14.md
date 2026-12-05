@@ -116,4 +116,4 @@ Riscontri fatti a mano sui file di DEEM: SoW PI7 p. 3, la mail del 14/9, tre pun
 - La risposta su Galley mostra «10 punti da controllare» su 14 fonti invece di «citazioni riscontrate»: non indagato.
 - Non verificato se «Leggi ora» abbia avviato lo smistamento in Brainy, né se i rilievi della rilettura critica siano fondati.
 - Il database della prova è nuovo a ogni avvio: modello, classi e collegamenti vanno rifatti.
-- Suite completa non rilanciata dopo i commit `cd5711d`…`9b86a9b`; test mirati verdi a ogni correzione, `pnpm typecheck` e `pnpm arch` puliti all'ultima.
+- Suite completa a chiusura (su `4b79f25`): 2.060 test verdi in 177 file, 97,01% righe e 89,33% rami; `pnpm typecheck` e `pnpm arch` puliti; `pnpm lint` segnala solo il formato di `output/forget-recent-meetings.ts`, bozza non tracciata e non toccata.

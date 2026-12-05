@@ -7,7 +7,7 @@ Branch `feat/a14-openai-senza-cartella`, non pushato. Esiti completi: `docs/esit
 
 - Il motore nuovo risponde con un modello vero attraverso il gateway `brainy-org/llm-api` (`~/dev/llm-api`, `CREDENTIAL_PER_REQUEST=1`, porta 8080) e il token dell'abbonamento: «Chiedi», deliverable interno e per il cliente, Galley e Brainy veri provati dal browser su DEEM.
 - Quattro difetti trovati dalla prova e corretti: riquadri di «Impostazioni» invisibili, riunioni senza data, nessun modo di chiedere le ultime riunioni (`list_recent`), testi importati non segnabili «per il cliente».
-- Suite completa **non rilanciata** dopo `161882e`: ultima misura 2.052 test, 97,00% righe, 89,26% rami (prima di sei commit).
+- Suite completa a chiusura del 5/12 (su `4b79f25`): 2.060 test verdi in 177 file, copertura 97,01% righe e 89,33% rami; `pnpm typecheck` e `pnpm arch` puliti; `pnpm lint` segnala solo il formato di `output/forget-recent-meetings.ts` (bozza non tracciata).
 
 ## Come riavviare la prova
 
@@ -17,7 +17,7 @@ Branch `feat/a14-openai-senza-cartella`, non pushato. Esiti completi: `docs/esit
 
 ## Da fare, in ordine
 
-1. `pnpm typecheck && pnpm lint && pnpm test:coverage` e `pnpm arch` a chiusura; demo 87 mai rilanciata.
+1. Demo dello strumento `list_recent` (`demo/NN-…`), non ancora scritta; demo 87 mai rilanciata.
 2. **Uso e costo attraverso il gateway:** llm-api non riporta il costo e i token solo ogni tanto; oggi ogni corsa è contata a prenotazione. Decidere se chiedere i token al gateway o tenere la prenotazione.
 3. **La cartella dei dati sul server** (incremento nuovo): «Oggi», punti, letture e viste delle corse su Postgres. Finché manca, su un progetto importato «Oggi» è vuoto e il cruscotto vuole una lettura del tracker.
 4. Minori trovati dalla prova: la scheda di una fonte dice «data non nota» anche per una mail datata; «10 punti da controllare» sulle fonti di Galley; il database della prova che riparte da zero a ogni avvio.
@@ -27,4 +27,4 @@ Branch `feat/a14-openai-senza-cartella`, non pushato. Esiti completi: `docs/esit
 
 ## Non verificato
 
-«Oggi» e consiglio del cruscotto sul motore nuovo; `reasoning_effort` diverso da «non indicato»; se «Leggi ora» avvia lo smistamento in Brainy; la fondatezza dei rilievi della rilettura critica; le citazioni oltre quelle riscontrate a mano; gVisor su Linux vero; la suite completa dopo i commit di oggi.
+«Oggi» e consiglio del cruscotto sul motore nuovo; `reasoning_effort` diverso da «non indicato»; se «Leggi ora» avvia lo smistamento in Brainy; la fondatezza dei rilievi della rilettura critica; le citazioni oltre quelle riscontrate a mano; gVisor su Linux vero.
