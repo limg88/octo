@@ -406,6 +406,68 @@ describe('caps and costs', () => {
     expect(await config.client.models()).toEqual(['small', 'big'])
   })
 
+  it('prices a model the provider names by another name as the one that was chosen', async () => {
+    const config = await engine(
+      [callsTool(FINAL_ANSWER_TOOL, { text: 'ciao', n: 1 }, 'small-2026-01-01')],
+      { prices: { small: { input: 3, output: 4 } } },
+    )
+    let usage: AgentUsage | null = null
+    await runTools(config, {
+      input: 'q',
+      systemPrompt: 's',
+      schema,
+      tools: [],
+      tier: 'standard',
+      onUsage: (used) => {
+        usage = used
+      },
+    })
+    expect(usage).toMatchObject({ costUsd: (100 * 3 + 10 * 4) / 1_000_000 })
+  })
+
+  it('tells what a run used even when it fails after the model answered', async () => {
+    const config = await engine([
+      callsTool(FINAL_ANSWER_TOOL, { text: 'ciao' }),
+      callsTool(FINAL_ANSWER_TOOL, { text: 'ciao' }),
+    ])
+    const told: AgentUsage[] = []
+    await expect(
+      runTools(config, {
+        input: 'q',
+        systemPrompt: 's',
+        schema,
+        tools: [],
+        tier: 'standard',
+        onUsage: (used) => told.push(used),
+      }),
+    ).rejects.toMatchObject({ code: 'agent_output_invalid' })
+    expect(told).toEqual([
+      {
+        inputTokens: 200,
+        outputTokens: 20,
+        cacheWriteTokens: 0,
+        cacheReadTokens: 0,
+        costUsd: (200 * 1 + 20 * 2) / 1_000_000,
+      },
+    ])
+  })
+
+  it('tells no use of a run the provider never answered', async () => {
+    const config = await engine([{ status: 500, body: { error: { message: 'down' } } }])
+    const told: AgentUsage[] = []
+    await expect(
+      runTools(config, {
+        input: 'q',
+        systemPrompt: 's',
+        schema,
+        tools: [],
+        tier: 'standard',
+        onUsage: (used) => told.push(used),
+      }),
+    ).rejects.toMatchObject({ code: 'agent_failed' })
+    expect(told).toEqual([])
+  })
+
   it('fails when the server cannot be reached', async () => {
     const client = createChatClient({ baseUrl: 'http://127.0.0.1:9', apiKey: 'k' })
     await expect(client.models()).rejects.toMatchObject({ code: 'agent_failed' })

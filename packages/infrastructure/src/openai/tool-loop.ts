@@ -138,74 +138,95 @@ export async function runTools<Output>(
   let answering: string | null = null
   let repaired = false
   let mustAnswer = false
-
-  for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-    if (run.signal?.aborted) throw new DomainError('agent_cancelled')
-    const lastRound = round === MAX_TOOL_ROUNDS - 1
-    const response = await config.client.complete(
-      {
-        model,
-        messages,
-        tools: functions,
-        tool_choice: mustAnswer || lastRound ? forced(FINAL_ANSWER_TOOL) : 'auto',
-        ...(effort === null ? {} : { reasoning_effort: effort }),
-      },
-      run.signal,
+  /**
+   * What the run used so far, priced as the model the provider named when the list knows it, as
+   * the model chosen otherwise: a provider may answer with a dated name of the same model.
+   */
+  const used = (): AgentUsage =>
+    usageWithCost(
+      tokens,
+      answering !== null && config.prices[answering] ? answering : model,
+      config.prices,
     )
-    tokens = addTokens(tokens, tokensOf(response.usage))
-    if (answering === null && response.model) {
-      answering = response.model
-      run.onModel?.(answering)
-    }
-    const [choice] = response.choices
-    if (isUnusableFinish(choice?.finish_reason)) {
-      throw new DomainError('agent_failed', `finish_reason ${choice?.finish_reason}`)
-    }
-    const calls = choice?.message.tool_calls ?? []
-    messages.push({
-      role: 'assistant',
-      content: choice?.message.content ?? null,
-      ...(calls.length > 0 ? { tool_calls: calls } : {}),
-    })
-    if (calls.length === 0) {
-      // It wrote instead of answering: it is asked, once and for all, to answer in shape.
-      messages.push({ role: 'user', content: ASK_FOR_ANSWER })
-      mustAnswer = true
-      continue
-    }
-    const final = calls.find((call) => call.function.name === FINAL_ANSWER_TOOL)
-    if (final) {
-      const parsed = run.schema.safeParse(argumentsOf(final))
-      if (parsed.success) {
-        run.onUsage?.(usageWithCost(tokens, answering ?? model, config.prices))
-        return parsed.data
+
+  try {
+    return await rounds()
+  } catch (error) {
+    // A run that fails after the model answered has spent: it is counted for what it used.
+    if (answering !== null || tokens !== NO_TOKENS) run.onUsage?.(used())
+    throw error
+  }
+
+  async function rounds(): Promise<Output> {
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+      if (run.signal?.aborted) throw new DomainError('agent_cancelled')
+      const lastRound = round === MAX_TOOL_ROUNDS - 1
+      const response = await config.client.complete(
+        {
+          model,
+          messages,
+          tools: functions,
+          tool_choice: mustAnswer || lastRound ? forced(FINAL_ANSWER_TOOL) : 'auto',
+          ...(effort === null ? {} : { reasoning_effort: effort }),
+        },
+        run.signal,
+      )
+      tokens = addTokens(tokens, tokensOf(response.usage))
+      if (answering === null && response.model) {
+        answering = response.model
+        run.onModel?.(answering)
       }
-      if (repaired) throw new DomainError('agent_output_invalid')
-      // One repair: the model is told what does not hold and asked again.
-      repaired = true
-      mustAnswer = true
+      const [choice] = response.choices
+      if (isUnusableFinish(choice?.finish_reason)) {
+        throw new DomainError('agent_failed', `finish_reason ${choice?.finish_reason}`)
+      }
+      const calls = choice?.message.tool_calls ?? []
+      messages.push({
+        role: 'assistant',
+        content: choice?.message.content ?? null,
+        ...(calls.length > 0 ? { tool_calls: calls } : {}),
+      })
+      if (calls.length === 0) {
+        // It wrote instead of answering: it is asked, once and for all, to answer in shape.
+        messages.push({ role: 'user', content: ASK_FOR_ANSWER })
+        mustAnswer = true
+        continue
+      }
+      const final = calls.find((call) => call.function.name === FINAL_ANSWER_TOOL)
+      if (final) {
+        const parsed = run.schema.safeParse(argumentsOf(final))
+        if (parsed.success) {
+          const answer = parsed.data
+          run.onUsage?.(used())
+          return answer
+        }
+        if (repaired) throw new DomainError('agent_output_invalid')
+        // One repair: the model is told what does not hold and asked again.
+        repaired = true
+        mustAnswer = true
+        for (const call of calls) {
+          messages.push({
+            role: 'tool',
+            tool_call_id: call.id,
+            content:
+              call === final
+                ? `The answer does not have the shape asked: ${parsed.error.message.slice(0, outputCap)}. Call ${FINAL_ANSWER_TOOL} again with a valid answer.`
+                : 'Not run: the answer was being given.',
+          })
+        }
+        continue
+      }
       for (const call of calls) {
         messages.push({
           role: 'tool',
           tool_call_id: call.id,
-          content:
-            call === final
-              ? `The answer does not have the shape asked: ${parsed.error.message.slice(0, outputCap)}. Call ${FINAL_ANSWER_TOOL} again with a valid answer.`
-              : 'Not run: the answer was being given.',
+          content: cutToolOutput(await callTool(byName, call, run), outputCap),
         })
       }
-      continue
+      trimHistory(messages, config.contextWindow)
     }
-    for (const call of calls) {
-      messages.push({
-        role: 'tool',
-        tool_call_id: call.id,
-        content: cutToolOutput(await callTool(byName, call, run), outputCap),
-      })
-    }
-    trimHistory(messages, config.contextWindow)
+    throw new DomainError('agent_failed', `no answer in ${MAX_TOOL_ROUNDS} rounds`)
   }
-  throw new DomainError('agent_failed', `no answer in ${MAX_TOOL_ROUNDS} rounds`)
 }
 
 /** One call of a tool, told as progress; what fails is told to the model, not thrown. */
