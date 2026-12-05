@@ -132,6 +132,7 @@ export function createDeskTools(deps: DeskToolsDeps) {
       text: passage.text,
       origin: null,
       path: text.path,
+      at: text.at,
     })
   }
 

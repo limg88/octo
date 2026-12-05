@@ -46,6 +46,7 @@ const citationSchema = z.union([
     ...checked,
     kind: z.literal('document'),
     document: z.string(),
+    name: z.string().optional(),
     page: z.number().optional(),
     minute: z.string().optional(),
   }),

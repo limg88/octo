@@ -44,7 +44,29 @@ describe('a citation of a document read through a tool', () => {
       ...cite(),
       status: 'verified',
       modifiedAt: null,
+      name: 'Contratto Aurora',
       origin: CONTRACT.origin,
+    })
+  })
+
+  it('carries the title and the date of the text it was checked on', () => {
+    const mail: ReadPassage = {
+      ...KICKOFF,
+      document: 'mail:m-1',
+      name: 'Penali',
+      seconds: null,
+      at: '2026-12-03T09:00:00.000Z',
+    }
+    const checked = checkDocumentCitation(
+      cite({ document: 'mail:m-1', page: undefined, quote: 'Il collaudo parte il 12 gennaio' }),
+      [mail],
+    )
+    expect(checked).toMatchObject({ name: 'Penali', modifiedAt: '2026-12-03T09:00:00.000Z' })
+    // A page that was not read is still of a document the run knows by name and date.
+    expect(checkDocumentCitation(cite({ document: 'mail:m-1', page: 9 }), [mail])).toMatchObject({
+      status: 'passage_not_read',
+      name: 'Penali',
+      modifiedAt: '2026-12-03T09:00:00.000Z',
     })
   })
 

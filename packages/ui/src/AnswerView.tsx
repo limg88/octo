@@ -1,4 +1,4 @@
-import { type CheckedAnswer, citedSource, unverifiedCount } from '@octo/domain'
+import { type CheckedAnswer, citedSource, isDocumentCitation, unverifiedCount } from '@octo/domain'
 import { type ReactNode, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
@@ -63,7 +63,9 @@ export function AnswerView({ answer, onOpenSource, actions, side, checksAside, c
             {citationTitle(citation)}
           </button>
           {citation.status !== 'verified' && (
-            <span className="status status-warning">{citationStatusText(citation.status)}</span>
+            <span className="status status-warning">
+              {citationStatusText(citation.status, isDocumentCitation(citation))}
+            </span>
           )}
         </li>
       ))}

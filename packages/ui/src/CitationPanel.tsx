@@ -1,6 +1,6 @@
-import { type CheckedCitation, citedPath, citedSource } from '@octo/domain'
+import { type CheckedCitation, citedPath, citedSource, isDocumentCitation } from '@octo/domain'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { citationTitle, provenanceOf } from './answer-text.ts'
+import { citationTitle, documentKindOf, provenanceOf } from './answer-text.ts'
 import type { Result } from './api.ts'
 import { citationStatusText, dateText, messages } from './messages.ts'
 import { BusyButton } from './Spinner.tsx'
@@ -38,6 +38,13 @@ const CANNOT_OPEN: ReadonlySet<CheckedCitation['status']> = new Set([
   'document_not_read',
   'passage_not_read',
 ])
+
+/** Where a document read through a tool comes from: the service it opens in, or its kind. */
+function documentProvenance(citation: CheckedCitation): string {
+  if (citation.origin) return citation.origin.name
+  const kind = isDocumentCitation(citation) ? documentKindOf(citation.document) : null
+  return kind === null ? text.provenance.document : text.kinds[kind]
+}
 
 function provenanceText(path: string): string {
   const from = provenanceOf(path)
@@ -170,7 +177,7 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
         {note}
         <p>
           <span className="pill pill-source">
-            {path === null ? (origin?.name ?? text.provenance.document) : provenanceText(path)} ·{' '}
+            {path === null ? documentProvenance(citation) : provenanceText(path)} ·{' '}
             {citation.modifiedAt ? dateText(citation.modifiedAt) : text.undated}
           </span>
         </p>
@@ -180,13 +187,17 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
         <blockquote className="box box-source quote">«{citation.quote}»</blockquote>
         <p>
           <span className={verified ? 'badge badge-ok' : 'badge badge-warning'}>
-            {citationStatusText(citation.status)}
+            {citationStatusText(citation.status, path === null)}
           </span>
         </p>
         <p className="hint">
           {origin ? text.readForAnswer(origin.name) : verified ? text.foundNote : text.notFoundNote}
         </p>
-        {others.length > 0 && <p className="hint">{text.sameFile(others.join(', '))}</p>}
+        {others.length > 0 && (
+          <p className="hint">
+            {(path === null ? text.sameSource : text.sameFile)(others.join(', '))}
+          </p>
+        )}
         <div className="title-row citation-open">
           {path !== null && (
             <details className="path-detail">
@@ -198,11 +209,11 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
             <button type="button" onClick={() => window.open(origin.url, '_blank', 'noopener')}>
               {text.openIn(origin.name)}
             </button>
-          ) : (
+          ) : path === null ? null : (
             <BusyButton
               busy={opening}
               busyLabel={messages.wait.opening}
-              disabled={path === null || CANNOT_OPEN.has(citation.status)}
+              disabled={CANNOT_OPEN.has(citation.status)}
               onClick={() => path !== null && void open(path, citation.quote)}
             >
               {text.open}
@@ -217,11 +228,7 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
         {failed && (
           <p className="warning" role="alert">
             {text.openFailed}{' '}
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => path !== null && void open(path, citation.quote)}
-            >
+            <button type="button" className="quiet" onClick={() => path !== null && void open(path, citation.quote)}>
               {messages.wait.retry}
             </button>
           </p>

@@ -33,6 +33,24 @@ describe('a citation of a document on the server', () => {
     expect(onOpen).not.toHaveBeenCalled()
   })
 
+  it('says what kind of text a document of the project is, its title and its date', () => {
+    const mail: CheckedCitation = {
+      kind: 'document',
+      n: 1,
+      document: 'mail:posta/2026-12/penali.md',
+      name: 'Penali di ritardo',
+      quote: 'la penale è dello 0,5% per settimana',
+      status: 'verified',
+      modifiedAt: '2026-12-03T09:00:00.000Z',
+    }
+    render(<CitationPanel citations={[mail]} selected={1} onSelect={() => {}} onOpen={vi.fn()} />)
+    expect(screen.getByText(/Posta · 3 dic 2026/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /Penali di ritardo/ })).toBeTruthy()
+    expect(screen.queryByText(/mail:posta/)).toBeNull()
+    expect(screen.getByText('Frase riscontrata nel testo')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: text.open })).toBeNull()
+  })
+
   it('says a document that was not read, and offers nothing to open', () => {
     const unread: CheckedCitation = {
       ...verified,
@@ -42,9 +60,7 @@ describe('a citation of a document on the server', () => {
     render(<CitationPanel citations={[unread]} selected={1} onSelect={() => {}} onOpen={vi.fn()} />)
     expect(screen.getByText('Documento non letto in questa risposta')).toBeTruthy()
     expect(screen.getByText(new RegExp(text.provenance.document))).toBeTruthy()
-    expect((screen.getByRole('button', { name: text.open }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
+    expect(screen.queryByRole('button', { name: text.open })).toBeNull()
   })
 
   it('comes into view when a marker is picked while it is out of sight, and leads back to the marker', () => {

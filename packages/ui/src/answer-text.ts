@@ -3,7 +3,10 @@ import {
   citedPath,
   citedSource,
   EXTRACTED_TEXT_FOLDER,
+  isDocumentCitation,
   OCTO_FOLDER,
+  TEXT_KINDS,
+  type TextKind,
 } from '@octo/domain'
 
 const MARKER_NOT_ALREADY_A_LINK = /\[(\d+)\](?!\()/g
@@ -50,9 +53,22 @@ export function provenanceOf(path: string): Provenance {
 
 /** A cited file by a name a person reads: its own, with its folder when the name says little. */
 /** How a citation is named beside an answer: its file in short, or its document and place. */
-export function citationTitle(citation: Citation): string {
+export function citationTitle(citation: Citation & { name?: string | undefined }): string {
   const path = citedPath(citation)
-  return path === null ? citedSource(citation) : sourceTitle(path)
+  if (path !== null) return sourceTitle(path)
+  // A document the run read is shown by its title: its id is how the model names it, not a person.
+  return citedSource(
+    isDocumentCitation(citation) && citation.name
+      ? { ...citation, document: citation.name }
+      : citation,
+  )
+}
+
+const KIND_OF_ID = /^([a-z]+):/
+/** The kind of text a document of the project is, from the id the tools gave it; null: not said. */
+export function documentKindOf(document: string): TextKind | null {
+  const kind = KIND_OF_ID.exec(document)?.[1]
+  return TEXT_KINDS.find((known) => known === kind) ?? null
 }
 
 export function sourceTitle(path: string): string {

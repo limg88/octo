@@ -212,6 +212,8 @@ describe('the tools of the desk of the server', () => {
     const cite = (document: string, quote: string) =>
       checkDocumentCitation({ kind: 'document', n: 1, document, quote }, run.register).status
     expect(cite('mail:posta/2026-11/verbale.md', 'la penale resta')).toBe('verified')
+    // What is cited is shown with the date of its text, not as undated.
+    expect(run.register.every(({ at }) => at === base.at)).toBe(true)
     // The internal mail was kept out of the run: it cannot be cited, even word for word.
     expect(cite('mail:posta/2026-11/penali.md', 'La penale interna è dello 0,5%')).toBe(
       'document_not_read',

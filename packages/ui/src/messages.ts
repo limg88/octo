@@ -2126,7 +2126,7 @@ export const messages = {
     none: 'Scegli un richiamo nella risposta per vedere qui la fonte, senza perdere il testo.',
     noSources: 'Questa risposta non cita fonti: prendila come non verificata.',
     orphan: (n: number) =>
-      `Il richiamo [${n}] non ha una fonte: ciò che gli sta accanto non è appoggiato a nessun file.`,
+      `Il richiamo [${n}] non ha una fonte: ciò che gli sta accanto non è appoggiato a nessuna fonte.`,
     found: 'Frase riscontrata nel file',
     foundNote: 'Leggi il contesto della fonte per valutare la conclusione.',
     notFoundNote:
@@ -2152,6 +2152,15 @@ export const messages = {
       file: 'File del progetto',
       document: 'Documento letto dagli strumenti',
     },
+    /** A text of the project, by its kind. */
+    kinds: {
+      mail: 'Posta',
+      meeting: 'Riunione',
+      transcript: 'Trascrizione di riunione',
+      document: 'Documento',
+      record: 'Tracker',
+    },
+    sameSource: (markers: string) => `La stessa fonte è citata anche ai richiami ${markers}.`,
   },
   missingTitle: 'Da confermare: non trovato nelle fonti',
   missingCount: (count: number) =>
@@ -2405,7 +2414,13 @@ export function sayServerWords(): void {
   engineWords(progress)
 }
 
-export const citationStatusText = (status: CitationStatus): string => citationStatus[status]
+/** A document read through a tool is a text, not a file: the check says so. */
+const documentStatus: Partial<Record<CitationStatus, string>> = {
+  verified: 'Frase riscontrata nel testo',
+  quote_not_found: 'La frase non è nel testo',
+}
+export const citationStatusText = (status: CitationStatus, ofDocument = false): string =>
+  (ofDocument ? documentStatus[status] : undefined) ?? citationStatus[status]
 export const errorText = (code: ErrorCode): string => errors[code]
 export const progressText = (step: AgentProgress): string =>
   step.target ? `${progress[step.kind]} ${step.target}` : progress[step.kind]

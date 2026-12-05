@@ -3692,6 +3692,12 @@ span.marker-warning {
   font-variant-numeric: tabular-nums;
 }
 
+/* A title breaks between its words; only a word longer than the row is cut. */
+.answer .sources-inline .source-path {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
 .sources-actions {
   flex-wrap: wrap;
   justify-content: flex-end;

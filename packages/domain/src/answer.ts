@@ -115,6 +115,8 @@ export type CheckedCitation = Citation & {
   evidence?: { id: string; revision: number } | undefined
   /** Only on a passage read outside the project for this answer: where it is. */
   origin?: PassageOrigin | undefined
+  /** Only on a document the run read: its title, to show in place of its id. */
+  name?: string | undefined
 }
 
 export type CheckedAnswer = {
@@ -205,6 +207,8 @@ export type ReadPassage = {
   origin: PassageOrigin | null
   /** The file of the project folder the text was read from, when it was one. */
   path?: string
+  /** When the text was written or held, when it says. */
+  at?: string | null
 }
 
 const MINUTE = /^(\d{1,4}):([0-5]\d)$/
@@ -243,22 +247,23 @@ export function checkDocumentCitation(
   citation: DocumentCitation,
   passages: readonly ReadPassage[],
 ): CheckedCitation {
-  const unchecked = (status: CitationStatus): CheckedCitation => ({
+  const read = passages.find((passage) => sameDocument(passage.document, citation.document))
+  if (read === undefined) return { ...citation, status: 'document_not_read', modifiedAt: null }
+  // The document is one the run read: whatever the check finds, its title and date are known.
+  const checked = (status: CitationStatus): CheckedCitation => ({
     ...citation,
     status,
-    modifiedAt: null,
+    modifiedAt: read.at ?? null,
+    name: read.name,
   })
-  if (!passages.some((passage) => sameDocument(passage.document, citation.document))) {
-    return unchecked('document_not_read')
-  }
   const at = passagesAt(citation, passages)
-  if (at.length === 0) return unchecked('passage_not_read')
+  if (at.length === 0) return checked('passage_not_read')
   const quote = normalizeForMatch(citation.quote)
-  if (quote.length < MIN_QUOTE_LENGTH) return unchecked('quote_too_short')
+  if (quote.length < MIN_QUOTE_LENGTH) return checked('quote_too_short')
   const holding = at.find((passage) => normalizeForMatch(passage.text).includes(quote))
-  if (!holding) return unchecked('quote_not_found')
+  if (!holding) return checked('quote_not_found')
   return {
-    ...unchecked('verified'),
+    ...checked('verified'),
     ...(holding.origin ? { origin: holding.origin } : {}),
   }
 }
