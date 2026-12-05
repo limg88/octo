@@ -9,7 +9,10 @@
 // readings stay off: here a reading, and the sorting it starts, happens only when asked.
 // Without `--worker` no model is called and «Chiedi» does not answer.
 // Needs `pnpm db:setup` and `pnpm --filter @octo/web build`.
-// Usage: node deploy/prove/brainy-galley.ts [--worker] [name of the project]
+// With `--import <folder>` the folder of a project of this computer is brought into the database
+// of the trial first (its mails, meetings and texts; the folder is only read), so that the desk
+// has real data to answer on. Who signs in may set the models on «Modello del server».
+// Usage: node deploy/prove/brainy-galley.ts [--worker] [--import <folder>] [name of the project]
 //        OCTO_PORT, OCTO_BRAINY_URL and OCTO_GALLEY_URL change the defaults below.
 import { type ChildProcess, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -17,7 +20,8 @@ import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseEnv } from 'node:util'
+import { parseArgs, parseEnv } from 'node:util'
+import { importFolderInto, reportLines } from '../../apps/server/src/import-folder.ts'
 import { projectFolderOf } from '../../apps/server/src/today.ts'
 import { startFakeEntra } from '../../packages/infrastructure/test/support/fake-entra.ts'
 import {
@@ -37,15 +41,21 @@ const MAIN_KEY_BYTES = 32
 const STARTS_WITHIN_MS = 20_000
 const PROJECT_ID = 'prova'
 const WORKER_FLAG = '--worker'
+/** What who tries may spend on the model in the month of the trial, in dollars. */
+const TRIAL_CAP_USD = '20'
 /** Once a year: the worker of the trial reads nothing on its own. */
 const NO_SCHEDULED_READINGS = '0 0 1 1 *'
 
 const root = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url))
 const port = Number(process.env.OCTO_PORT ?? DEFAULT_PORT)
 const origin = `http://localhost:${port}`
-const args = process.argv.slice(2)
-const withWorker = args.includes(WORKER_FLAG)
-const projectName = args.find((arg) => arg !== WORKER_FLAG) ?? 'Prova'
+const args = parseArgs({
+  options: { worker: { type: 'boolean', default: false }, import: { type: 'string' } },
+  allowPositionals: true,
+})
+const withWorker = args.values.worker
+const importedFolder = args.values.import
+const projectName = args.positionals[0] ?? 'Prova'
 
 /** The provider the runs of the worker are paid to; null with no key or no address. */
 async function modelAccess(): Promise<{ paidBy: string; env: Record<string, string> } | null> {
@@ -82,6 +92,14 @@ await seedProject(database.db, {
   codes: ['PRJ000000'],
   owners: [PERSON.email],
 })
+if (importedFolder !== undefined) {
+  const report = await importFolderInto(database.db, {
+    project: PROJECT_ID,
+    folder: importedFolder,
+    dryRun: false,
+  })
+  console.log(reportLines(report).slice(0, 5).join('\n'))
+}
 
 /** What the server and the worker both read: the same database, folder, key and services. */
 const shared = {
@@ -93,6 +111,7 @@ const shared = {
   OCTO_BRAINY_URL: process.env.OCTO_BRAINY_URL ?? DEFAULT_BRAINY,
   OCTO_GALLEY_URL: process.env.OCTO_GALLEY_URL ?? DEFAULT_GALLEY,
   OCTO_PUBLIC_URL: origin,
+  OCTO_LLM_MONTHLY_CAP_USD: TRIAL_CAP_USD,
 }
 const started = (entry: string, env: Record<string, string | undefined>): ChildProcess =>
   spawn(process.execPath, [root(entry)], {
@@ -110,6 +129,8 @@ const server = started('apps/server/src/main.ts', {
   OCTO_HOST: '127.0.0.1',
   OCTO_PORT: String(port),
   OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
+  OCTO_ENGINE_ADMINS: PERSON.id,
+  ...(model?.env ?? {}),
 })
 const worker = model
   ? started('apps/server/src/worker.ts', {
@@ -166,7 +187,8 @@ while (
 
 console.log(`
 Octo è su ${origin}
-  progetto condiviso: «${projectName}» (id ${PROJECT_ID}), vuoto
+  progetto condiviso: «${projectName}» (id ${PROJECT_ID}), ${importedFolder === undefined ? 'vuoto' : `con i testi di ${importedFolder}`}
+  database:           ${database.url}
   cartella del server: ${dataFolder}
   ritorno del login:   ${origin}/links/<brainy|galley>/callback
   «Chiedi»:            ${model ? `risponde, e ogni domanda la paga ${model.paidBy}` : `non risponde: riavvia con ${WORKER_FLAG}`}
