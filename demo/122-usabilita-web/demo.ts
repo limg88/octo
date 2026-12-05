@@ -216,7 +216,23 @@ try {
   check('nessuno scorrimento orizzontale', overflow <= 0, `${overflow} punti fuori`)
   await page.screenshot({ path: join(work, 'chiedi-telefono.png') })
 
-  console.log('\n== 7. Il ritorno da un servizio collegato porta a Octo')
+  console.log('\n== 7. Per chi usa la tastiera, e prima di scrivere una bozza')
+  await page.setViewportSize(DESK)
+  await page.goto(`${origin}${ASK.replace(/[^/]+$/, 'deliverable')}`)
+  await page.getByRole('button', { name: 'Email al cliente' }).waitFor()
+  check(
+    'un link porta oltre il menu, al contenuto',
+    (await page.getByRole('link', { name: 'Salta al contenuto' }).count()) === 1,
+  )
+  check(
+    'la pagina è il pannello della sezione in uso',
+    (await page.getByRole('tabpanel', { name: 'Deliverable' }).count()) === 1,
+  )
+  await page.getByRole('button', { name: 'Email al cliente' }).click()
+  const missing = await page.getByText(/^Per scrivere manca/).textContent()
+  check('il modulo dice quali risposte mancano', missing !== null, missing ?? '')
+
+  console.log('\n== 8. Il ritorno da un servizio collegato porta a Octo')
   const back = await fetch(`${origin}/links/brainy/callback?state=nessuno&code=c`)
   check('la pagina offre «Torna a Octo»', (await back.text()).includes('Torna a Octo'))
   await context.close()

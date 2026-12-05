@@ -19,8 +19,9 @@ Durata: 3 minuti. Dati sintetici: il progetto «Aurora» e una persona finta, Pa
 5. **Niente comandi del computer** — atteso: `OK  «Oggi» non offre «Leggi ora», che il server non serve` e `OK  e non nomina Claude: chi valuta è il modello del server`.
 6. **«Impostazioni» a parti** — atteso: `OK  le parti sono in una riga di schede (Fonti e deleghe · Ticket · Evidenze · Regole · Server)`, `OK  quanti file ci sono è detto prima dell’elenco (22 file)`, `OK  «Modello del server» sta nella parte «Server», detta di tutti i progetti`.
 7. **Dal telefono (375×812)** — atteso: `OK  tutte le sezioni sono a vista, nessuna tagliata`, `OK  nessuno scorrimento orizzontale (0 punti fuori)` (`chiedi-telefono.png`).
-8. **Il ritorno da un servizio collegato** — la pagina di `/links/brainy/callback` offre «Torna a Octo».
-9. L'ultima riga è `Tutto come atteso.`
+8. **Tastiera e bozza** — in «Deliverable»: atteso `OK  un link porta oltre il menu, al contenuto`, `OK  la pagina è il pannello della sezione in uso`, e aperta «Email al cliente» `OK  il modulo dice quali risposte mancano (Per scrivere manca: …)`.
+9. **Il ritorno da un servizio collegato** — la pagina di `/links/brainy/callback` offre «Torna a Octo».
+10. L'ultima riga è `Tutto come atteso.`
 
 ## Che cosa prova
 Che la web app regge l'uso di un browser: indirizzi, cronologia, ricarica, sessione finita, schermo stretto. Il desktop non cambia: lì gli indirizzi restano in memoria.
