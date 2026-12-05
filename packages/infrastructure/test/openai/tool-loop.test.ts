@@ -195,7 +195,8 @@ describe('the loop of tools on an OpenAI-compatible server', () => {
       tier: 'standard',
     })
     expect(output.text).toBe('in forma')
-    expect(sent(0).tool_choice).toBe('auto')
+    // The choice is left to the model by saying nothing: a strict server refuses what it need not read.
+    expect(sent(0).tool_choice).toBeUndefined()
     expect(sent(1).tool_choice).toEqual({ type: 'function', function: { name: FINAL_ANSWER_TOOL } })
   })
 
@@ -466,6 +467,53 @@ describe('caps and costs', () => {
       }),
     ).rejects.toMatchObject({ code: 'agent_failed' })
     expect(told).toEqual([])
+  })
+
+  it('asks again without tool_choice when the server refuses it, and never sends it again', async () => {
+    const refused = {
+      status: 400,
+      body: { error: { message: 'Parametro non supportato: tool_choice' } },
+    }
+    const config = await engine([
+      writes('la risposta in prosa'),
+      refused,
+      callsTool(FINAL_ANSWER_TOOL, { text: 'ciao' }),
+      callsTool(FINAL_ANSWER_TOOL, { text: 'ciao', n: 1 }),
+    ])
+    const output = await runTools(config, {
+      input: 'q',
+      systemPrompt: 's',
+      schema,
+      tools: [],
+      tier: 'standard',
+    })
+    expect(output).toEqual({ text: 'ciao', n: 1 })
+    expect(sent(1).tool_choice).toBeDefined()
+    expect(sent(2).tool_choice).toBeUndefined()
+    expect(sent(2).messages).toEqual(sent(1).messages)
+    expect(sent(3).tool_choice).toBeUndefined()
+  })
+
+  it('fails on a request the server refuses for another reason', async () => {
+    const config = await engine([{ status: 400, body: { error: { message: 'no' } } }])
+    await expect(
+      runTools(config, { input: 'q', systemPrompt: 's', schema, tools: [], tier: 'standard' }),
+    ).rejects.toMatchObject({ code: 'agent_failed' })
+    expect(fake?.requests).toHaveLength(1)
+  })
+
+  it('never sends back an answer of the model that says nothing and calls nothing', async () => {
+    const config = await engine([
+      {
+        body: {
+          model: 'fake-model',
+          choices: [{ message: { content: null }, finish_reason: 'stop' }],
+        },
+      },
+      callsTool(FINAL_ANSWER_TOOL, { text: 'ciao', n: 1 }),
+    ])
+    await runTools(config, { input: 'q', systemPrompt: 's', schema, tools: [], tier: 'standard' })
+    expect(sent(1).messages.map(({ role }) => role)).toEqual(['system', 'user', 'user'])
   })
 
   it('fails when the server cannot be reached', async () => {

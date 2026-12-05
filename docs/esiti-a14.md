@@ -63,3 +63,17 @@ Sessione di verifica dopo la chiusura del piano. DEEM è stato letto dalla sua c
 - Demo 120 (`bash demo/120-ticket-e-note-sul-banco/run.sh`).
 - Il server di prova: `node deploy/prove/brainy-galley.ts [--worker] --import <cartella> <nome>` importa una cartella vera nel suo database, con tetto di 20 $ e la persona di prova tra chi può scegliere il modello.
 
+### Il gateway llm-api (5/12/2026, letto e non provato)
+Il fornitore con cui l'abbonamento Claude si può usare è il gateway `llm-api` (`~/dev/llm-api`, `limg88/llm-api` a `31bfea4`), che lancia la CLI ufficiale con il login dell'utente. Non era in ascolto: l'adattatore è stato confrontato con il suo contratto letto dal sorgente (`src/contract.js`, `src/tool-contract.js`, `docs/PROTOCOL.md`, `docs/MCP-BRIDGE.md`), **senza alcuna chiamata**.
+
+Corretto nell'adattatore, con il test prima:
+- Il gateway rifiuta con 400 ogni campo che non conosce, e `tool_choice` non è tra quelli: ogni richiesta di Octo sarebbe fallita. Ora `tool_choice` non si manda quando la scelta è del modello; quando si impone `final_answer` e il server rifiuta la richiesta (400), la si ripete una volta senza e per il resto della corsa si chiede solo a parole.
+- Una risposta del modello senza testo e senza chiamate non viene più rimandata nella storia (`content: null` senza `tool_calls` è rifiutato).
+
+Da sapere per la prova, non verificato:
+- A Octo servono `OCTO_LLM_BASE_URL=http://127.0.0.1:8080/v1` e, come `OCTO_LLM_API_KEY`, il token di un'app del gateway. `OCTO_LLM_OAUTH_TOKEN` a Octo non serve e al gateway non va mandato: il login lo usa la CLI.
+- Gli strumenti sono serviti solo dagli alias `claude/sonnet-tools` e `claude/haiku-tools` (backend `claude-mcp-seat`), che nella configurazione locale sono concessi alla sola app `octobrief` e sono rifiutati in produzione.
+- Su quegli alias `reasoning_effort` è rifiutato: in «Modello del server» il ragionamento va lasciato «Non indicato».
+- Limiti del gateway più stretti di quelli di Octo: 8 generazioni per conversazione (`mcp.maxNativeTurns`, al più 32) contro 24 giri; 90 secondi per richiesta contro 180; una richiesta alla volta (`maxConcurrency` 1) contro due corse; corpo di 1 MiB. Una domanda che legge molte fonti può fermarsi con `mcp_generation_limit`.
+- L'uscita predefinita è di 4.096 token (`defaultMaxOutputTokens`): Octo non manda `max_tokens`, quindi una risposta lunga o la bozza di un deliverable può essere tagliata.
+

@@ -1,8 +1,15 @@
 import type { AgentProgress, AgentUsage, DeskTool } from '@octo/application'
 import { DomainError, type ModelTier } from '@octo/domain'
 import { toJSONSchema, type z } from 'zod'
-import type { ChatClient, ChatMessage, ChatTool, ToolCall, ToolChoice } from './chat-client.ts'
-import { isUnusableFinish } from './errors.ts'
+import type {
+  ChatClient,
+  ChatMessage,
+  ChatResponse,
+  ChatTool,
+  ToolCall,
+  ToolChoice,
+} from './chat-client.ts'
+import { isUnusableFinish, RefusedRequest } from './errors.ts'
 import { addTokens, NO_TOKENS, type PriceList, tokensOf, usageWithCost } from './usage.ts'
 
 /** The model and the effort of one tier; a null effort is not sent. */
@@ -138,6 +145,8 @@ export async function runTools<Output>(
   let answering: string | null = null
   let repaired = false
   let mustAnswer = false
+  /** True once the provider refused a request that named the function to call. */
+  let choiceRefused = false
   /**
    * What the run used so far, priced as the model the provider named when the list knows it, as
    * the model chosen otherwise: a provider may answer with a dated name of the same model.
@@ -157,20 +166,36 @@ export async function runTools<Output>(
     throw error
   }
 
+  /**
+   * One request. The answer is pressed for by naming `final_answer` as the function to call; a
+   * server that does not read `tool_choice` and refuses the request is asked again without it,
+   * once, and from then on the run only asks in words.
+   */
+  async function complete(pressed: boolean): Promise<ChatResponse> {
+    const request = {
+      model,
+      messages,
+      tools: functions,
+      ...(effort === null ? {} : { reasoning_effort: effort }),
+    }
+    if (!pressed || choiceRefused) return config.client.complete(request, run.signal)
+    try {
+      return await config.client.complete(
+        { ...request, tool_choice: forced(FINAL_ANSWER_TOOL) },
+        run.signal,
+      )
+    } catch (error) {
+      if (!(error instanceof RefusedRequest)) throw error
+      choiceRefused = true
+      return config.client.complete(request, run.signal)
+    }
+  }
+
   async function rounds(): Promise<Output> {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
       if (run.signal?.aborted) throw new DomainError('agent_cancelled')
       const lastRound = round === MAX_TOOL_ROUNDS - 1
-      const response = await config.client.complete(
-        {
-          model,
-          messages,
-          tools: functions,
-          tool_choice: mustAnswer || lastRound ? forced(FINAL_ANSWER_TOOL) : 'auto',
-          ...(effort === null ? {} : { reasoning_effort: effort }),
-        },
-        run.signal,
-      )
+      const response = await complete(mustAnswer || lastRound)
       tokens = addTokens(tokens, tokensOf(response.usage))
       if (answering === null && response.model) {
         answering = response.model
@@ -181,11 +206,15 @@ export async function runTools<Output>(
         throw new DomainError('agent_failed', `finish_reason ${choice?.finish_reason}`)
       }
       const calls = choice?.message.tool_calls ?? []
-      messages.push({
-        role: 'assistant',
-        content: choice?.message.content ?? null,
-        ...(calls.length > 0 ? { tool_calls: calls } : {}),
-      })
+      const written = choice?.message.content ?? ''
+      // An answer that says nothing and calls nothing is not sent back: a server refuses it.
+      if (calls.length > 0 || written !== '') {
+        messages.push({
+          role: 'assistant',
+          content: written === '' ? null : written,
+          ...(calls.length > 0 ? { tool_calls: calls } : {}),
+        })
+      }
       if (calls.length === 0) {
         // It wrote instead of answering: it is asked, once and for all, to answer in shape.
         messages.push({ role: 'user', content: ASK_FOR_ANSWER })

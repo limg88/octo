@@ -1,5 +1,6 @@
 import { DomainError, type DomainErrorCode } from '@octo/domain'
 
+const BAD_REQUEST = 400
 const UNAUTHORIZED = 401
 const FORBIDDEN = 403
 const TOO_MANY_REQUESTS = 429
@@ -10,6 +11,22 @@ export function httpFailureCode(status: number): DomainErrorCode {
   if (status === TOO_MANY_REQUESTS) return 'agent_limit_reached'
   return 'agent_failed'
 }
+
+/**
+ * A request the provider refused as it was written (HTTP 400), before any model ran: one that
+ * may pass when what the provider does not read is left out.
+ */
+export class RefusedRequest extends DomainError {
+  constructor(detail: string) {
+    super('agent_failed', detail)
+  }
+}
+
+/** The failure an answer of the provider that is not a success becomes. */
+export const httpFailure = (status: number, detail: string): DomainError =>
+  status === BAD_REQUEST
+    ? new RefusedRequest(detail)
+    : new DomainError(httpFailureCode(status), detail)
 
 /** How a choice ended that gave no usable message: cut, or held back by the provider. */
 const UNUSABLE_FINISH = new Set(['length', 'content_filter'])

@@ -1,5 +1,5 @@
 import { DomainError } from '@octo/domain'
-import { httpFailureCode, requestFailure } from './errors.ts'
+import { httpFailure, requestFailure } from './errors.ts'
 
 /** Where an OpenAI-compatible server is and the credential it asks: configuration, never code. */
 export type OpenAiAccess = {
@@ -27,7 +27,8 @@ export type ChatTool = {
   function: { name: string; description: string; parameters: Record<string, unknown> }
 }
 
-export type ToolChoice = 'auto' | { type: 'function'; function: { name: string } }
+/** Left out, the choice is the model's: that is what every server takes it to mean. */
+export type ToolChoice = { type: 'function'; function: { name: string } }
 
 export type ChatRequest = {
   model: string
@@ -90,7 +91,7 @@ export function createChatClient(
     }
     if (!response.ok) {
       const detail = (await response.text().catch(() => '')).slice(0, MAX_DETAIL_CHARS)
-      throw new DomainError(httpFailureCode(response.status), `HTTP ${response.status} ${detail}`)
+      throw httpFailure(response.status, `HTTP ${response.status} ${detail}`)
     }
     try {
       return await response.json()

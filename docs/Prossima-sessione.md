@@ -11,7 +11,7 @@ Branch `feat/a14-openai-senza-cartella`, non pushato. Esiti completi: `docs/esit
 
 ## Da fare, in ordine
 
-1. **Prova reale su DEEM con un modello vero.** Serve una chiave API in `.env.local` (`OCTO_LLM_API_KEY`, `OCTO_LLM_BASE_URL`), poi:
+1. **Prova reale su DEEM con un modello vero.** In `.env.local` servono `OCTO_LLM_API_KEY` e `OCTO_LLM_BASE_URL`: una chiave API a consumo, oppure il gateway `llm-api` avviato (`http://127.0.0.1:8080/v1`, token di una sua app, alias `claude/sonnet-tools`; limiti e cose da sapere in `docs/esiti-a14.md`, «Il gateway llm-api»). Poi:
    `node deploy/prove/brainy-galley.ts --worker --import ~/Documents/Projects/DEEM DEEM` e, dal browser su `http://localhost:8090`, «Modello del server», cinque domande in «Chiedi», «Oggi», cruscotto, un deliverable, Brainy e Galley da «Fonti». Tetto già a 20 $. Consuma quota.
 2. **La cartella dei dati sul server** (incremento nuovo): «Oggi», punti, letture, evidenze e viste delle corse su Postgres. Finché manca, su un progetto importato «Oggi» è vuoto e nessun testo si può segnare «per il cliente».
 3. Ricerca: mittente e destinatari di una mail nel testo cercato; rango che tenga conto della lunghezza del passaggio.
