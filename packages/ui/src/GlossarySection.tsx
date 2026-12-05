@@ -1,13 +1,13 @@
 import type { Glossary, GlossaryEntry, Project } from '@octo/domain'
 import { useEffect, useState } from 'react'
-import type { ErrorCode, OctoApi } from './api.ts'
+import { type ErrorCode, type OctoApi, servedFor } from './api.ts'
 import { errorText, messages } from './messages.ts'
 import { blankRow, orOneRow, type Row, type RowsColumn, RowsField } from './RowsField.tsx'
 import { useSavedNote } from './SavedNote.tsx'
 import { BusyButton } from './Spinner.tsx'
 
 type Props = {
-  api: Pick<OctoApi, 'glossary' | 'saveGlossary' | 'proposeGlossary'>
+  api: Pick<OctoApi, 'glossary' | 'saveGlossary' | 'proposeGlossary' | 'serves'>
   project: Project
 }
 
@@ -90,9 +90,11 @@ export function GlossarySection({ api, project }: Props) {
         <span className="list-row-text hint">
           {messages.rows.count(count)} · {text.short}
         </span>
-        <BusyButton busy={asking} busyLabel={text.asking} onClick={() => void propose()}>
-          {text.propose}
-        </BusyButton>
+        {servedFor(api, project.id, 'proposeGlossary') && (
+          <BusyButton busy={asking} busyLabel={text.asking} onClick={() => void propose()}>
+            {text.propose}
+          </BusyButton>
+        )}
       </div>
       {error && (
         <p className="warning panel-body" role="alert">

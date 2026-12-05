@@ -55,6 +55,10 @@ describe('the commands of what a server does not serve', () => {
     await api.syncFeed('aurora', 'jira')
     await api.feedingStatus('aurora')
     await api.fill('aurora')
+    await api.team('aurora')
+    await api.saveTeam('aurora', { people: [], periods: [] })
+    await api.glossary('aurora')
+    await api.saveGlossary('aurora', { entries: [], proposed: [] })
 
     expect(asked).toEqual([
       ['GET', '/api/projects/aurora/feeds/jira', null],
@@ -63,6 +67,10 @@ describe('the commands of what a server does not serve', () => {
       ['POST', '/api/projects/aurora/feeds/jira/readings', null],
       ['GET', '/api/projects/aurora/feeding', null],
       ['POST', '/api/projects/aurora/feeding', null],
+      ['GET', '/api/projects/aurora/team', null],
+      ['PUT', '/api/projects/aurora/team', { people: [], periods: [] }],
+      ['GET', '/api/projects/aurora/glossary', null],
+      ['PUT', '/api/projects/aurora/glossary', { entries: [], proposed: [] }],
     ])
   })
 

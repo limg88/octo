@@ -110,6 +110,10 @@ export type ServerApi = Pick<
   | 'syncFeed'
   | 'feedingStatus'
   | 'fill'
+  | 'team'
+  | 'saveTeam'
+  | 'glossary'
+  | 'saveGlossary'
   | 'linkedSources'
   | 'linkService'
   | 'unlinkService'
@@ -516,6 +520,10 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     feedChoices: (projectId, feed, config, secret) =>
       call('POST', `${of(projectId)}/feeds/${feed}/choices`, { config, secret }),
     syncFeed: (projectId, feed) => call('POST', `${of(projectId)}/feeds/${feed}/readings`),
+    team: (projectId) => get(`${of(projectId)}/team`),
+    saveTeam: (projectId, team) => call('PUT', `${of(projectId)}/team`, team),
+    glossary: (projectId) => get(`${of(projectId)}/glossary`),
+    saveGlossary: (projectId, glossary) => call('PUT', `${of(projectId)}/glossary`, glossary),
     feedingStatus: (projectId) => get(`${of(projectId)}/feeding`),
     fill: (projectId) => call('POST', `${of(projectId)}/feeding`),
     linkedSources: (projectId) => get(`${of(projectId)}/linked`),

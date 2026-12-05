@@ -16,10 +16,45 @@ const api = {
   evidenceClasses: async () => ok([]),
   projectRules: async () => ok(''),
   engineSettings: async () => ({ ok: false as const, code: 'unknown' as const }),
+  // A server from before the people of a project were kept there.
+  serves: (_id: string, operation: string) => operation !== 'team',
 } as unknown as OctoApi
 
 const shared = (role: string) => ({ ...aurora, shared: true, role }) as typeof aurora
 const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent)
+
+describe('the people of a shared project, in its settings', () => {
+  const withPeople = {
+    ...api,
+    team: vi.fn(async () => ok({ people: [], periods: [] })),
+    glossary: vi.fn(async () => ok({ entries: [], proposed: [] })),
+    serves: (_id: string, operation: string) => operation !== 'proposeGlossary',
+  } as unknown as OctoApi
+
+  it('is a part of its own where the server keeps them, with the sections of the desktop', async () => {
+    render(
+      <ServerSettings api={withPeople} project={shared('owner')} at="persone" onAt={vi.fn()} />,
+    )
+
+    expect(tabs()).toContain(parts.people)
+    expect(await screen.findByText(messages.team.title)).toBeTruthy()
+    expect(withPeople.team).toHaveBeenCalledWith(aurora.id)
+    expect(await screen.findByRole('button', { name: messages.glossary.title })).toBeTruthy()
+    // What the server does not do is not offered: here nobody proposes words yet.
+    expect(screen.queryByRole('button', { name: messages.glossary.propose })).toBeNull()
+  })
+
+  it('is not offered by a server that does not keep them, nor to who only sees the figures', () => {
+    const none = { ...api, serves: () => false } as unknown as OctoApi
+    render(<ServerSettings api={none} project={shared('owner')} at={null} onAt={vi.fn()} />)
+    expect(tabs()).not.toContain(parts.people)
+    cleanup()
+    render(
+      <ServerSettings api={withPeople} project={shared('bu_manager')} at={null} onAt={vi.fn()} />,
+    )
+    expect(tabs()).not.toContain(parts.people)
+  })
+})
 
 describe('the settings of a shared project', () => {
   it('shows one part at a time, the first on opening, and says which one is open', () => {

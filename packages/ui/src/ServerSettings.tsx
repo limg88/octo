@@ -1,22 +1,32 @@
 import type { Project } from '@octo/domain'
 import { type ReactNode, useEffect, useState } from 'react'
-import type { OctoApi } from './api.ts'
+import { type OctoApi, servedFor } from './api.ts'
+import { GlossarySection } from './GlossarySection.tsx'
 import { messages } from './messages.ts'
 import { ProjectRulesView } from './ProjectRulesView.tsx'
 import { ServerEngineView } from './ServerEngineView.tsx'
 import { ServerEvidenceClassView } from './ServerEvidenceClassView.tsx'
 import { ServerSourcesView } from './ServerSourcesView.tsx'
 import { ServerTicketsView } from './ServerTicketsView.tsx'
+import { TeamSection } from './TeamSection.tsx'
 import { type ItemAt, useItemAt } from './use-item-at.ts'
 
 const text = messages.serverSettingsParts
 
 /** The parts of the settings of a shared project, by the word that names each in an address. */
-export const SERVER_SETTINGS_PARTS = ['fonti', 'ticket', 'evidenze', 'regole', 'server'] as const
+export const SERVER_SETTINGS_PARTS = [
+  'fonti',
+  'persone',
+  'ticket',
+  'evidenze',
+  'regole',
+  'server',
+] as const
 export type ServerSettingsPart = (typeof SERVER_SETTINGS_PARTS)[number]
 const FIRST: ServerSettingsPart = 'fonti'
 const LABELS: Readonly<Record<ServerSettingsPart, string>> = {
   fonti: text.sources,
+  persone: text.people,
   ticket: text.tickets,
   evidenze: text.evidence,
   regole: text.rules,
@@ -34,6 +44,8 @@ function partsFor(api: OctoApi, project: Project): ServerSettingsPart[] {
   const works = project.role !== 'bu_manager'
   const offered: Record<ServerSettingsPart, boolean> = {
     fonti: true,
+    // The people and the glossary are of who works on the project, where the server keeps them.
+    persone: works && servedFor(api, project.id, 'team'),
     ticket: works,
     // Who a file may be shown to is said by who owns the project.
     evidenze: project.role === 'owner',
@@ -69,6 +81,12 @@ export function ServerSettings({ api, project, at, onAt }: Props) {
   const editable = project.role === 'owner' || project.role === 'delegate'
   const bodies: Record<ServerSettingsPart, () => ReactNode> = {
     fonti: () => <ServerSourcesView api={api} project={project} />,
+    persone: () => (
+      <>
+        <TeamSection api={api} project={project} />
+        <GlossarySection api={api} project={project} />
+      </>
+    ),
     ticket: () => <ServerTicketsView api={api} project={project} />,
     evidenze: () => <ServerEvidenceClassView api={api} project={project} />,
     regole: () => <ProjectRulesView api={api} projectId={project.id} editable={editable} />,

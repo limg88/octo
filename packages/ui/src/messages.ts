@@ -533,6 +533,7 @@ export const messages = {
     sources: 'Fonti e deleghe',
     tickets: 'Ticket',
     evidence: 'Evidenze',
+    people: 'Persone e glossario',
     rules: 'Regole',
     server: 'Server',
     serverNote: 'Questa parte non è del progetto: vale per tutti i progetti di questo server.',
@@ -2408,6 +2409,7 @@ const errors: Record<ErrorCode, string> = {
     'Le impostazioni delle ore non sono valide: i percorsi devono stare dentro la cartella del progetto.',
   dashboard_settings_invalid: 'Le impostazioni del cruscotto sono rovinate: salvale di nuovo.',
   team_invalid: 'Le persone e il calendario del progetto non sono leggibili.',
+  glossary_invalid: 'Il glossario del progetto non è leggibile.',
   project_name_invalid:
     'Questo nome non può essere il nome di una cartella: togli i caratteri speciali e non iniziare con un punto.',
   backup_invalid: 'Questo file non è una copia di sicurezza di Octo, o è rovinato.',
