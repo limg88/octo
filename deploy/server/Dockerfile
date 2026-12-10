@@ -56,10 +56,13 @@ ENV NODE_ENV=production OCTO_DATA_FOLDER=/data
 # calculations beside it. The sandbox runs only where deploy/compose.sandbox.yml gives the worker
 # what runsc asks for; elsewhere every calculation is refused.
 FROM runtime AS worker
+# The release the hostile test of the sandbox was green with, published at least 14 days before
+# it was pinned here: the channel of that day, not the latest.
+ARG RUNSC_RELEASE=20261130
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
   && curl -fsSL https://gvisor.dev/archive.key | gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg \
-  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" > /etc/apt/sources.list.d/gvisor.list \
+  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases ${RUNSC_RELEASE} main" > /etc/apt/sources.list.d/gvisor.list \
   && apt-get update \
   && apt-get install -y --no-install-recommends runsc \
   && apt-get purge -y curl gnupg && apt-get autoremove -y \

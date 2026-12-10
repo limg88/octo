@@ -97,6 +97,16 @@ missing_values() {
   done
 }
 
+# With the reverse proxy shipped here: where it answers in TLS on this host, as curl is told.
+proxy_answers() {
+  local name port
+  name=$(value OCTO_HOSTNAME)
+  port=$(value OCTO_HTTPS_ADDRESS | grep . || echo 0.0.0.0:443)
+  port=${port##*:}
+  # The certificate is not judged here: a browser of the organization does that.
+  curl -fsS -k -m 5 --resolve "$name:$port:127.0.0.1" "https://$name:$port/health"
+}
+
 published_address() { value OCTO_PUBLISHED_ADDRESS | grep . || echo 127.0.0.1:8080; }
 
 install() {
@@ -153,6 +163,9 @@ check() {
   control "every container runs, and those with a health check are healthy" all_healthy
   control "the server answers on $(published_address)" \
     curl -fsS -m 5 "http://$(published_address)/health"
+  case " $(value OCTO_COMPOSE_FILES) " in
+    *" compose.proxy.yml "*) control "the reverse proxy answers in TLS as $(value OCTO_HOSTNAME)" proxy_answers ;;
+  esac
   control "the web app is told where to sign in" \
     in_server "fetch('http://127.0.0.1:8080/web-config').then(r=>r.json()).then(c=>process.exit(c.clientId?0:1))"
   control "the tables of the database are those of this version" \
