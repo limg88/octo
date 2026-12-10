@@ -39,3 +39,24 @@ Branch `feat/fonti-e-funzioni-vere`. Per ciascuna: che cosa ho scelto, perché, 
 ## Corse con un modello vero
 
 Nessuna in questa sessione: nessuna spesa.
+
+## 10–11/12/2026 — Installazione su un server Linux (simulata con Docker)
+
+24. **La simulazione entra con un accesso finto** (`deploy/compose.sim.yml`: persona «Amministratore di prova», fornitore del modello finto) e non con Entra ID vero. *Perché:* nessuna registrazione di prova in Entra è disponibile senza l'IT; l'accesso vero resta «non verificato». *Scartata:* registrare un'app nel tenant aziendale di mia iniziativa.
+25. **Il primo progetto si crea da riga di comando** (`octo.sh create-project`, `apps/server/src/create-project.ts`), non dal web. *Perché:* su un server appena installato nessuno ha un ruolo, quindi nessuno può creare dal web; il comando è di chi installa. *Scartata:* dare a ogni persona che entra il diritto di creare progetti.
+26. **La copia è «a freddo»**: `octo.sh backup` ferma `server` e `worker`, copia database, dati e originali, e li riavvia (meno di un minuto nella prova). *Perché:* le tre parti restano coerenti senza altro. *Scartata:* copia a caldo con `pg_dump` e snapshot dei volumi, che può cogliere un file a metà.
+27. **Nessuna copia viene cancellata da sola**: la rotazione è di chi gestisce il server. *Perché:* cancellare è distruttivo e la durata da tenere è una scelta dell'azienda.
+28. **Il ripristino chiede `--yes`** e si rifiuta su un'installazione che ha già dati senza quella parola.
+29. **I contenitori di Octo girano confinati**: utente non root, radice in sola lettura con `/tmp` in memoria, nessuna capability, `no-new-privileges`, limiti di memoria e di processi. Il solo `worker` con gVisor (`compose.sandbox.yml`) toglie questi vincoli, perché `runsc` li chiede. *Scartata:* lasciare i default di Docker.
+30. **I log sono `json-file` con rotazione** (10 MB × 5) anche se l'host ha un altro driver. *Perché:* un disco pieno ferma Postgres. *Indietro:* togliere `x-logging` da `deploy/compose.yml`.
+31. **Le immagini portano il nome della revisione** (`git describe`), e l'aggiornamento costruisce prima di fermare e copia prima di avviare. *Perché:* il ritorno indietro è riavviare l'immagine di prima; se le tabelle sono cambiate serve anche la copia.
+32. **TLS con Caddy in un file a parte** (`compose.proxy.yml`), con tre modi: certificato dell'azienda (default consigliato), Let's Encrypt, certificato interno. *Scartata:* TLS dentro il server Node.
+33. **`OCTO_PUBLIC_URL` è obbligatoria per l'installatore**, anche se il server parte senza. *Perché:* senza, l'accesso a Brainy e Galley e i collegamenti non tornano al posto giusto.
+34. **`runsc` è fissato alla versione 20261130** nell'immagine del worker. *Perché:* un'immagine ricostruita mesi dopo deve avere la stessa sandbox. *Indietro:* `--build-arg RUNSC_RELEASE=…`.
+35. **`host.docker.internal` è dato a `server` e `worker` nel compose di base**: su Linux non esiste da solo e un gateway del modello sull'host non si raggiungerebbe.
+36. **Il server di prova (`deploy/prove/brainy-galley.ts`) tiene database, cartella e chiave da un avvio all'altro**; `--fresh` riparte da zero. *Perché:* era il difetto annotato («il database della prova riparte da zero»).
+37. **La «prossima lettura» è calcolata dal server dalla riga di cron** (`OCTO_READINGS_CRON`, in UTC come la coda), non chiesta alla coda. *Perché:* nessuna dipendenza del server dalle tabelle interne di pg-boss. *Limite:* se `server` e `worker` avessero righe diverse il video direbbe un'ora sbagliata; il compose passa la stessa a entrambi.
+
+### Corse con un modello vero (10–11/12/2026)
+
+Autorizzate dal brief, via gateway llm-api con l'abbonamento. Circa otto corse in tutto: due deliverable con il modello forte (un «Verbale» interno e uno per il cliente), il resto con il modello più economico (domande di «Chiedi», gli stessi deliverable, la prova finale dalla guida). Numero provvisorio: contato a mano dai log della simulazione, non da un contatore. Il modello più economico ha scritto un «Verbale» incompleto (ha detto di non riuscire a leggere la trascrizione); quello forte lo ha scritto intero.
