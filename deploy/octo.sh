@@ -175,31 +175,37 @@ checksums() {
   if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
 }
 
-backup() {
-  need_env_file
-  local to stamp dir
-  to=${1:-$(value OCTO_BACKUP_FOLDER)}
-  to=${to:-$DEFAULT_BACKUP_FOLDER}
-  stamp=$(date -u +%Y%m%dT%H%M%SZ)
-  dir="$to/octo-$stamp"
+# The three parts of a copy, of the same moment: nobody writes while they are made. Leaves Octo
+# stopped: who calls starts it again.
+copy_to() {
+  local dir=$1
   mkdir -p "$dir"
   chmod 700 "$dir"
   say "copying to $dir: Octo stops until the copy is made"
-  # Nobody writes while the three parts are copied: they are of the same moment.
   compose stop worker server
   compose exec -T db pg_dump -U octo -d octo --format=custom >"$dir/db.dump"
   compose run --rm --no-deps -T --entrypoint tar server -C /data -czf - . >"$dir/data.tar.gz"
   compose stop objects
   compose run --rm --no-deps -T --entrypoint tar objects -C /data -czf - . >"$dir/objects.tar.gz"
   {
-    echo "made: $stamp"
+    echo "made: $(basename "$dir")"
     echo "revision: $(revision)"
     echo "tables: $(compose exec -T db psql -U octo -d octo -Atc \
       'select max(name) from kysely_migration')"
   } >"$dir/MANIFEST"
   (cd "$dir" && checksums db.dump data.tar.gz objects.tar.gz >SHA256SUMS)
-  start_again
   say "copy made: $dir ($(du -sh "$dir" | cut -f1)). The file $ENV_FILE is not in it: keep it elsewhere."
+}
+
+backup_folder() {
+  local to=${1:-$(value OCTO_BACKUP_FOLDER)}
+  echo "${to:-$DEFAULT_BACKUP_FOLDER}/octo-$(date -u +%Y%m%dT%H%M%SZ)"
+}
+
+backup() {
+  need_env_file
+  copy_to "$(backup_folder "${1:-}")"
+  start_again
 }
 
 # Everything up again. A container that shares the network of the server (the fake sign-in of
@@ -232,9 +238,17 @@ restore() {
 update() {
   need_env_file
   prerequisites
+  local missing
+  missing=$(missing_values)
+  [ -z "$missing" ] || die "empty in $ENV_FILE: $missing"
+  # The images first, while the version before still answers; then the copy, then the start.
+  say "building the images of $(revision)"
+  compose build --quiet
   say "a copy before the update: the tables of a newer version are not read by an older one"
-  backup "${1:-}"
-  install
+  copy_to "$(backup_folder "${1:-}")"
+  say "starting $(revision)"
+  compose up -d --wait --force-recreate --remove-orphans
+  check
 }
 
 import_folder() {
