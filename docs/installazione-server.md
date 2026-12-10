@@ -242,7 +242,7 @@ cd /opt/octo && sudo deploy/octo.sh import <id del progetto> /percorso/della/car
 cd /opt/octo && sudo deploy/octo.sh import <id del progetto> /percorso/della/cartella
 ```
 
-Atteso: `Import eseguito.`, il conteggio dei testi per tipo, `Originali nell'archivio: <n>.` e l'elenco di ciò che è stato scartato (impostazioni e file di lavoro dell'app: è normale). Nella simulazione una cartella di 184 MB (4.943 testi, 198 originali) è entrata in meno di un minuto.
+Atteso: `Import eseguito.`, il conteggio dei testi per tipo, `Originali nell'archivio: <n>.` e l'elenco di ciò che è stato scartato (impostazioni e file di lavoro dell'app: è normale).
 
 ## 13. Copie di sicurezza e ripristino
 
@@ -402,9 +402,10 @@ git clone <indirizzo del repository> octo-sim && cd octo-sim
 export OCTO_ENV_FILE="$PWD/../octo-sim.env" && deploy/install.sh
 ```
 
-Lo script scrive il file e si ferma. Si aggiungono in fondo al file queste righe (le variabili obbligatorie rimaste vuote più sopra nel file vanno cancellate o riempite con gli stessi valori):
+Lo script scrive il file e si ferma. Si aggiungono in fondo al file i valori della simulazione (una riga aggiunta in fondo vale su quella vuota più sopra):
 
-```
+```bash
+cat >> "$OCTO_ENV_FILE" <<EOF
 OCTO_COMPOSE_FILES=compose.yml compose.sim.yml
 COMPOSE_PROJECT_NAME=octo-install-sim
 OCTO_ENTRA_AUTHORITY=http://localhost:18081/11111111-2222-3333-4444-555555555555/v2.0
@@ -417,14 +418,25 @@ OCTO_PUBLISHED_ADDRESS=127.0.0.1:18080
 OCTO_LLM_BASE_URL=http://provider:8080/v1
 OCTO_ENGINE_ADMINS=sim-admin
 OCTO_READINGS_CRON=0 0 1 1 *
-OCTO_BACKUP_FOLDER=/tmp/octo-sim-backups
+OCTO_BACKUP_FOLDER=$PWD/../octo-sim-copie
+EOF
 ```
 
 ```bash
 deploy/install.sh
 ```
 
-Atteso: `octo: all the controls passed`. Poi `http://localhost:18080`: «Entra con l'utente aziendale» › «Entra come Amministratore di prova» (indirizzo `admin@example.test`, ID oggetto `sim-admin`). Da qui valgono i §9, §12, §13 e §14 senza `sudo`. Per «Chiedi» con un modello vero si mette in `OCTO_LLM_BASE_URL` un fornitore vero (per un gateway sul computer: `http://host.docker.internal:<porta>/v1`, con la credenziale passata nell'ambiente e non scritta nel file) e si rilancia `deploy/install.sh`.
+Atteso: `octo: all the controls passed`. Poi `http://localhost:18080`: «Entra con l'utente aziendale» › «Entra come Amministratore di prova» (indirizzo `admin@example.test`, ID oggetto `sim-admin`). Da qui valgono i §9, §12, §13 e §14 senza `sudo`. Per «Chiedi» con un modello vero si aggiunge in fondo al file l'indirizzo di un fornitore vero e si rilancia lo script; la credenziale può restare fuori dal file, nell'ambiente di chi lancia. Per un gateway sul computer, in ascolto sulla porta 8080:
+
+```bash
+echo "OCTO_LLM_BASE_URL=http://host.docker.internal:8080/v1" >> "$OCTO_ENV_FILE"
+```
+
+```bash
+OCTO_LLM_OAUTH_TOKEN=<token> deploy/install.sh
+```
+
+La credenziale va ripassata allo stesso modo a ogni comando che riavvia i container (`install`, `update`, `backup`, `restore`, `up`): senza, ripartono senza credenziale.
 
 Per togliere tutto, volumi compresi:
 
