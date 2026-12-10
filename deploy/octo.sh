@@ -236,6 +236,8 @@ restore() {
   [ "${2:-}" = --yes ] || die "restore replaces database, folders and originals of this installation with those of $dir: add --yes"
   (cd "$dir" && checksums -c SHA256SUMS >/dev/null) || die "the copy in $dir is not whole: its checksums do not match"
   say "bringing back $dir ($(grep '^revision' "$dir/MANIFEST" || true))"
+  # The images of the revision checked out here: those that will read what is brought back.
+  compose build --quiet
   compose up -d --wait --no-build db
   compose stop worker server objects 2>/dev/null || true
   compose exec -T db dropdb -U octo --if-exists --force octo

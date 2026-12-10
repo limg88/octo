@@ -31,3 +31,12 @@ services:
       server:
         condition: service_started
     restart: unless-stopped
+
+  # A provider that only lists models, for a simulation with no real one: OCTO_LLM_BASE_URL is
+  # then http://provider:8080/v1, and «Chiedi» does not answer.
+  provider:
+    build:
+      context: ..
+      dockerfile: deploy/sim/Dockerfile
+    command: ['node', 'deploy/sim/provider.ts']
+    restart: unless-stopped
