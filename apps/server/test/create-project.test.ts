@@ -1,3 +1,4 @@
+import { databaseAnswers, openDatabase } from '@octo/persistence'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   createTestDatabase,
@@ -60,5 +61,12 @@ describe('a shared project made from the host of the server', () => {
     await expect(
       createProjectIn(database.db, { name: 'Borea', codes: ['PRJ000003'], owner: 'nessuno' }),
     ).rejects.toMatchObject({ code: 'shared_project_invalid' })
+  })
+
+  it('tells a database that answers from one that is not reached', async () => {
+    await expect(databaseAnswers(database.db)).resolves.toBeUndefined()
+    const nowhere = openDatabase('postgres://octo:x@127.0.0.1:9/octo')
+    await expect(databaseAnswers(nowhere)).rejects.toThrow()
+    await nowhere.destroy()
   })
 })

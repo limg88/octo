@@ -57,6 +57,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { z } from 'zod'
 import type { AdviceAsk, SharedAdvice } from './advice.ts'
 import type { WebSignInConfig } from './config.ts'
+import { loggedRequest } from './logging.ts'
 import type { ProjectPeople, TrackerNow } from './readings.ts'
 import type { SectionsOnServer, TodayOnServer } from './today.ts'
 
@@ -122,7 +123,8 @@ export type AppDeps = {
   web: WebSignInConfig | null
   /** The folder of the built web app, served to anyone; null: none. */
   webFolder: string | null
-  logger?: boolean
+  /** True: the log goes to the output of the process; a sink: there, for the tests. */
+  logger?: boolean | { write(line: string): void }
 }
 
 const API = '/api/'
@@ -427,7 +429,14 @@ function tokenOf(request: FastifyRequest): string {
  * never decides who may do what.
  */
 export function buildApp(deps: AppDeps): FastifyInstance {
-  const app = Fastify({ logger: deps.logger ?? false })
+  const app = Fastify({
+    logger: deps.logger
+      ? {
+          ...(deps.logger === true ? {} : { stream: deps.logger }),
+          serializers: { req: loggedRequest },
+        }
+      : false,
+  })
   app.decorateRequest('granted', null)
   app.decorateRequest('caller', null)
 
@@ -482,7 +491,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.status(status).send({ error: status >= SERVER_ERROR ? 'internal' : 'bad_request' })
   })
 
-  app.get('/health', async () => ({ status: 'ok' }))
+  // Asked every few seconds by the host: never written in the log.
+  app.get('/health', { logLevel: 'silent' }, async () => ({ status: 'ok' }))
 
   /** The one project the address names, as the policy granted it; gone in the meantime: denied. */
   const grantedProject = async (request: FastifyRequest): Promise<SharedProjectView> => {

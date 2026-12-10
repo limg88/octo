@@ -13,6 +13,7 @@ import {
 import {
   createPgSharedProjects,
   createPgTicketEvents,
+  databaseAnswers,
   openDatabase,
   openRunQueue,
 } from '@octo/persistence'
@@ -24,6 +25,8 @@ import {
   viewsFolderOf,
 } from './asking.ts'
 import { workerConfigOf } from './config.ts'
+import { beating, HEARTBEAT_FILE } from './heartbeat.ts'
+import { tellingRuns } from './logging.ts'
 import { openAiEngineOf, openAiPortsOf } from './openai-engine.ts'
 import { serverReadingsOf } from './readings.ts'
 import { projectFolderOf } from './today.ts'
@@ -97,10 +100,13 @@ const computing =
   config.sandbox === null ? {} : { work: createFsWorkFolders(config.sandbox.workRoot) }
 const asking = { ...run, ...consulting, ...computing }
 const writing = { writer: engine.writer, views: run.views, ...consulting }
-await queue.work(config.concurrency, (job) => {
-  if (job.kind === 'deliverable') return deliverables.run(job, writing)
-  return job.kind === 'advice' ? advice.run(job, advising) : ask.run(job, asking)
-})
+await queue.work(
+  config.concurrency,
+  tellingRuns((job) => {
+    if (job.kind === 'deliverable') return deliverables.run(job, writing)
+    return job.kind === 'advice' ? advice.run(job, advising) : ask.run(job, asking)
+  }),
+)
 
 // The sources are read here too, at their hours, with nobody's computer on.
 if (sources === null) console.log('no main key: the sources are not read')
@@ -118,10 +124,13 @@ else {
     }
   })
 }
+// Alive while the database answers: the health check of the container reads this.
+const heart = beating(process.env.OCTO_HEARTBEAT_FILE ?? HEARTBEAT_FILE, () => databaseAnswers(db))
 console.log(`worker ready, ${config.concurrency} run(s) at a time`)
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
+    heart.stop()
     void queue
       .stop()
       .then(() => db.destroy())

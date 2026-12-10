@@ -1,4 +1,4 @@
-import { type Generated, Kysely, PostgresDialect } from 'kysely'
+import { type Generated, Kysely, PostgresDialect, sql } from 'kysely'
 import pg from 'pg'
 
 /** The tables of the server, as the adapters read and write them. */
@@ -255,4 +255,9 @@ export function openDatabase(connectionString: string): OctoDatabase {
   return new Kysely<Database>({
     dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString }) }),
   })
+}
+
+/** Asks the database the least it can answer: throws when it is not reached. */
+export async function databaseAnswers(db: OctoDatabase): Promise<void> {
+  await sql`select 1`.execute(db)
 }
