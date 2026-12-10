@@ -41,7 +41,10 @@ export function newProjectArgumentsOf(args: readonly string[]): NewProjectArgume
 }
 
 /** The project, made with the rules of the server: its name, its codes, one owner. */
-export function createProjectIn(db: OctoDatabase, args: NewProjectArguments): Promise<SharedProject> {
+export function createProjectIn(
+  db: OctoDatabase,
+  args: NewProjectArguments,
+): Promise<SharedProject> {
   const company = createCompany({
     projects: createPgSharedProjects(db),
     records: createPgCompanyRecords(db),
@@ -49,7 +52,13 @@ export function createProjectIn(db: OctoDatabase, args: NewProjectArguments): Pr
     clock: { now: () => new Date() },
     suffix: () => randomUUID().slice(0, ID_SUFFIX_CHARS),
   })
-  const owner = { id: INSTALLER, name: INSTALLER, username: args.owner, email: args.owner, tenant: '' }
+  const owner = {
+    id: INSTALLER,
+    name: INSTALLER,
+    username: args.owner,
+    email: args.owner,
+    tenant: '',
+  }
   return company.createProject(owner, args.name, args.codes)
 }
 

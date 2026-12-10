@@ -51,7 +51,11 @@ describe('a shared project made from the host of the server', () => {
     expect(owned).toEqual([{ email: 'pm@example.test' }])
 
     await expect(
-      createProjectIn(database.db, { name: 'Borea', codes: ['PRJ000001'], owner: 'pm@example.test' }),
+      createProjectIn(database.db, {
+        name: 'Borea',
+        codes: ['PRJ000001'],
+        owner: 'pm@example.test',
+      }),
     ).rejects.toMatchObject({ code: 'project_code_taken' })
     await expect(
       createProjectIn(database.db, { name: 'Borea', codes: ['PRJ000003'], owner: 'nessuno' }),
