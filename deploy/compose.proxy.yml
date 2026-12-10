@@ -1,0 +1,48 @@
+# TLS in front of the server of Octo, for a host that has no reverse proxy of its own: Caddy,
+# Apache-2.0. Listed in OCTO_COMPOSE_FILES after compose.yml (deploy/.env.example).
+# The certificate is one of three, by OCTO_TLS:
+#   /certs/<file>.crt /certs/<file>.key   the one the organization gave, in OCTO_TLS_CERTS_FOLDER
+#   <a mail address>                      asked of Let's Encrypt: the name must be reached from
+#                                         the Internet on ports 80 and 443
+#   internal                              signed by Caddy itself: for a trial, browsers warn
+services:
+  proxy:
+    # A version published at least 14 days before it was pinned here, as for every dependency.
+    image: caddy:2.11.9
+    environment:
+      OCTO_HOSTNAME: ${OCTO_HOSTNAME:?set OCTO_HOSTNAME}
+      OCTO_TLS: ${OCTO_TLS:?set OCTO_TLS}
+    ports:
+      - '${OCTO_HTTPS_ADDRESS:-0.0.0.0:443}:443'
+      - '${OCTO_HTTP_ADDRESS:-0.0.0.0:80}:80'
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${OCTO_TLS_CERTS_FOLDER:-./proxy/certs}:/certs:ro
+      # The certificates Caddy asked for or signed, kept across restarts.
+      - proxy:/data
+      - proxy-config:/config
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'nc -z 127.0.0.1 443']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: ${OCTO_LOG_MAX_SIZE:-20m}
+        max-file: '${OCTO_LOG_MAX_FILES:-5}'
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    mem_limit: ${OCTO_PROXY_MEMORY:-256m}
+
+volumes:
+  proxy: {}
+  proxy-config: {}

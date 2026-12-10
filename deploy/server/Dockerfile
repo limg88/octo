@@ -69,6 +69,8 @@ COPY deploy/server/worker-sandbox.sh /usr/local/bin/octo-worker-sandbox
 RUN mkdir -p /var/lib/octo/calcoli
 # Never as root.
 USER node
+# Nothing listens on the worker: it touches a file while the database answers it.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=4 CMD ["node", "apps/server/src/heartbeat.ts"]
 CMD ["node", "apps/server/src/worker.ts"]
 
 # The remote reader of the company system (`--target remote`): for a host inside the network the

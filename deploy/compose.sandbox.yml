@@ -9,6 +9,11 @@ services:
     user: '0'
     privileged: true
     cgroup: private
+    # runsc keeps its state under /run and asks for the capabilities a privileged container
+    # has: the confinement of deploy/compose.yml is lifted for this container alone.
+    read_only: false
+    cap_drop: !reset []
+    security_opt: !reset []
     command: ['/usr/local/bin/octo-worker-sandbox']
     environment:
       OCTO_RUNSC: /usr/bin/runsc

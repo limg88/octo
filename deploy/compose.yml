@@ -1,9 +1,32 @@
 # The server of Octo, its worker, their Postgres and the storage of the originals, as containers that run the same on any host.
-# Usage, from the root of the repository, with the values of deploy/.env.example set in the
-# environment or in a file given with --env-file (never committed):
-#   docker compose -f deploy/compose.yml up -d --build --wait
-# TLS is not here: the host puts its own reverse proxy in front of the published port.
+# Who installs does not call compose by hand: deploy/install.sh and deploy/octo.sh do, with the
+# values of deploy/.env.example in a file outside the repository (docs/installazione-server.md).
+# By hand, from the root of the repository:
+#   docker compose --env-file <file> -f deploy/compose.yml up -d --build --wait
+# TLS is not here: deploy/compose.proxy.yml adds a reverse proxy, or the host puts its own in
+# front of the published port.
 name: octo
+
+# The logs stay on the host, turned over before they fill its disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: ${OCTO_LOG_MAX_SIZE:-20m}
+    max-file: '${OCTO_LOG_MAX_FILES:-5}'
+
+# What every container of Octo's own code runs with: no way to gain privileges, no capability,
+# a root that cannot be written. What they write is in their volumes and in /tmp.
+x-confined: &confined
+  restart: unless-stopped
+  logging: *logging
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+  tmpfs:
+    - /tmp
+
 services:
   db:
     image: postgres:17
@@ -19,6 +42,13 @@ services:
       timeout: 2s
       retries: 30
     restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    # What Postgres shares among its processes: the 64 MB of Docker are few for a sort.
+    shm_size: 256m
+    mem_limit: ${OCTO_DB_MEMORY:-2g}
+    stop_grace_period: 1m
 
   # The originals of the projects (spreadsheets, attachments, documents as they arrived) in an
   # S3-compatible storage: SeaweedFS, Apache-2.0. Reached only by the server and the worker, and
@@ -38,11 +68,19 @@ services:
       timeout: 2s
       retries: 30
     restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${OCTO_OBJECTS_MEMORY:-1g}
 
   server:
+    <<: *confined
+    image: octo-server:${OCTO_IMAGE_TAG:-local}
     build:
       context: ..
       dockerfile: deploy/server/Dockerfile
+    mem_limit: ${OCTO_SERVER_MEMORY:-1g}
+    pids_limit: 512
     environment:
       # The password travels inside an address: letters and digits only, or percent-encoded.
       OCTO_DATABASE_URL: postgres://octo:${OCTO_DB_PASSWORD}@db:5432/octo
@@ -85,15 +123,20 @@ services:
         condition: service_healthy
       objects:
         condition: service_healthy
-    restart: unless-stopped
 
   # The only container that runs the model and reads the sources. It reaches the provider and the
   # trackers of the projects, and nothing listens on it.
   worker:
+    <<: *confined
+    image: octo-worker:${OCTO_IMAGE_TAG:-local}
     build:
       context: ..
       dockerfile: deploy/server/Dockerfile
       target: worker
+    mem_limit: ${OCTO_WORKER_MEMORY:-2g}
+    pids_limit: 512
+    # A run that is being answered is given the time to end before the container is stopped.
+    stop_grace_period: 1m
     environment:
       OCTO_DATABASE_URL: postgres://octo:${OCTO_DB_PASSWORD}@db:5432/octo
       OCTO_S3_URL: http://objects:8333
@@ -117,7 +160,6 @@ services:
     depends_on:
       server:
         condition: service_healthy
-    restart: unless-stopped
 
 volumes:
   db: {}
