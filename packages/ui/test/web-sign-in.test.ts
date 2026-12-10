@@ -230,14 +230,17 @@ describe('OctoApi over HTTP', () => {
   })
 
   it('says what the server does not answer yet, and never tells what only the app is told', async () => {
-    const { api } = setup({})
+    const { api } = setup({
+      '/api/readings/next': { status: 200, body: { at: '2026-12-11T10:15:00.000Z' } },
+    })
 
     // Filling the spreadsheet of the administration is still of the app on the computer.
     expect(await api.compileForecast('aurora', '2026-10')).toEqual({
       ok: false,
       code: 'not_served',
     })
-    expect(await api.nextReading()).toEqual({ ok: true, value: null })
+    // When the sources are read next is of the worker: the server says it.
+    expect(await api.nextReading()).toEqual({ ok: true, value: '2026-12-11T10:15:00.000Z' })
     expect(await api.cancelSignIn()).toEqual({ ok: true, value: null })
     const stop = api.onSourcesChanged(() => {
       throw new Error('never told')

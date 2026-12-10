@@ -68,6 +68,11 @@ const commonSchema = z.object({
   /** The MCP endpoints of Brainy and Galley: of the server, never typed by a person. */
   OCTO_BRAINY_URL: z.url().optional(),
   OCTO_GALLEY_URL: z.url().optional(),
+  /**
+   * When the feeds are read, as a cron line. Default: every quarter of an hour. The worker reads
+   * by it; the server tells the page of the day when the next reading is.
+   */
+  OCTO_READINGS_CRON: z.string().min(1).default(DEFAULT_READINGS_CRON),
   /** The address of this server as a browser reaches it: where a sign-in to them comes back. */
   OCTO_PUBLIC_URL: z.url().optional(),
 })
@@ -116,8 +121,6 @@ const workerSchema = commonSchema.extend({
     .min(1)
     .max(MAX_CONCURRENCY)
     .default(DEFAULT_CONCURRENCY),
-  /** When the feeds are read, as a cron line. Default: every quarter of an hour. */
-  OCTO_READINGS_CRON: z.string().min(1).default(DEFAULT_READINGS_CRON),
   /**
    * The sandbox of the calculations: gVisor's runsc and a read-only root with Python. Without
    * both, every calculation is refused.
@@ -179,6 +182,7 @@ export type ServerConfig = {
   databaseUrl: string
   budget: UsageBudget
   sources: SourcesAccess
+  readingsCron: string
   access: { authority: string; tenantId: string; audience: string; scope: string }
   allowLoopbackAuthority: boolean
   dataFolder: string
@@ -286,6 +290,7 @@ export function serverConfigOf(env: Record<string, string | undefined>): ServerC
     databaseUrl: found.OCTO_DATABASE_URL,
     budget: budgetOf(found),
     sources: sourcesOf(found),
+    readingsCron: found.OCTO_READINGS_CRON,
     access: {
       authority: found.OCTO_ENTRA_AUTHORITY,
       tenantId: found.OCTO_ENTRA_TENANT_ID,

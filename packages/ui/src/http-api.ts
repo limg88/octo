@@ -556,8 +556,11 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     nameUnit: (projectId, unit) => call('PUT', `${of(projectId)}/unit`, { unit }),
     // What a person adds to how a kind is written is of a computer, for now: here, nothing.
     deliverableInstructions: async () => ({ ok: true, value: '' }),
-    // The server reads the sources by itself from its own increment: until then, never.
-    nextReading: async () => ({ ok: true, value: null }),
+    // The worker reads the sources by a clock: the server says when the next reading is.
+    async nextReading() {
+      const next = await get<{ at: string | null }>('/api/readings/next')
+      return next.ok ? { ok: true, value: next.value.at } : next
+    },
   }
 
   const notServed = async (): Promise<Result<never>> => ({ ok: false, code: 'not_served' })

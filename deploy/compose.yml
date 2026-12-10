@@ -111,6 +111,7 @@ services:
       OCTO_BRAINY_URL: ${OCTO_BRAINY_URL:-}
       OCTO_GALLEY_URL: ${OCTO_GALLEY_URL:-}
       OCTO_PUBLIC_URL: ${OCTO_PUBLIC_URL:-}
+      OCTO_READINGS_CRON: ${OCTO_READINGS_CRON:-}
       # The key of the remote reader of the company system; without it none publishes.
       OCTO_PUBLISHER_KEY: ${OCTO_PUBLISHER_KEY:-}
     volumes:

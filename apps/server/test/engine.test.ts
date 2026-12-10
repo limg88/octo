@@ -123,6 +123,7 @@ describe('the model of the server engine, through the server', () => {
         admins: [ADMIN.id.toUpperCase()],
       }),
       rules: createPgProjectRules(database.db),
+      nextReading: () => new Date('2026-12-11T10:15:00Z'),
     })
     bare = buildApp(base)
   })
@@ -133,6 +134,20 @@ describe('the model of the server engine, through the server', () => {
     await database.drop()
     await provider.close()
     await entra.close()
+  })
+
+  it('tells anyone signed in when the sources are read next, and nothing where no clock reads them', async () => {
+    const asked = async (on: FastifyInstance, token?: string) =>
+      on.inject({
+        method: 'GET',
+        url: '/api/readings/next',
+        ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+      })
+    const paola = entra.accessTokenOf(PAOLA.email)
+
+    expect((await asked(app, paola)).json()).toEqual({ at: '2026-12-11T10:15:00.000Z' })
+    expect((await asked(bare, paola)).json()).toEqual({ at: null })
+    expect((await asked(app)).statusCode).toBe(401)
   })
 
   it('shows the menu of the provider and that nothing is set yet', async () => {

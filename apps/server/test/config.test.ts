@@ -25,6 +25,7 @@ describe('the configuration of the server', () => {
       dataFolder: '/dati',
       budget: { monthlyCapUsd: 50, reservationUsd: 0.5 },
       sources: { mainKey: null, devEndpoints: {}, linked: {} },
+      readingsCron: '*/15 * * * *',
       web: null,
       webFolder: null,
       publisherKey: null,
@@ -167,6 +168,10 @@ describe('the configuration of the worker', () => {
       linked: { brainy: 'https://brainy.example/api/mcp', publicUrl: 'https://octo.example' },
     })
     expect(config.readingsCron).toBe('0 * * * *')
+    // The server reads the same line, to tell the page of the day when the next reading is.
+    expect(serverConfigOf({ ...ENV, OCTO_READINGS_CRON: '0 * * * *' }).readingsCron).toBe(
+      '0 * * * *',
+    )
   })
 
   it('takes a fake system only on this computer: elsewhere it would be sent real credentials', () => {

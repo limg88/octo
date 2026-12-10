@@ -106,6 +106,8 @@ export type AppDeps = {
   deliverables: SharedDeliverables
   /** What Claude is asked beside the dashboard; absent: the server asks it nothing there. */
   advice?: SharedAdvice
+  /** When the worker reads the sources next; absent or null: they are not read by a clock. */
+  nextReading?: () => Date | null
   /** The model of the server engine, as the page «Modello» sets it; absent: no such page. */
   engine?: EngineSettingsCase
   /** The rules of the projects, read by the engine of the server; absent: not served. */
@@ -516,6 +518,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       configured: true,
     }),
   )
+
+  // When the sources are read next, for the page of the day: the same for everyone signed in.
+  app.get(`${API}readings/next`, { config: { signedIn: true } }, () => ({
+    at: deps.nextReading?.()?.toISOString() ?? null,
+  }))
 
   // The model of the server engine: one for the whole server. Anyone signed in sees it; only
   // who the configuration names may change it.

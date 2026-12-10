@@ -8,6 +8,7 @@ import {
   createIngestion,
   createTicketLedger,
 } from '@octo/application'
+import { nextCronTime } from '@octo/domain'
 import {
   createAccessTokenVerifier,
   createChatClient,
@@ -91,6 +92,7 @@ const app = buildApp({
     report: (error) => console.error(error),
   }),
   readings: sources?.readings ?? null,
+  nextReading: () => (sources ? nextCronTime(config.readingsCron, new Date()) : null),
   tickets: sources?.tickets ?? null,
   linked: sources?.linked ?? null,
   people: sources?.people ?? null,

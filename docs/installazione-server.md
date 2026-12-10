@@ -119,7 +119,7 @@ Regole del file: una riga `NOME=valore`, senza virgolette e senza nulla dopo il 
 | `OCTO_LLM_MONTHLY_CAP_USD` | Quanto una persona può spendere sul modello in un mese, in dollari. | `50` |
 | `OCTO_LLM_RESERVATION_USD` | Quanto ogni corsa mette da parte prima di partire. | `0.5` |
 | `OCTO_RUN_CONCURRENCY` | Quante corse del modello insieme (1–16). | `2` |
-| `OCTO_READINGS_CRON` | Quando il `worker` legge Jira, Azure DevOps e Confluence, come riga di cron. | `*/15 * * * *` |
+| `OCTO_READINGS_CRON` | Quando il `worker` legge Jira, Azure DevOps e Confluence, come riga di cron. È in UTC; il `server` la legge per dire in «Oggi» quando è la prossima lettura. | `*/15 * * * *` |
 | `OCTO_DB_MEMORY`, `OCTO_OBJECTS_MEMORY`, `OCTO_SERVER_MEMORY`, `OCTO_WORKER_MEMORY`, `OCTO_PROXY_MEMORY` | Il tetto di memoria di ogni container. | `2g`, `1g`, `1g`, `2g`, `256m` |
 | `OCTO_LOG_MAX_SIZE`, `OCTO_LOG_MAX_FILES` | Quanto cresce un file di log di un container e quanti se ne tengono. | `20m`, `5` |
 
