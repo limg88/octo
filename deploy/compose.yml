@@ -118,6 +118,9 @@ services:
     ports:
       # On this computer only, unless the host says otherwise: the reverse proxy reaches it here.
       - '${OCTO_PUBLISHED_ADDRESS:-127.0.0.1:8080}:8080'
+    extra_hosts:
+      # A gateway of the model that runs on the host itself is reached as host.docker.internal.
+      - 'host.docker.internal:host-gateway'
     depends_on:
       db:
         condition: service_healthy
@@ -157,6 +160,8 @@ services:
       OCTO_READINGS_CRON: ${OCTO_READINGS_CRON:-}
     volumes:
       - data:/data
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     depends_on:
       server:
         condition: service_healthy

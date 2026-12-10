@@ -11,13 +11,6 @@ services:
       # The fake sign-in listens beside the server, so that the server and the browser of this
       # computer reach it at the same address, as they would the real one.
       - '127.0.0.1:${OCTO_SIM_ENTRA_PORT:-18081}:${OCTO_SIM_ENTRA_PORT:-18081}'
-    extra_hosts:
-      # A gateway of the model on this computer, as http://host.docker.internal:<port>/v1.
-      - 'host.docker.internal:host-gateway'
-
-  worker:
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
 
   entra:
     build:

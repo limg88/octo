@@ -4,12 +4,7 @@ import type { Run } from '@octo/persistence'
 
 const MS_PER_SECOND = 1000
 
-type LoggedRequest = {
-  method: string
-  url: string
-  host: string | undefined
-  remoteAddress: string | undefined
-}
+type LoggedRequest = { method: string; url: string; host: string; remoteAddress: string }
 
 /**
  * A request as the log keeps it: its address stops at the question mark, because a sign-in
@@ -18,8 +13,8 @@ type LoggedRequest = {
 export function loggedRequest(request: {
   method: string
   url: string
-  host?: string
-  ip?: string
+  host: string
+  ip: string
 }): LoggedRequest {
   return {
     method: request.method,

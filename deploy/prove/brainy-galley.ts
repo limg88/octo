@@ -1,7 +1,9 @@
 // The real Brainy and Galley against a server of Octo on this computer (verification A13.7 of
 // docs/esiti-brainy-galley.md). Starts a server on a database and a folder of its own, with a
 // fake sign-in of the organization and one empty shared project given to who signs in, and
-// keeps it running until Ctrl-C. What is real is only what the person links from «Fonti»: the
+// keeps it running until Ctrl-C. Its database, its folder and its key stay from one start to the
+// next (as long as the test Postgres of `pnpm db:setup` does): the model chosen, the classes,
+// the links to Brainy and Galley are found again. `--fresh` starts from nothing. What is real is only what the person links from «Fonti»: the
 // sign-in to Brainy and Galley, and what Octo then reads, creates and moves there.
 // With `--worker` the worker starts too, so that «Chiedi» answers: every question is then a run
 // of the model, asked of the OpenAI-compatible provider of OCTO_LLM_BASE_URL with the bearer of
@@ -15,12 +17,11 @@
 // of the trial first (its mails, meetings and texts; the folder is only read), so that the desk
 // has real data to answer on. What its Jira, Azure DevOps and Confluence feeds read comes
 // with it, so that a credential can be given from «Impostazioni»: giving one reads the real system. Who signs in may set the models on «Modello del server».
-// Usage: node deploy/prove/brainy-galley.ts [--worker] [--import <folder>] [name of the project]
+// Usage: node deploy/prove/brainy-galley.ts [--worker] [--fresh] [--import <folder>] [name of the project]
 //        OCTO_PORT, OCTO_BRAINY_URL and OCTO_GALLEY_URL change the defaults below.
 import { type ChildProcess, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, parseEnv } from 'node:util'
@@ -30,7 +31,8 @@ import { SETTINGS_FOLDER } from '../../packages/domain/src/extracted-document.ts
 import { SERVER_FEEDS } from '../../packages/domain/src/server-readings.ts'
 import { startFakeEntra } from '../../packages/infrastructure/test/support/fake-entra.ts'
 import {
-  createTestDatabase,
+  dropKeptDatabase,
+  keptTestDatabase,
   seedProject,
 } from '../../packages/persistence/test/support/test-database.ts'
 
@@ -45,6 +47,11 @@ const DEFAULT_GALLEY = 'https://galley.self-en.uk/mcp'
 const MAIN_KEY_BYTES = 32
 const STARTS_WITHIN_MS = 20_000
 const PROJECT_ID = 'prova'
+/** What stays from one start to the next: the database, and the folder with the key beside it. */
+const KEPT_DATABASE = 'octo_prova_brainy_galley'
+const KEPT_FOLDER = '.tmp/prova-brainy-galley'
+const MAIN_KEY_FILE = 'main-key'
+const OWNER_ONLY = 0o600
 /** The file of a project that says what each of its sources reads. */
 const SOURCES_FILE = 'sources.json'
 const WORKER_FLAG = '--worker'
@@ -57,7 +64,11 @@ const root = (path: string): string => fileURLToPath(new URL(`../../${path}`, im
 const port = Number(process.env.OCTO_PORT ?? DEFAULT_PORT)
 const origin = `http://localhost:${port}`
 const args = parseArgs({
-  options: { worker: { type: 'boolean', default: false }, import: { type: 'string' } },
+  options: {
+    worker: { type: 'boolean', default: false },
+    fresh: { type: 'boolean', default: false },
+    import: { type: 'string' },
+  },
   allowPositionals: true,
 })
 const withWorker = args.values.worker
@@ -109,8 +120,23 @@ async function bringFeedSettings(from: string, to: string): Promise<string[]> {
   return Object.keys(kept)
 }
 
-const dataFolder = await mkdtemp(join(tmpdir(), 'octo-prova-brainy-galley-'))
+const keptFolder = root(KEPT_FOLDER)
+if (args.values.fresh) {
+  await dropKeptDatabase(KEPT_DATABASE)
+  await rm(keptFolder, { recursive: true, force: true })
+}
+const dataFolder = join(keptFolder, 'data')
 await mkdir(projectFolderOf(dataFolder, PROJECT_ID), { recursive: true })
+
+/** The key the credentials are sealed with: the same at every start, or none could be opened. */
+async function keptMainKey(): Promise<string> {
+  const file = join(keptFolder, MAIN_KEY_FILE)
+  const kept = await readFile(file, 'utf8').catch(() => null)
+  if (kept !== null) return kept.trim()
+  const made = randomBytes(MAIN_KEY_BYTES).toString('base64')
+  await writeFile(file, made, { mode: OWNER_ONLY })
+  return made
+}
 
 const entra = await startFakeEntra({
   tenantId: TENANT,
@@ -119,13 +145,20 @@ const entra = await startFakeEntra({
   api: API,
   webRedirects: [`${origin}/`],
 })
-const database = await createTestDatabase()
-await seedProject(database.db, {
-  id: PROJECT_ID,
-  name: projectName,
-  codes: ['PRJ000000'],
-  owners: [PERSON.email],
-})
+const database = await keptTestDatabase(KEPT_DATABASE)
+const found = await database.db
+  .selectFrom('shared_project')
+  .select('id')
+  .where('id', '=', PROJECT_ID)
+  .executeTakeFirst()
+if (!found) {
+  await seedProject(database.db, {
+    id: PROJECT_ID,
+    name: projectName,
+    codes: ['PRJ000000'],
+    owners: [PERSON.email],
+  })
+}
 if (importedFolder !== undefined) {
   const report = await importFolderInto(database.db, {
     project: PROJECT_ID,
@@ -143,7 +176,7 @@ const shared = {
   HOME: process.env.HOME,
   OCTO_DATABASE_URL: database.url,
   OCTO_DATA_FOLDER: dataFolder,
-  OCTO_MASTER_KEY: randomBytes(MAIN_KEY_BYTES).toString('base64'),
+  OCTO_MASTER_KEY: await keptMainKey(),
   OCTO_BRAINY_URL: process.env.OCTO_BRAINY_URL ?? DEFAULT_BRAINY,
   OCTO_GALLEY_URL: process.env.OCTO_GALLEY_URL ?? DEFAULT_GALLEY,
   OCTO_PUBLIC_URL: origin,
@@ -229,4 +262,4 @@ Octo è su ${origin}
   ritorno del login:   ${origin}/links/<brainy|galley>/callback
   «Chiedi»:            ${model ? `risponde, e ogni domanda la paga ${model.paidBy}` : `non risponde: riavvia con ${WORKER_FLAG}`}
 Apri l'indirizzo, entra, vai su «Fonti» del progetto. Ctrl-C per chiudere:
-il database è di questa prova e i collegamenti vanno rifatti a ogni avvio.`)
+database, cartella e chiave restano per il prossimo avvio (${'`--fresh`'} riparte da zero).`)

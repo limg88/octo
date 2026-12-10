@@ -44,6 +44,34 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   }
 }
 
+const KEPT_NAME = /^[a-z][a-z0-9_]*$/
+const ALREADY_THERE = '42P04'
+
+function keptName(name: string): string {
+  if (!KEPT_NAME.test(name)) throw new Error(`not a name of a database: ${name}`)
+  return name
+}
+
+/**
+ * A database that stays from one start of a trial to the next: made the first time, brought up
+ * to date at each, and never dropped by who closes it. It lasts as long as the test Postgres.
+ */
+export async function keptTestDatabase(name: string): Promise<TestDatabase> {
+  await asOwner(`CREATE DATABASE ${keptName(name)}`).catch((error: { code?: string }) => {
+    if (error.code !== ALREADY_THERE) throw error
+  })
+  const address = new URL(ownerUrl())
+  address.pathname = `/${name}`
+  const db = openDatabase(address.toString())
+  await migrate(db)
+  return { url: address.toString(), db, drop: () => db.destroy() }
+}
+
+/** Forgets a kept database, for a trial that starts from nothing again. */
+export async function dropKeptDatabase(name: string): Promise<void> {
+  await asOwner(`DROP DATABASE IF EXISTS ${keptName(name)} WITH (FORCE)`)
+}
+
 /** «Aurora» and who owns it, as the reader of the company system will write them. */
 export async function seedProject(
   db: OctoDatabase,
