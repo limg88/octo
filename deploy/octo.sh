@@ -179,8 +179,9 @@ checksums() {
 # stopped: who calls starts it again.
 copy_to() {
   local dir=$1
+  # A copy holds everything Octo knows: read by who made it and nobody else.
+  umask 077
   mkdir -p "$dir"
-  chmod 700 "$dir"
   say "copying to $dir: Octo stops until the copy is made"
   compose stop worker server
   compose exec -T db pg_dump -U octo -d octo --format=custom >"$dir/db.dump"
