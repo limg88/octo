@@ -32,6 +32,11 @@ export type FakeEntraOptions = {
   roles?: readonly string[]
   /** Where a web app may ask the sign-in to come back, besides `http://localhost:<port>`. */
   webRedirects?: readonly string[]
+  /**
+   * Where it listens and the address a browser reaches it at, when the two differ (inside a
+   * container). Default: a free port of this computer, reached as it is.
+   */
+  listen?: { host: string; port: number; origin: string }
 }
 
 /** What a test can make the fake do wrong, to see that Octo refuses it. */
@@ -238,8 +243,9 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
     }
     return response.writeHead(404).end()
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const { host, port } = options.listen ?? { host: '127.0.0.1', port: 0 }
+  await new Promise<void>((resolve) => server.listen(port, host, resolve))
+  origin = options.listen?.origin ?? `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
   return {
     origin,
