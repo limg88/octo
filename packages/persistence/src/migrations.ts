@@ -432,10 +432,26 @@ const MIGRATIONS: Record<string, Migration> = {
   },
 }
 
+/** What the migrator says of a step it ran once and no longer knows: one of a later version. */
+const UNKNOWN_STEP = /previously executed migration (\S+) is missing/
+
+/**
+ * The error of a database a later version wrote, in the words of who runs the host; null for
+ * any other error. An older version never reads newer tables: it stops here.
+ */
+function laterVersion(error: unknown): Error | null {
+  const step = UNKNOWN_STEP.exec(error instanceof Error ? error.message : '')?.[1]
+  if (step === undefined) return null
+  return new Error(
+    `The database was written by a later version of Octo (its tables are at ${step}): ` +
+      'start that version again, or restore the copy made before the update',
+  )
+}
+
 /** Brings the tables to what this version of the server expects; throws when a step fails. */
 export async function migrate(db: OctoDatabase): Promise<string[]> {
   const migrator = new Migrator({ db, provider: { getMigrations: async () => MIGRATIONS } })
   const { error, results } = await migrator.migrateToLatest()
-  if (error) throw error
+  if (error) throw laterVersion(error) ?? error
   return (results ?? []).map((result) => result.migrationName)
 }
