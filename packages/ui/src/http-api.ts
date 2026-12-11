@@ -495,7 +495,12 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return () => watchingSession.delete(listener)
     },
     async signIn() {
-      await deps.signIn.start()
+      try {
+        await deps.signIn.start()
+      } catch {
+        // The sign-in of the organization could not be reached: the page stays, and says so.
+        return { ok: false, code: 'sign_in_failed' }
+      }
       // The page is leaving for the sign-in: nothing is answered here.
       return new Promise(() => undefined)
     },
