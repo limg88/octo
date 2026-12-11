@@ -1,4 +1,6 @@
 import { OCTO_FOLDER } from './extracted-document.ts'
+import { FEED_NOTE_FILE } from './feeds.ts'
+import { MEETING_META_FILE } from './meetings/model.ts'
 
 /**
  * How evidence enters a shared project: whoever publishes (the desktop app, a remote reader, an
@@ -36,6 +38,23 @@ export type RegisteredEvidence = EvidencePart & {
   revision: number
   /** Who it may be shown to; absent: the people of the company only. */
   class?: string | undefined
+  /** The source of the acquisition that brought the content in sight. */
+  source?: string | undefined
+}
+
+/** The source the remote reader of the company system publishes as. */
+export const COMPANY_SOURCE = 'dwsi'
+
+/** The notes Octo writes beside what it reads: how a reading went, never what was read. */
+const OWN_NOTES: readonly string[] = [FEED_NOTE_FILE, MEETING_META_FILE]
+
+/**
+ * True for a file nobody may say is for the client: a note Octo writes for itself, or what the
+ * company system says (costs, hours, orders), whatever class its text was read with.
+ */
+export function neverForClient(file: { path: string; source?: string | undefined }): boolean {
+  const name = file.path.slice(file.path.lastIndexOf('/') + 1)
+  return OWN_NOTES.includes(name) || file.source === COMPANY_SOURCE
 }
 
 /** A file of a project and who it may be shown to; absent: the people of the company only. */

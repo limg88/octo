@@ -17,6 +17,9 @@ import {
 
 const PAOLA = { id: 'u-paola', name: 'Paola Verdi' }
 const STATE = 'wiki/stato.md'
+const COMPANY = '_octo/fonti/NetSuite/economics.md'
+const FEED_NOTE = 'Jira/_lettura.md'
+const MEETING_META = 'Meetings/2026-12-01-kickoff/_meta.md'
 const FOUND = '_octo/consultazioni/documenti-1-1.md'
 const QUOTE = 'Le penali sono dello 0,5% per settimana di ritardo.'
 const ORIGIN: PassageOrigin = { name: 'Galley', url: 'https://galley.example/documents/d-1' }
@@ -88,6 +91,7 @@ function setup() {
     acquisitions: {
       register: async () => [
         { id: 'e-1', path: STATE, sha256: 'a'.repeat(64), size: 10, revision: 3, class: 'cliente' },
+        { id: 'e-2', path: COMPANY, sha256: 'b'.repeat(64), size: 10, revision: 1, source: 'dwsi' },
       ],
       classify: async () => true,
     } as never,
@@ -96,6 +100,9 @@ function setup() {
         { path: STATE, class: 'interna' },
         { path: 'Meetings/kickoff.md', class: 'cliente', title: 'Kickoff' },
         { path: 'SOW/sow.md', class: 'interna' },
+        { path: COMPANY, class: 'interna' },
+        { path: FEED_NOTE, class: 'interna' },
+        { path: MEETING_META, class: 'interna' },
       ],
     },
     evidence: {
@@ -294,6 +301,18 @@ describe('a deliverable of a shared project that may ask Brainy and Galley', () 
       { path: 'SOW/sow.md', class: 'interna' },
       { path: STATE, class: 'cliente' },
     ])
+  })
+
+  it('never lets a file Octo writes for itself or one of the company system be for the client', async () => {
+    const { deliverables } = setup()
+    const listed = (await deliverables.classes('aurora')).map((file) => file.path)
+    for (const path of [COMPANY, FEED_NOTE, MEETING_META]) {
+      expect(listed).not.toContain(path)
+      await expect(deliverables.classify('aurora', path, 'cliente')).rejects.toThrow(
+        'evidence_not_found',
+      )
+    }
+    await expect(deliverables.classify('aurora', STATE, 'cliente')).resolves.toBeUndefined()
   })
 
   it('closes at the start of a worker the writings a worker left without an outcome', async () => {

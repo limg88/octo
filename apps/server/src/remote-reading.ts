@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { ProjectOrder } from '@octo/application'
-import type { CodeEconomics } from '@octo/domain'
+import { COMPANY_SOURCE, type CodeEconomics } from '@octo/domain'
 import type { CompanyReader } from '@octo/infrastructure'
 
 /** The server as the remote reader reaches it: outbound only, with its own key. */
@@ -43,7 +43,7 @@ export type RemoteOutcome = {
   error?: string
 }
 
-const SOURCE = 'dwsi'
+const SOURCE = COMPANY_SOURCE
 
 /** A month as the period of its days. */
 function monthPeriod(month: string): { from: string; to: string } {

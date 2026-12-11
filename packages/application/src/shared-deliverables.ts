@@ -19,6 +19,7 @@ import {
   excludedFromRun,
   isDomainError,
   mayHaveSpent,
+  neverForClient,
   type Role,
   type UsageBudget,
   type Versioned,
@@ -458,8 +459,10 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
         texts.map((file) => [file.path, file.class]),
       )
       for (const evidence of register) classes.set(evidence.path, evidence.class)
+      const sources = new Map(register.map((evidence) => [evidence.path, evidence.source]))
       const titles = new Map(texts.map((file) => [file.path, file.title]))
       return [...classes]
+        .filter(([path]) => !neverForClient({ path, source: sources.get(path) }))
         .map(([path, as]) => {
           const title = titles.get(path)
           return { path, class: as, ...(title === undefined ? {} : { title }) }
@@ -471,6 +474,10 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
       if (!EVIDENCE_CLASSES.includes(evidenceClass as EvidenceClass)) {
         throw new DomainError('evidence_not_found')
       }
+      // What is never for the client is not in the list either: for who asks it is not there.
+      const register = await deps.acquisitions.register(projectId)
+      const source = register.find((evidence) => evidence.path === path)?.source
+      if (neverForClient({ path, source })) throw new DomainError('evidence_not_found')
       if (!(await deps.acquisitions.classify(projectId, path, evidenceClass))) {
         throw new DomainError('evidence_not_found')
       }

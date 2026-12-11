@@ -13,6 +13,7 @@ import {
   type TicketLedger,
   type TodayView,
 } from '@octo/application'
+import { IMPORT_SOURCE } from '@octo/domain'
 import {
   createAccessTokenVerifier,
   createFsEvidenceContents,
@@ -170,6 +171,8 @@ describe('the ingestion over HTTP, on Postgres and on the disk of the server', (
   it('does not duplicate when the import is repeated: the same acquisition, the same register', async () => {
     const client = clientOf()
     const before = await client.register()
+    // The register says which source brought each file: what may be done with it depends on it.
+    expect(before.every((evidence) => evidence.source === IMPORT_SOURCE)).toBe(true)
 
     const again = await importProject({ folder: local, client })
 

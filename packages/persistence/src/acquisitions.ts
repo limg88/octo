@@ -78,7 +78,14 @@ export function createPgAcquisitions(db: OctoDatabase): Acquisitions {
       const rows = await db
         .selectFrom('evidence')
         .innerJoin('evidence_revision as revision', 'revision.evidence_id', 'evidence.id')
+        // The id of an acquisition is its own inside a project only.
+        .innerJoin('acquisition', (join) =>
+          join
+            .onRef('acquisition.id', '=', 'revision.acquisition_id')
+            .onRef('acquisition.project_id', '=', 'evidence.project_id'),
+        )
         .select([
+          'acquisition.source',
           'evidence.id',
           'evidence.path',
           'evidence.class',
