@@ -8,6 +8,8 @@ import type {
   TodayView,
 } from '@octo/application'
 import {
+  cleanPreferences,
+  DEFAULT_PREFERENCES,
   type Deliverable,
   type DeliverableKind,
   DOMAIN_ERROR_CODES,
@@ -68,6 +70,8 @@ export type ServerApi = Pick<
   | 'retryDeliverable'
   | 'removeDeliverable'
   | 'deliverableInstructions'
+  | 'preferences'
+  | 'savePreferences'
   | 'projectIndicators'
   | 'projectSheets'
   | 'decideToday'
@@ -167,7 +171,12 @@ export type HttpApiDeps = {
   pollMs?: number
   /** Opens an address of a tracker for the person: in a new page of the browser. */
   open?: (address: string) => void
+  /** What the browser keeps for this site between openings: the preferences of the app. */
+  kept?: Pick<Storage, 'getItem' | 'setItem'>
 }
+
+/** Under which name the browser keeps the preferences of the app. */
+const PREFERENCES_KEY = 'octo.preferences'
 
 const UNAUTHORIZED = 401
 const NOBODY: SessionView = { identity: null, configured: true }
@@ -644,6 +653,25 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     takeBackDelegation: (projectId, address) =>
       call('DELETE', `${of(projectId)}/delegations/${encodeURIComponent(address)}`),
     nameUnit: (projectId, unit) => call('PUT', `${of(projectId)}/unit`, { unit }),
+    // Until the server keeps them for the person, the preferences are of this browser: a
+    // browser that keeps nothing (private pages, storage off) follows the system.
+    async preferences() {
+      try {
+        const kept = deps.kept?.getItem(PREFERENCES_KEY) ?? null
+        return { ok: true, value: cleanPreferences(kept === null ? null : JSON.parse(kept)) }
+      } catch {
+        return { ok: true, value: DEFAULT_PREFERENCES }
+      }
+    },
+    async savePreferences(preferences) {
+      const value = cleanPreferences(preferences)
+      try {
+        deps.kept?.setItem(PREFERENCES_KEY, JSON.stringify(value))
+      } catch {
+        // The choice still holds for the page that is open.
+      }
+      return { ok: true, value }
+    },
     // What a person adds to how a kind is written is of a computer, for now: here, nothing.
     deliverableInstructions: async () => ({ ok: true, value: '' }),
     // The worker reads the sources by a clock: the server says when the next reading is.

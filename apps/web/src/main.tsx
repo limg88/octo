@@ -33,6 +33,7 @@ async function start(): Promise<void> {
     signIn,
     fetch: (input, init) => window.fetch(input, init),
     open: (address) => window.open(address, '_blank', 'noopener'),
+    kept: window.localStorage,
   })
   // Here every project is of the server: who evaluates is its model, and the texts say so.
   sayServerWords()
