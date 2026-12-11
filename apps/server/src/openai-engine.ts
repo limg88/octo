@@ -9,7 +9,7 @@ import {
   type DeskPlace,
   MAX_PROJECT_RULES_CHARS,
 } from '@octo/application'
-import type { ModelTask, ReadPassage } from '@octo/domain'
+import { cleanProjectTiers, type ModelTask, type ReadPassage } from '@octo/domain'
 import {
   createChatClient,
   createOpenAiAgentRunner,
@@ -24,12 +24,14 @@ import {
 import {
   createPgCompanyRecords,
   createPgEngineSettings,
+  createPgKeptDocuments,
   createPgProjectRules,
   createPgProjectTexts,
   createPgSharedRecords,
   createPgTicketChangeLog,
   type OctoDatabase,
 } from '@octo/persistence'
+import { PROJECT_TIERS_AREA, SERVER_OWNER } from './server-kept.ts'
 
 /** Where the provider is: an engine with no address of its own is not set. */
 export type EngineProvider = { apiKey: string | null; baseUrl: string | null }
@@ -56,11 +58,17 @@ export function openAiEngineOf(
     records: createPgSharedRecords(db),
   })
   const rules = createPgProjectRules(db)
+  const kept = createPgKeptDocuments(db, SERVER_OWNER)
   return {
     localDesk,
-    async engine(task: ModelTask) {
+    async engine(task: ModelTask, projectId?: string) {
       const chosen = client === null ? null : await settings.load()
       if (client === null || chosen === null) return null
+      const own =
+        projectId === undefined
+          ? null
+          : cleanProjectTiers(await kept.read(projectId, PROJECT_TIERS_AREA))[task]
+      const tier = own ?? chosen.tasks[task]
       return {
         config: {
           client,
@@ -68,7 +76,7 @@ export function openAiEngineOf(
           contextWindow: chosen.contextWindow,
           prices: chosen.prices,
         },
-        tier: chosen.tasks[task] === 'strong' && chosen.strong !== null ? 'strong' : 'standard',
+        tier: tier === 'strong' && chosen.strong !== null ? 'strong' : 'standard',
       }
     },
     desk(place: DeskPlace) {
@@ -85,7 +93,7 @@ export function openAiEngineOf(
 export function openAiRunnerOf(engine: OpenAiEngineDeps, calculator?: Calculator): AgentRunner {
   return createOpenAiAgentRunner({
     calculator,
-    engine: () => engine.engine('ask'),
+    engine: (projectId) => engine.engine('ask', projectId),
     async desk(request: AskRequest) {
       return toolsOfRun(engine, request.place, {
         access: request.desk,

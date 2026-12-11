@@ -4,6 +4,7 @@ import { type OctoApi, servedFor } from './api.ts'
 import { GlossarySection } from './GlossarySection.tsx'
 import { messages } from './messages.ts'
 import { ProjectRulesView } from './ProjectRulesView.tsx'
+import { ProjectTiersView } from './ProjectTiersView.tsx'
 import { ServerEngineView } from './ServerEngineView.tsx'
 import { ServerEvidenceClassView } from './ServerEvidenceClassView.tsx'
 import { ServerSourcesView } from './ServerSourcesView.tsx'
@@ -99,7 +100,18 @@ export function ServerSettings({ api, project, ownAddress, at, onAt }: Props) {
     ),
     ticket: () => <ServerTicketsView api={api} project={project} />,
     evidenze: () => <ServerEvidenceClassView api={api} project={project} />,
-    regole: () => <ProjectRulesView api={api} projectId={project.id} editable={editable} />,
+    regole: () => (
+      <>
+        <ProjectRulesView api={api} projectId={project.id} editable={editable} />
+        {api.projectTiers && api.saveProjectTiers && (
+          <ProjectTiersView
+            api={{ projectTiers: api.projectTiers, saveProjectTiers: api.saveProjectTiers }}
+            projectId={project.id}
+            editable={editable}
+          />
+        )}
+      </>
+    ),
     server: () => (
       <>
         <p className="hint">{text.serverNote}</p>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cleanProjectTiers,
   cleanEngineSettings,
   DEFAULT_TIER_SETTINGS,
   MIN_CONTEXT_WINDOW,
@@ -66,5 +67,16 @@ describe('the settings of the server engine', () => {
     ['a strong tier that is not a map', { ...base, strong: 'big' }],
   ])('refuses %s', (_what, value) => {
     expect(() => cleanEngineSettings(value)).toThrow(/engine_settings_invalid/)
+  })
+})
+
+describe('the tier a project chooses for each task', () => {
+  it('keeps a tier it knows, and leaves to the server what it does not', () => {
+    expect(cleanProjectTiers({ ask: 'strong', write: 'fortissimo', other: 'x' })).toEqual({
+      ask: 'strong',
+      write: null,
+      review: null,
+    })
+    expect(cleanProjectTiers(null)).toEqual({ ask: null, write: null, review: null })
   })
 })

@@ -14,8 +14,14 @@ import { consultingOnDesk, type LocalDesk } from './local-desk.ts'
 import { type EngineConfig, runTools } from './tool-loop.ts'
 
 export type OpenAiEngineDeps = {
-  /** The engine as it is set now, with the tier of the task; null: not set. */
-  engine: (task: ModelTask) => Promise<{ config: EngineConfig; tier: ModelTier } | null>
+  /**
+   * The engine as it is set now, with the tier of the task, as the project chose it if a project
+   * is named; null: not set.
+   */
+  engine: (
+    task: ModelTask,
+    projectId?: string,
+  ) => Promise<{ config: EngineConfig; tier: ModelTier } | null>
   /** The tools of the desk for one run of a project, with the register they write in. */
   desk: (place: DeskPlace) => DeskOf
   /** The rules of the project, as its row keeps them, cut to what a prompt may hold. */
@@ -68,7 +74,7 @@ export async function runOnDesk<Output>(
   deps: OpenAiEngineDeps,
   ask: DeskRunAsk<Output>,
 ): Promise<{ result: Output; register: ReadPassage[] }> {
-  const engine = await deps.engine(ask.task)
+  const engine = await deps.engine(ask.task, ask.place?.projectId)
   if (engine === null) throw new DomainError('engine_not_configured')
   const reads = ask.reads ?? true
   if (reads && ask.place === undefined) throw new DomainError('not_served')

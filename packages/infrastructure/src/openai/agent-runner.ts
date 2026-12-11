@@ -21,7 +21,8 @@ const ENGINE_VERSION = 'openai-compatible'
 
 export type OpenAiRunnerDeps = {
   /** The engine as it is set now, with the tier that answers questions; null: not set. */
-  engine: () => Promise<{ config: EngineConfig; tier: ModelTier } | null>
+  /** The engine for the answers, on the tier the project of the question chose, if it has one. */
+  engine: (projectId?: string) => Promise<{ config: EngineConfig; tier: ModelTier } | null>
   /** The tools of the desk for one question, with the register they write what they gave in. */
   desk: (request: AskRequest) => Promise<{ tools: DeskTool[]; register: ReadPassage[] }>
   /** The rules of the project of the request, as its row keeps them; '' when there are none. */
@@ -86,7 +87,7 @@ export function createOpenAiAgentRunner(deps: OpenAiRunnerDeps): AgentRunner {
     },
 
     async ask(request) {
-      const engine = await deps.engine()
+      const engine = await deps.engine(request.place?.projectId)
       if (engine === null) throw new DomainError('engine_not_configured')
       const { tools, register } = await deps.desk(request)
       const answer = await runTools(engine.config, {
@@ -104,7 +105,7 @@ export function createOpenAiAgentRunner(deps: OpenAiRunnerDeps): AgentRunner {
     },
 
     async compute(request) {
-      const engine = await deps.engine()
+      const engine = await deps.engine(request.place?.projectId)
       if (engine === null) throw new DomainError('engine_not_configured')
       if (!deps.calculator) throw new DomainError('fence_unavailable')
       const { tools, register } = await deps.desk(request)

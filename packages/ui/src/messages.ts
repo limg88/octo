@@ -942,6 +942,21 @@ export const messages = {
         ? `modello ${modelName(write)}`
         : `scritto da ${modelName(write)}, riletto da ${modelName(review)}`,
   },
+  projectTiers: {
+    title: 'Modello di questo progetto',
+    intro:
+      'I modelli li sceglie chi gestisce il server; qui scegli, compito per compito, se usare quello standard o quello forte. «Come il server» segue la scelta del server.',
+    task: {
+      ask: 'Risposte in «Chiedi»',
+      write: 'Scrittura dei deliverable',
+      review: 'Rilettura critica dei deliverable',
+    },
+    byServer: 'Come il server',
+    tier: { standard: 'Standard', strong: 'Forte' },
+    save: 'Salva il modello',
+    saved: 'Salvato: vale dalla prossima domanda e dal prossimo deliverable.',
+    nothingToSave: 'Nessuna modifica da salvare',
+  },
   newProjectName: 'Nome del nuovo progetto',
   newProjectCreate: 'Scegli dove crearla…',
   newProjectHint:

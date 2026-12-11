@@ -79,6 +79,7 @@ import type {
   Project,
   ProjectIndicators,
   ProjectTeam,
+  ProjectTiers,
   QuestionRecord,
   ReconciledTicket,
   RestoreOutcome,
@@ -750,6 +751,9 @@ export type OctoApi = {
   delegations?(projectId: string): Promise<Result<Delegation[]>>
   delegate?(projectId: string, address: string): Promise<Result<Delegation[]>>
   takeBackDelegation?(projectId: string, address: string): Promise<Result<Delegation[]>>
+  /** Only on the server: the tier of the model each task of a project runs on. */
+  projectTiers?(projectId: string): Promise<Result<ProjectTiers>>
+  saveProjectTiers?(projectId: string, tiers: ProjectTiers): Promise<Result<ProjectTiers>>
   /** Only on the server: the projects their owners archived, to bring them back. */
   archivedProjects?(): Promise<Result<Project[]>>
   /** Only on the server: a project made with its codes, owned by who makes it. */

@@ -18,6 +18,7 @@ import {
   createPgAuditLog,
   createPgCompanyRecords,
   createPgDelegations,
+  createPgKeptDocuments,
   createPgMemberships,
   createPgProjectTexts,
   createPgSharedProjects,
@@ -137,6 +138,7 @@ describe('a project made and brought in from a page', () => {
       tickets: null,
       audit: audit.record,
       importArchive: archiveImporter(database.db, dataFolder, null),
+      serverKept: createPgKeptDocuments(database.db, ''),
     })
     await app.listen({ host: '127.0.0.1', port: 0 })
     origin = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
@@ -210,6 +212,24 @@ describe('a project made and brought in from a page', () => {
       payload: Buffer.from(padded),
     })
     expect(elsewhere.statusCode).toBe(413)
+  })
+
+  it('runs the tasks of the model on the tiers its owner chose, and says them to who works on it', async () => {
+    const made = await call(PAOLA, 'POST', 'projects', { name: 'Cumulo', codes: ['PRJ000913'] })
+    const id: string = made.body.id
+
+    expect(await call(PAOLA, 'GET', `projects/${id}/model`)).toEqual({
+      status: 200,
+      body: { ask: null, write: null, review: null },
+    })
+    const saved = await call(PAOLA, 'PUT', `projects/${id}/model`, {
+      ask: 'strong',
+      write: 'enorme',
+      review: null,
+    })
+    expect(saved).toEqual({ status: 200, body: { ask: 'strong', write: null, review: null } })
+    expect((await call(PAOLA, 'GET', `projects/${id}/model`)).body.ask).toBe('strong')
+    expect((await call(LUCIA, 'PUT', `projects/${id}/model`, { ask: null })).status).toBe(403)
   })
 
   it('is brought in only by who configures it, and only from an archive it can read', async () => {

@@ -129,6 +129,18 @@ export const modelsNamed = (settings: EngineSettings): string[] => [
   ...new Set([settings.standard.model, ...(settings.strong ? [settings.strong.model] : [])]),
 ]
 
+/** The tier a project chooses for each task; null: the one the server set. */
+export type ProjectTiers = Record<ModelTask, ModelTier | null>
+
+/** A project's tiers as they were kept or sent: a tier not known is the server's. */
+export function cleanProjectTiers(value: unknown): ProjectTiers {
+  const given =
+    typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  const tierAt = (task: ModelTask): ModelTier | null =>
+    MODEL_TIERS.find((tier) => tier === given[task]) ?? null
+  return Object.fromEntries(MODEL_TASKS.map((task) => [task, tierAt(task)])) as ProjectTiers
+}
+
 /** The tier a task runs on; a strong tier with no model of its own is the standard one. */
 export function tierOf(settings: EngineSettings, task: ModelTask): TierChoice {
   return settings.tasks[task] === 'strong' && settings.strong ? settings.strong : settings.standard

@@ -72,6 +72,7 @@ import {
   type SecretCipher,
 } from '@octo/persistence'
 import { classesFromRegister } from './import-folder.ts'
+import { SERVER_OWNER } from './server-kept.ts'
 import { contentsFolderOf, projectFolderOf, projectOnServer } from './today.ts'
 import { createTurns, type TurnHolder } from './turns.ts'
 
@@ -130,8 +131,6 @@ export const linkReturnPath = (service: string): string => `/links/${service}/ca
 /** Demos and tests only: fake systems on this computer in place of the real ones. */
 export type DevEndpoints = { jira?: string; ado?: string; confluence?: string }
 
-/** The owner of what the server keeps of its own readings: no person. */
-const SERVER_OWNER = ''
 /** The feeds whose account is an address of the person. */
 const WITH_ACCOUNT = ['jira', 'confluence'] as const
 const SEPARATOR = '/'

@@ -25,6 +25,7 @@ import {
   createPgCompanyRecords,
   createPgDelegations,
   createPgEngineSettings,
+  createPgKeptDocuments,
   createPgMemberships,
   createPgPersonPreferences,
   createPgProjectRules,
@@ -41,6 +42,7 @@ import { serverConfigOf } from './config.ts'
 import { archiveImporter } from './import-folder.ts'
 import { serverReadingsOf } from './readings.ts'
 import { requestedReadingsOf } from './requested.ts'
+import { SERVER_OWNER } from './server-kept.ts'
 import { contentsFolderOf, projectFolderOf } from './today.ts'
 
 const ID_SUFFIX_CHARS = 8
@@ -94,6 +96,7 @@ const app = buildApp({
   rules: createPgProjectRules(db),
   admins: createServerAdmins(config.engine.admins),
   preferences: createPgPersonPreferences(db),
+  serverKept: createPgKeptDocuments(db, SERVER_OWNER),
   agentStatus: () =>
     agentStatusOf({
       load: () => createPgEngineSettings(db).load(),

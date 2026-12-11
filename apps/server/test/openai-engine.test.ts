@@ -1,6 +1,7 @@
 import { DEFAULT_TIER_SETTINGS } from '@octo/domain'
 import {
   createPgEngineSettings,
+  createPgKeptDocuments,
   createPgProjectRules,
   createPgProjectTexts,
 } from '@octo/persistence'
@@ -104,6 +105,45 @@ describe('the engine of the server on an OpenAI-compatible API', () => {
         .ask({ projectFolder: '/x', question: 'Q?' })
         .catch((error) => error)
       expect(without).toBeInstanceOf(Error)
+    } finally {
+      await fake.close()
+    }
+  })
+
+  it('answers a project on the tier its project chose for the task, over the one of the server', async () => {
+    const fake = await startFakeOpenAi({
+      models: ['modello-standard', 'modello-forte'],
+      script: [
+        callsTool('final_answer', { text: 'Nessuna.', citations: [], missing: [] }),
+        callsTool('final_answer', { text: 'Nessuna.', citations: [], missing: [] }),
+      ],
+    })
+    try {
+      await createPgEngineSettings(database.db).save(
+        {
+          standard: { model: 'modello-standard', effort: null },
+          strong: { model: 'modello-forte', effort: 'high' },
+          contextWindow: 64_000,
+          prices: {},
+          tasks: { ...DEFAULT_TIER_SETTINGS, ask: 'strong' },
+        },
+        { id: 'admin', username: 'admin', name: 'Admin', email: 'admin@example.test', tenant: 't' },
+      )
+      await createPgKeptDocuments(database.db, '').write('aurora', 'model.tiers', {
+        ask: 'standard',
+        write: null,
+        review: null,
+      })
+      const runner = openAiRunnerOf(openAiEngineOf(database.db, { apiKey: 'k', baseUrl: fake.url }))
+      const place = { projectId: 'aurora', reach: { role: 'owner' as const, destination: 'interna' as const } }
+      await runner.ask({ projectFolder: '/x', question: 'Penali?', place })
+      await createPgKeptDocuments(database.db, '').write('aurora', 'model.tiers', null)
+      await runner.ask({ projectFolder: '/x', question: 'Penali?', place })
+
+      const models = fake.requests
+        .filter(({ method }) => method === 'POST')
+        .map(({ body }) => (body as Sent).model)
+      expect(models).toEqual(['modello-standard', 'modello-forte'])
     } finally {
       await fake.close()
     }

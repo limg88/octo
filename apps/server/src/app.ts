@@ -10,6 +10,7 @@ import {
   failedOverviewOf,
   type ImportReport,
   type Ingestion,
+  type KeptDocuments,
   type LinkedSources,
   MAX_PROJECT_RULES_CHARS,
   overviewOf,
@@ -36,6 +37,7 @@ import {
   type Action,
   type Author,
   cleanPreferences,
+  cleanProjectTiers,
   DomainError,
   type DomainErrorCode,
   EVIDENCE_CLASSES,
@@ -70,6 +72,7 @@ import { CONTENT_SECURITY_HEADER, contentSecurityPolicy } from './content-securi
 import { loggedRequest } from './logging.ts'
 import type { ProjectPeople, TrackerNow } from './readings.ts'
 import { returnPage } from './return-page.ts'
+import { PROJECT_TIERS_AREA } from './server-kept.ts'
 import type { SectionsOnServer, TodayOnServer } from './today.ts'
 
 type OwnToday = ReturnType<SectionsOnServer>['own']
@@ -102,6 +105,8 @@ export type AppDeps = {
   admins?: ServerAdmins
   /** Whether the model of the server answers, and calculates; absent: not served. */
   agentStatus?: () => Promise<AgentStatus>
+  /** What the server keeps of each project for itself (owner ''); absent: not served. */
+  serverKept?: KeptDocuments
   /** The preferences of each person; absent: the browser keeps them. */
   preferences?: PersonPreferences
   today: TodayOnServer
@@ -1694,6 +1699,22 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get(`${PROJECT}/delegations`, { config: { action: 'project.work' } }, (request) =>
     deps.company.delegations(pointOf(request).projectId),
   )
+
+  // The tier of the model each task of a project runs on: chosen by who configures it, the
+  // server's own where it chose none.
+  const MODEL = `${PROJECT}/model`
+  const serverKeptOf = (): KeptDocuments => {
+    if (!deps.serverKept) throw new DomainError('not_served')
+    return deps.serverKept
+  }
+  app.get(MODEL, { config: { action: 'project.work' } }, async (request) =>
+    cleanProjectTiers(await serverKeptOf().read(pointOf(request).projectId, PROJECT_TIERS_AREA)),
+  )
+  app.put(MODEL, { config: { action: 'project.configure' } }, async (request) => {
+    const tiers = cleanProjectTiers(request.body)
+    await serverKeptOf().write(pointOf(request).projectId, PROJECT_TIERS_AREA, tiers)
+    return tiers
+  })
 
   // Its owner takes a project off every list, and brings it back: nothing of it is deleted.
   for (const [path, archived] of [
