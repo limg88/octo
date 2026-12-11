@@ -625,6 +625,8 @@ describe('the readings of the server, with nobody’s computer on', () => {
   it('proposes pairs for the glossary in line, and keeps them proposed, applied to nothing', async () => {
     const asked = await call(LUCIA, 'POST', 'glossary/proposals')
     expect(asked.status).toBe(202)
+    // One at a time: a second proposal would write over what the first proposed.
+    expect((await call(PAOLA, 'POST', 'glossary/proposals')).body).toEqual({ error: 'source_busy' })
     const run = {
       advisor: {} as TrackerAdvisor,
       judge: {} as TodayJudge,

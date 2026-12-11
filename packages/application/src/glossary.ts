@@ -41,7 +41,8 @@ export function createGlossary(deps: GlossaryDeps): ProjectGlossary {
         model: (await deps.model?.(project)) ?? null,
         ...(signal ? { signal } : {}),
       })
-      return save(project, { ...current, proposed })
+      // Read again after the model: what the PM approved meanwhile is kept, only the proposals change.
+      return save(project, { ...(await get(project)), proposed })
     },
   }
 }

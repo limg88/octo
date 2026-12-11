@@ -104,8 +104,8 @@ const refused = async (): Promise<never> => {
   throw new DomainError('not_served')
 }
 const NOBODY_JUDGES: TodayJudge = { mails: refused, risks: refused, summary: refused }
-/** What is asked one at a time for a project: two would read the same meetings twice. */
-const ONE_AT_A_TIME = ['today.close']
+/** What is asked one at a time for a project: two would read the same meetings, or the same glossary, twice. */
+const ONE_AT_A_TIME = ['today.close', 'glossary.propose']
 /** A request that waited this long without an outcome was lost: it no longer holds the next back. */
 const LOST_AFTER_MS = 30 * 60 * 1000
 
