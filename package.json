@@ -18,6 +18,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:recinto": "vitest run --config vitest.recinto.config.ts",
+    "test:services": "vitest run apps/server packages/persistence packages/connectors/test/dwsi.test.ts packages/infrastructure/test/feeds.test.ts packages/infrastructure/test/storage",
     "release:keys": "node scripts/release-keys.mjs",
     "release:passphrase": "node scripts/release-rekey.mjs",
     "release:sign": "node scripts/release-sign.mjs",

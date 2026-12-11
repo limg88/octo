@@ -70,7 +70,8 @@ Il PM chiede modifiche a parole e approva: Octo scrive Markdown e Word in `_octo
 | `pnpm dev` | compila e apre l'app |
 | `pnpm typecheck` | TypeScript strict su tutto il monorepo |
 | `pnpm lint` | Biome e regole di architettura |
-| `pnpm db:setup` | avvia il Postgres di prova per i test del warehouse (Docker) |
+| `pnpm db:setup` | avvia il Postgres e l'archivio S3 di prova per i test del server e del warehouse (Docker) |
+| `pnpm test:services` | solo i test che chiedono quei servizi: senza, `pnpm test` li lascia fuori; in CI li lancia il job Linux |
 | `pnpm test` | test unitari e di integrazione |
 | `pnpm test:coverage` | test con soglia di coverage all'80% |
 | `pnpm e2e` | compila e segue la demo 01 nella finestra vera, con il modello finto |
