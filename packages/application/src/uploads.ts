@@ -18,6 +18,7 @@ const UNREADABLE = ['unsupported_format', 'encrypted']
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const MAX_TITLE_CHARS = 200
 /** Characters a name of a file may not have on any system the folder goes to. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is taken out of the name.
 const UNSAFE_NAME = /[\\/:*?"<>|\u0000-\u001f]/g
 
 export type DocumentUploadDeps = {
