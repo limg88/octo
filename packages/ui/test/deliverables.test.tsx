@@ -224,6 +224,35 @@ describe('DeliverablesView', () => {
     expect(within(judged).getByRole('button', { name: messages.deliverableApprove })).toBeTruthy()
   })
 
+  it('says to wait beside the command of a second deliverable while one is written, and keeps what was filled in', async () => {
+    let finish: (result: Result<Deliverable>) => void = () => {}
+    const { api } = fakeApi({
+      startDeliverable: vi.fn(
+        () => new Promise<Result<Deliverable>>((resolve) => (finish = resolve)),
+      ),
+    })
+    render(<DeliverablesView api={api} project={project} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Email al cliente/ }))
+    type('A chi scrivi', 'Carla Bianchi')
+    type(/^Di che cosa/, 'Collaudo')
+    type(/^Che cosa chiedi/, 'Conferma la data')
+    expect(screen.queryByText(messages.deliverableWait)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: messages.deliverableWrite }))
+    expect(await screen.findByText(messages.deliverableWriting)).toBeTruthy()
+    // The form of the deliverable being written says it is writing, not to wait for another.
+    expect(screen.queryByText(messages.deliverableWait)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: messages.deliverableNew }))
+    fireEvent.click(screen.getByRole('button', { name: /Verbale di riunione/ }))
+    const write = screen.getByRole<HTMLButtonElement>('button', { name: messages.deliverableWrite })
+    expect(write.disabled).toBe(true)
+    expect(screen.getByText(messages.deliverableWait)).toBeTruthy()
+    expect(api.startDeliverable).toHaveBeenCalledTimes(1)
+
+    await act(async () => finish(ok(review)))
+    expect(screen.queryByText(messages.deliverableWait)).toBeNull()
+  })
+
   it('shows the draft as soon as it is written, while its critical reading goes on', async () => {
     let finish: (result: Result<Deliverable>) => void = () => {}
     const { api, progress, drafted } = fakeApi({

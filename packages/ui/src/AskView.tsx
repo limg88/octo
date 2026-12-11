@@ -446,7 +446,15 @@ export function AskView({
               </span>
             )}
             <span className="composer-space" />
-            {pending !== null && <span className="hint">{messages.wait.asking}</span>}
+            {pending !== null &&
+              // A second question is not queued: what is written waits in the field, and says so.
+              (question.trim().length > 0 ? (
+                <span className="hint" role="status">
+                  {messages.askWait}
+                </span>
+              ) : (
+                <span className="hint">{messages.wait.asking}</span>
+              ))}
             {pending === null ? (
               <button
                 type="submit"

@@ -263,6 +263,31 @@ describe('the conversation with a project', () => {
     expect(api.cancelAsk).not.toHaveBeenCalled()
   })
 
+  it('says to wait beside the field when a second question is written while one runs, and keeps it', async () => {
+    let finish: (result: Result<QuestionRecord>) => void = () => {}
+    const api = askApi({
+      listQuestions: vi.fn(async () => ok([])),
+      ask: vi.fn(() => new Promise<Result<QuestionRecord>>((resolve) => (finish = resolve))),
+    })
+    render(<AskView api={api} project={aurora} />)
+    const field = screen.getByLabelText<HTMLTextAreaElement>(messages.askPlaceholder)
+    fireEvent.change(field, { target: { value: 'Quando consegniamo?' } })
+    fireEvent.click(screen.getByRole('button', { name: messages.askSubmit }))
+    await waitFor(() => expect(screen.getByText(messages.wait.asking)).toBeTruthy())
+    expect(screen.queryByText(messages.askWait)).toBeNull()
+
+    fireEvent.change(field, { target: { value: 'E il collaudo?' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(screen.getByText(messages.askWait)).toBeTruthy()
+    expect(field.value).toBe('E il collaudo?')
+    expect(api.ask).toHaveBeenCalledTimes(1)
+
+    await act(async () => finish(ok(record)))
+    expect(screen.queryByText(messages.askWait)).toBeNull()
+    expect(field.value).toBe('E il collaudo?')
+    expect(screen.getByRole('button', { name: messages.askSubmit })).toBeTruthy()
+  })
+
   const asked = (id: string, question: string, conversationId: string, at: string) => ({
     ...record,
     id,

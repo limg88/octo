@@ -652,6 +652,9 @@ export const messages = {
   askPlaceholder: 'Chiedi qualcosa su questo progetto…',
   askSubmit: 'Chiedi',
   askCancel: 'Ferma',
+  /** A second question written while one runs: it is not queued, and it is not lost. */
+  askWait:
+    'Aspetta che finisca la risposta in corso, poi chiedi: quello che hai scritto resta qui.',
   tickets: {
     open: 'Crea su Jira i ticket mancanti…',
     title: 'Ticket mancanti da creare su Jira',
@@ -1760,6 +1763,9 @@ export const messages = {
   deliverableFor: { client: 'Per il cliente', internal: 'Interno' },
   deliverableWrite: 'Scrivi la bozza',
   deliverableMissing: (labels: string[]) => `Per scrivere manca: ${labels.join(', ')}.`,
+  /** A second deliverable asked while one is written: it is not queued, and it is not lost. */
+  deliverableWait:
+    'Aspetta che finisca il deliverable in corso, poi scrivi questo: quello che hai compilato resta qui.',
   clientEvidence: {
     none: 'Nessuna evidenza di questo progetto è segnata «per il cliente»: la bozza uscirebbe senza fonti.',
     open: 'Apri «Evidenze»',

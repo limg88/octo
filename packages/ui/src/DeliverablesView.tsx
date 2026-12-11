@@ -326,7 +326,7 @@ export function DeliverablesView({
             project={project}
             kind={formKind}
             busy={busy}
-            writing={step === 'start'}
+            writing={step === 'start' && making?.kindId === formKind.id}
             handoff={handoff}
             onOpenEvidence={onOpenEvidence}
             started={making?.kindId === formKind.id ? making.inputs : null}
@@ -605,6 +605,12 @@ function KindForm({
           {missing.length > 0 && (
             <span id={missingId} className="hint">
               {messages.deliverableMissing(missing)}
+            </span>
+          )}
+          {busy && !writing && (
+            // A second deliverable is not queued: what is filled in waits here, and says so.
+            <span className="hint" role="status">
+              {messages.deliverableWait}
             </span>
           )}
         </div>
