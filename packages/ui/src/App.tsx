@@ -31,6 +31,7 @@ import {
   placePath,
   placeTitle,
 } from './place.ts'
+import { ReadingWaitLine } from './ReadingWaitLine.tsx'
 import { SECTION_PANEL_ID, SectionNav, tabId } from './SectionNav.tsx'
 import { configures, ServerSettings, type ServerSettingsPart } from './ServerSettings.tsx'
 import { ServerSheetView } from './ServerSheetView.tsx'
@@ -756,6 +757,7 @@ export function App({
                 </details>
               )}
             </header>
+            <ReadingWaitLine api={api} projectId={selected.id} />
             {assignment === 'not_assigned' && (
               <p className="warning" role="status">
                 {messages.assignment.notAssigned}

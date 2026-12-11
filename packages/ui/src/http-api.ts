@@ -25,6 +25,7 @@ import {
   type ErrorCode,
   type OctoApi,
   type PointConflict,
+  type ReadingWait,
   type Result,
   SERVER_UNREACHABLE,
   UNEXPECTED_ERROR,
@@ -127,6 +128,7 @@ export type ServerApi = Pick<
   | 'readTrackerSnapshot'
   | 'trackerReading'
   | 'readTrackerHours'
+  | 'onReadingState'
   | 'team'
   | 'saveTeam'
   | 'glossary'
@@ -388,6 +390,41 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     }
   }
 
+  const watchingReadings = new Set<(projectId: string, state: ReadingWait | null) => void>()
+  /**
+   * Follows a reading the server put in line until its outcome: what it read, or why not. Where
+   * it is (in line for a worker, being made) is told to who listens, and that it is over.
+   */
+  async function readNow<T>(
+    projectId: string,
+    path: string,
+    body?: object,
+    /** A reading the page asks by itself is waited for without a word: nobody pressed anything. */
+    unasked = false,
+  ): Promise<Result<T>> {
+    const asked = await call<{ reading: string }>('POST', `${of(projectId)}/${path}`, body)
+    if (!asked.ok) return asked
+    type State = { status: string; by: string; result: T | null; error: ErrorCode | null }
+    const tell = (state: ReadingWait | null) => {
+      if (unasked) return
+      for (const listener of watchingReadings) listener(projectId, state)
+    }
+    try {
+      for (;;) {
+        const state = await get<State>(`${of(projectId)}/readings/${asked.value.reading}`)
+        if (!state.ok) return state
+        const { status, result, error, by } = state.value
+        if (status === 'done') {
+          return error === null ? { ok: true, value: result as T } : { ok: false, code: error }
+        }
+        tell({ status: status === 'running' ? 'running' : 'queued', by })
+        await new Promise((resolve) => setTimeout(resolve, deps.pollMs ?? WRITING_POLL_MS))
+      }
+    } finally {
+      tell(null)
+    }
+  }
+
   const served: ServerApi = {
     serves: (_projectId, operation) => operation in served,
     async session() {
@@ -540,16 +577,15 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     },
     // The server reads the tracker at its hours; a page that finds its reading old asks again,
     // and who has a credential of their own for it may read it now.
-    refreshTrackerSnapshot: (projectId) => call('POST', `${of(projectId)}/dashboard/refresh`),
-    readTrackerSnapshot: (projectId) => call('POST', `${of(projectId)}/dashboard/readings`),
+    refreshTrackerSnapshot: (projectId) => readNow(projectId, 'dashboard/refresh', undefined, true),
+    readTrackerSnapshot: (projectId) => readNow(projectId, 'dashboard/readings'),
     async trackerReading(projectId) {
       const told = await get<{ reading: { by: string } | null }>(
         `${of(projectId)}/dashboard/readings`,
       )
       return told.ok ? { ok: true, value: told.value.reading } : told
     },
-    readTrackerHours: (projectId, period) =>
-      call('POST', `${of(projectId)}/hours/readings`, period),
+    readTrackerHours: (projectId, period) => readNow(projectId, 'hours/readings', period),
     dashboardCandidates: async () => ({ ok: true, value: { exports: [], histories: [] } }),
     dashboardSettings: (projectId) => get(`${of(projectId)}/dashboard/settings`),
     saveDashboardSettings: (projectId, settings) =>
@@ -647,13 +683,17 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       call('PUT', `${of(projectId)}/feeds/${feed}`, { config, secret }),
     feedChoices: (projectId, feed, config, secret) =>
       call('POST', `${of(projectId)}/feeds/${feed}/choices`, { config, secret }),
-    syncFeed: (projectId, feed) => call('POST', `${of(projectId)}/feeds/${feed}/readings`),
+    syncFeed: (projectId, feed) => readNow(projectId, `feeds/${feed}/readings`),
     team: (projectId) => get(`${of(projectId)}/team`),
     saveTeam: (projectId, team) => call('PUT', `${of(projectId)}/team`, team),
     glossary: (projectId) => get(`${of(projectId)}/glossary`),
     saveGlossary: (projectId, glossary) => call('PUT', `${of(projectId)}/glossary`, glossary),
     feedingStatus: (projectId) => get(`${of(projectId)}/feeding`),
-    fill: (projectId) => call('POST', `${of(projectId)}/feeding`),
+    fill: (projectId) => readNow(projectId, 'feeding'),
+    onReadingState(listener) {
+      watchingReadings.add(listener)
+      return () => watchingReadings.delete(listener)
+    },
     linkedSources: (projectId) => get(`${of(projectId)}/linked`),
     linkService: (projectId, service) =>
       call('POST', `${of(projectId)}/linked/${encodeURIComponent(service)}/link`),

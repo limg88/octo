@@ -6,12 +6,13 @@ import {
   type Caller,
   type Company,
   type EngineSettingsCase,
-  feedingStepOf,
   type Ingestion,
   type LinkedSources,
   MAX_PROJECT_RULES_CHARS,
   type ProjectOrder,
   type ProjectRules,
+  type ReadingRequest,
+  type RequestedReadings,
   type Risks,
   type ServerReadings,
   type SessionView,
@@ -108,6 +109,8 @@ export type AppDeps = {
   deliverables: SharedDeliverables
   /** What Claude is asked beside the dashboard; absent: the server asks it nothing there. */
   advice?: SharedAdvice
+  /** The readings the pages ask for, put in line for a worker; absent: none is served. */
+  requested?: RequestedReadings | null
   /** When the worker reads the sources next; absent or null: they are not read by a clock. */
   nextReading?: () => Date | null
   /** The model of the server engine, as the page «Modello» sets it; absent: no such page. */
@@ -883,30 +886,66 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return deps.trackerNow
   }
   const TRACKER_NOW = `${API}projects/:projectId`
+  // A reading asked from a page is never made inside the request: it is put in line for a worker
+  // and the page asks where it is, until its outcome. Who asks one already waiting is given it.
+  const asksReading = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    asked: ReadingRequest,
+  ): Promise<{ reading: string }> => {
+    if (!deps.requested) throw new DomainError('not_served')
+    const project = await grantedProject(request)
+    const { id } = await deps.requested.ask(
+      project.id,
+      callerOf(request).identity,
+      project.role,
+      asked,
+    )
+    void reply.code(ACCEPTED)
+    return { reading: id }
+  }
+  app.get(
+    `${TRACKER_NOW}/readings/:readingId`,
+    { config: { action: 'project.work' } },
+    async (request) => {
+      if (!deps.requested) throw new DomainError('not_served')
+      const { projectId, readingId } = request.params as { projectId: string; readingId: string }
+      return deps.requested.state(projectId, readingId)
+    },
+  )
   app.post(
     `${TRACKER_NOW}/dashboard/readings`,
     { config: { action: 'project.work' } },
-    async (request) =>
-      trackerNow().snapshot(await grantedProject(request), callerOf(request).identity),
+    async (request, reply) => {
+      trackerNow()
+      return asksReading(request, reply, { kind: 'snapshot' })
+    },
   )
-  // Who found a reading running asks until it is over, then shows what it read.
+  // Who waits for a reading of the tracker is told whose it is.
   app.get(
     `${TRACKER_NOW}/dashboard/readings`,
     { config: { action: 'project.work' } },
-    async (request) => ({ reading: trackerNow().reading(await grantedProject(request)) }),
+    async (request) => {
+      trackerNow()
+      const { id } = await grantedProject(request)
+      return { reading: (await deps.requested?.reading(id, ['snapshot', 'refresh'])) ?? null }
+    },
   )
   app.post(
     `${TRACKER_NOW}/dashboard/refresh`,
     { config: { action: 'project.work' } },
-    async (request) =>
-      trackerNow().refresh(await grantedProject(request), callerOf(request).identity),
+    async (request, reply) => {
+      trackerNow()
+      return asksReading(request, reply, { kind: 'refresh' })
+    },
   )
   app.post(
     `${TRACKER_NOW}/hours/readings`,
     { config: { action: 'project.work' } },
-    async (request) => {
+    async (request, reply) => {
+      trackerNow()
       const period = sent(hoursPeriodSchema, request.body, 'hours_period_invalid')
-      return trackerNow().hours(await grantedProject(request), callerOf(request).identity, period)
+      return asksReading(request, reply, { kind: 'hours', period })
     },
   )
 
@@ -950,8 +989,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return readings().choices(project, callerOf(request).identity, feed, config, secret)
   })
 
-  app.post(`${FEEDS}/:feed/readings`, { config: { action: 'project.work' } }, async (request) =>
-    readings().readNow(await grantedProject(request), feedOf(request)),
+  app.post(
+    `${FEEDS}/:feed/readings`,
+    { config: { action: 'project.work' } },
+    async (request, reply) => {
+      readings()
+      return asksReading(request, reply, { kind: 'feed', feed: feedOf(request) })
+    },
   )
 
   // «Leggi ora»: everything the project names is read now, the feeds and then Brainy and Galley,
@@ -969,11 +1013,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
   })
 
-  app.post(FEEDING, { config: { action: 'project.work' } }, async (request) => {
-    const project = await grantedProject(request)
-    const read = await readings().read(project)
-    const linkedRead = deps.linked ? await deps.linked.read(project) : []
-    return [...read, ...linkedRead].map(feedingStepOf)
+  app.post(FEEDING, { config: { action: 'project.work' } }, async (request, reply) => {
+    readings()
+    return asksReading(request, reply, { kind: 'feeding' })
   })
 
   app.delete(

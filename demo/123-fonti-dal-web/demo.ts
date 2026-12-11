@@ -93,23 +93,29 @@ await seedProject(database.db, {
   codes: ['PRJ000123'],
   owners: [PAOLA.email],
 })
+const hostEnv = {
+  PATH: process.env.PATH,
+  OCTO_DATABASE_URL: database.url,
+  OCTO_DATA_FOLDER: dataFolder,
+  OCTO_MASTER_KEY: randomBytes(MAIN_KEY_BYTES).toString('base64'),
+  OCTO_DEV_JIRA_URL: jira.server.origin,
+  OCTO_ENTRA_AUTHORITY: entra.authority,
+  OCTO_ENTRA_TENANT_ID: TENANT,
+  OCTO_API_AUDIENCE: API.audience,
+  OCTO_WEB_CLIENT_ID: 'octo-web-demo',
+  OCTO_WEB_API_SCOPE: API.scope,
+  OCTO_WEB_FOLDER: root('apps/web/dist'),
+  OCTO_HOST: '127.0.0.1',
+  OCTO_PORT: String(port),
+  OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
+}
 const server = spawn(process.execPath, [root('apps/server/src/main.ts')], {
-  env: {
-    PATH: process.env.PATH,
-    OCTO_DATABASE_URL: database.url,
-    OCTO_DATA_FOLDER: dataFolder,
-    OCTO_MASTER_KEY: randomBytes(MAIN_KEY_BYTES).toString('base64'),
-    OCTO_DEV_JIRA_URL: jira.server.origin,
-    OCTO_ENTRA_AUTHORITY: entra.authority,
-    OCTO_ENTRA_TENANT_ID: TENANT,
-    OCTO_API_AUDIENCE: API.audience,
-    OCTO_WEB_CLIENT_ID: 'octo-web-demo',
-    OCTO_WEB_API_SCOPE: API.scope,
-    OCTO_WEB_FOLDER: root('apps/web/dist'),
-    OCTO_HOST: '127.0.0.1',
-    OCTO_PORT: String(port),
-    OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
-  },
+  env: hostEnv,
+  stdio: ['ignore', 'ignore', 'inherit'],
+})
+// What a page asks to read is put in line and made by a worker: without one nothing is read.
+const worker = spawn(process.execPath, [root('apps/server/src/worker.ts')], {
+  env: hostEnv,
   stdio: ['ignore', 'ignore', 'inherit'],
 })
 
@@ -192,7 +198,7 @@ try {
   check('nessuno scorrimento orizzontale a 375 px', overflow <= 0, `${overflow} px`)
   await page.screenshot({ path: join(work, '4-telefono.png'), fullPage: true })
 
-  console.log('\n== 6. «Oggi» › «Leggi ora»: il server legge subito tutto ciò che è collegato')
+  console.log('\n== 6. «Oggi» › «Leggi ora»: il worker legge tutto ciò che è collegato')
   await page.setViewportSize(DESK)
   const asked: string[] = []
   page.on('response', (response) => {
@@ -203,9 +209,18 @@ try {
   await page.getByRole('tab', { name: 'Oggi', exact: true }).click()
   const readNow = page.getByRole('button', { name: 'Leggi ora', exact: true })
   await readNow.click()
-  await page.waitForResponse((response) => response.url().endsWith('/feeding'))
+  // The server puts the reading in line (202) and the page follows it to its outcome.
+  const fed = await page.waitForResponse(
+    async (response) =>
+      response.url().includes('/readings/') &&
+      ((await response.json()) as { status?: string }).status === 'done',
+  )
   await readNow.waitFor()
-  check('«Leggi ora» è offerto e il server risponde', asked.join() === '200', asked.join())
+  check('«Leggi ora» è offerto e il server lo mette in coda', asked.join() === '202', asked.join())
+  check(
+    'il worker ha letto, senza errori',
+    ((await fed.json()) as { error: string | null }).error === null,
+  )
   check('nessun errore a schermo', (await page.getByRole('alert').count()) === 0)
   await page.screenshot({ path: join(work, '5-oggi-leggi-ora.png'), fullPage: true })
 
@@ -215,10 +230,14 @@ try {
   await page.getByRole('tab', { name: 'Cruscotto', exact: true }).click()
   const readTracker = page.getByRole('button', { name: 'Leggi da Jira' }).first()
   await readTracker.click()
-  const picture = await page.waitForResponse((response) =>
-    response.url().endsWith('/dashboard/readings'),
-  )
-  const read = (await picture.json()) as { tracker?: string; items?: number }
+  type Picture = { status?: string; result: { tracker?: string; items?: number } | null }
+  // The reading asked with the button: the one the page asks by itself may end with nothing to do.
+  const picture = await page.waitForResponse(async (response) => {
+    if (!response.url().includes('/readings/')) return false
+    const state = (await response.json()) as Picture
+    return state.status === 'done' && state.result !== null
+  })
+  const read = ((await picture.json()) as Picture).result ?? {}
   check(
     'il server ha letto il tracker',
     read.tracker === 'jira' && read.items === 2,
@@ -250,8 +269,10 @@ try {
   await context.close()
 } finally {
   await browser.close()
-  server.kill('SIGTERM')
-  await new Promise((resolve) => server.once('exit', resolve))
+  for (const process of [worker, server]) {
+    process.kill('SIGTERM')
+    await new Promise((resolve) => process.once('exit', resolve))
+  }
   await database.drop()
   await jira.server.close()
   await entra.close()

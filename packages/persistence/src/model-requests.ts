@@ -1,4 +1,9 @@
-import type { ModelRequest, ModelRequestState, ModelRequests } from '@octo/application'
+import {
+  type ModelRequest,
+  type ModelRequestState,
+  type ModelRequests,
+  READING_KIND_PREFIX,
+} from '@octo/application'
 import type { DomainErrorCode, Identity, Role } from '@octo/domain'
 import type { Selectable } from 'kysely'
 import type { Database, OctoDatabase } from './database.ts'
@@ -17,10 +22,22 @@ const requestOf = (row: Selectable<Database['model_request']>): ModelRequest => 
   askedAt: row.asked_at.toISOString(),
 })
 
-/** The requests to Claude beside the pages of the shared projects, on Postgres. */
-export function createPgModelRequests(db: OctoDatabase): ModelRequests {
+/** What the table keeps: what was asked of the model, and the readings the pages asked for. */
+export type RequestScope = 'model' | 'readings'
+
+/**
+ * The requests kept with their outcome beside the pages of the shared projects, on Postgres:
+ * those to Claude, or (`readings`) the readings asked from a page. Each of the two closes what
+ * was lost or left running only among its own: a reading is never counted as a run of the model.
+ */
+export function createPgModelRequests(
+  db: OctoDatabase,
+  scope: RequestScope = 'model',
+): ModelRequests {
   const one = (projectId: string, id: string) =>
     db.updateTable('model_request').where('project_id', '=', projectId).where('id', '=', id)
+  const readings = `${READING_KIND_PREFIX}%`
+  const OWN = scope === 'readings' ? 'like' : 'not like'
 
   return {
     async queue(request) {
@@ -97,6 +114,7 @@ export function createPgModelRequests(db: OctoDatabase): ModelRequests {
         .set({ status: DONE, result: null, error })
         .where('status', '=', QUEUED)
         .where('asked_at', '<', before)
+        .where('kind', OWN, readings)
         .returningAll()
         .execute()
       return rows.map(requestOf)
@@ -107,8 +125,21 @@ export function createPgModelRequests(db: OctoDatabase): ModelRequests {
         .selectFrom('model_request')
         .selectAll()
         .where('status', '=', RUNNING)
+        .where('kind', OWN, readings)
         .execute()
       return rows.map(requestOf)
+    },
+
+    async pending(projectId, kind) {
+      const row = await db
+        .selectFrom('model_request')
+        .selectAll()
+        .where('project_id', '=', projectId)
+        .where('kind', '=', kind)
+        .where('status', 'in', [QUEUED, RUNNING])
+        .orderBy('asked_at')
+        .executeTakeFirst()
+      return row ? requestOf(row) : null
     },
   }
 }

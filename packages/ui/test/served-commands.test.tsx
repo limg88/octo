@@ -54,8 +54,10 @@ describe('the commands of what a server does not serve', () => {
         onEnded: () => () => undefined,
       },
       fetch: async (path, init) => {
+        // A reading is put in line and then asked about: here it is over at the first asking.
+        if (String(path).includes('/readings/r-')) return new Response('{"status":"done"}')
         asked.push([init?.method ?? 'GET', String(path), JSON.parse(String(init?.body ?? 'null'))])
-        return new Response('{}')
+        return new Response('{"reading":"r-1"}')
       },
     })
     const config = { since: '2026-01-01', targetFolder: 'f', site: 's', email: 'e', projects: [] }

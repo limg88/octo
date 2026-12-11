@@ -29,6 +29,7 @@ import { beating, HEARTBEAT_FILE } from './heartbeat.ts'
 import { tellingRuns } from './logging.ts'
 import { openAiEngineOf, openAiPortsOf } from './openai-engine.ts'
 import { serverReadingsOf } from './readings.ts'
+import { readingsReader, requestedReadingsOf } from './requested.ts'
 import { projectFolderOf } from './today.ts'
 
 const config = workerConfigOf(process.env)
@@ -102,10 +103,16 @@ const consulting = sources === null ? {} : { desk: localDesk, tools: sources.que
 const computing =
   config.sandbox === null ? {} : { work: createFsWorkFolders(config.sandbox.workRoot) }
 const asking = { ...run, ...consulting, ...computing }
+// The readings the pages ask for are made here, as who asked; one a worker left half way is closed.
+const requested = requestedReadingsOf(db, queue)
+const reading = readingsReader(sources, projects)
+const unread = await requested.recover()
+if (unread > 0) console.log(`closed ${unread} reading(s) a worker left without an outcome`)
 const writing = { writer: engine.writer, views: run.views, ...consulting }
 await queue.work(
   config.concurrency,
   tellingRuns((job) => {
+    if (job.kind === 'reading') return requested.run(job, reading)
     if (job.kind === 'deliverable') return deliverables.run(job, writing)
     return job.kind === 'advice' ? advice.run(job, advising) : ask.run(job, asking)
   }),

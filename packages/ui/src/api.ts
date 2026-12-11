@@ -273,6 +273,9 @@ export type PathKind = 'file' | 'folder'
 export type SavedBackup = { file: string; projects: number }
 
 /** What the interface can ask the app. It is the only door between the two. */
+/** A reading asked of a server that has no outcome yet: in line, or being made, and whose it is. */
+export type ReadingWait = { status: 'queued' | 'running'; by: string }
+
 export type OctoApi = {
   agentStatus(): Promise<Result<AgentStatus>>
   listProjects(): Promise<Result<Project[]>>
@@ -418,6 +421,11 @@ export type OctoApi = {
   fill(projectId: string): Promise<Result<FeedingStep[]>>
   /** Tells each step of a filling as it ends. Returns the function that stops listening. */
   onFeedingStep(listener: (projectId: string, step: FeedingStep) => void): () => void
+  /**
+   * Only where a server reads: where the reading this page asked for is, while it waits in line
+   * for a worker or is being made; null when it is over. Returns how to stop listening.
+   */
+  onReadingState?(listener: (projectId: string, state: ReadingWait | null) => void): () => void
   /** What the credential sees in the system, to pick from. A null secret uses the stored one. */
   feedChoices(
     projectId: string,

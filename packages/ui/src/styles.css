@@ -590,6 +590,13 @@ main {
   border-bottom: 1px solid var(--line);
 }
 
+/* Where a reading asked of the server is: under the header, aligned with what the page shows. */
+.reading-wait {
+  margin: 0;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
 /* The project is named small, above the section: the section is the title of the page. */
 .project-header h2 {
   font-size: 11px;

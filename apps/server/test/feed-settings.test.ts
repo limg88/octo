@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import {
   type Company,
   createAccessPolicy,
+  createRequestedReadings,
   type Ingestion,
+  type RequestedReadings,
   type ServerFeedView,
   type SharedAsk,
   type SharedDeliverables,
@@ -19,6 +21,7 @@ import {
   createPgAcquisitions,
   createPgAuditLog,
   createPgMemberships,
+  createPgModelRequests,
   createPgSharedProjects,
 } from '@octo/persistence'
 import type { FastifyInstance } from 'fastify'
@@ -40,6 +43,7 @@ import {
 import type { SharedAdvice } from '../src/advice.ts'
 import { buildApp } from '../src/app.ts'
 import { serverReadingsOf } from '../src/readings.ts'
+import { readingsReader } from '../src/requested.ts'
 import { projectFolderOf } from '../src/today.ts'
 
 const TENANT = '11111111-2222-3333-4444-555555555555'
@@ -66,7 +70,21 @@ describe('what a feed of the server reads, set from the web on a project with no
   let dataFolder: string
   let origin: string
 
-  const call = async (person: { email: string }, method: string, path: string, body?: object) => {
+  let requested: RequestedReadings
+  const worker = {
+    off: false,
+    held: [] as Array<{ projectId: string; questionId: string }>,
+    start: async (): Promise<void> => undefined,
+  }
+  const ACCEPTED = 202
+  // biome-ignore lint/suspicious/noExplicitAny: what the server answers is read as the test expects it.
+  type Answer = { status: number; body: any }
+  const call = async (
+    person: { email: string },
+    method: string,
+    path: string,
+    body?: object,
+  ): Promise<Answer> => {
     const response = await fetch(`${origin}/api/projects/boreale/${path}`, {
       method,
       headers: {
@@ -76,7 +94,28 @@ describe('what a feed of the server reads, set from the web on a project with no
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
     // biome-ignore lint/suspicious/noExplicitAny: what the server answers is read as the test expects it.
-    return { status: response.status, body: (await response.json()) as any }
+    const answer = { status: response.status, body: (await response.json()) as any }
+    return answer.status === ACCEPTED ? outcomeOf(person, answer.body.reading) : answer
+  }
+  /** A reading is put in line: the test follows it to its outcome, as the page does. */
+  const outcomeOf = async (person: { email: string }, reading: string): Promise<Answer> => {
+    for (;;) {
+      const state = (await call(person, 'GET', `readings/${reading}`)).body
+      if (state.status === 'done') {
+        return state.error === null
+          ? { status: 200, body: state.result }
+          : { status: 400, body: { error: state.error } }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+  }
+  /** What the server answers at once to who asks a reading, before any worker took it. */
+  const asked = async (person: { email: string }, path: string) => {
+    const response = await fetch(`${origin}/api/projects/boreale/${path}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${entra.accessTokenOf(person.email)}` },
+    })
+    return { status: response.status, body: (await response.json()) as { reading: string } }
   }
   const jiraOf = (views: ServerFeedView[]) => views.find((view) => view.feed === 'jira')
   const settingsFile = (): Promise<string> =>
@@ -119,6 +158,23 @@ describe('what a feed of the server reads, set from the web on a project with no
       createEnvelopeCipher(randomBytes(32)),
       { jira: jira.server.origin },
     )
+    // The worker, in this process: what is put in line is read as soon as it can be, unless held.
+    const reader = readingsReader(sources, createPgSharedProjects(database.db))
+    requested = createRequestedReadings({
+      requests: createPgModelRequests(database.db, 'readings'),
+      queue: {
+        send: async (job) => {
+          if (worker.off) worker.held.push(job)
+          else setImmediate(() => void requested.run(job, reader))
+        },
+      },
+      clock: { now: () => new Date() },
+      ids: { next: () => randomBytes(8).toString('hex') },
+    })
+    worker.start = async () => {
+      worker.off = false
+      for (const job of worker.held.splice(0)) await requested.run(job, reader)
+    }
     app = buildApp({
       verify: createAccessTokenVerifier({
         config: {
@@ -149,6 +205,7 @@ describe('what a feed of the server reads, set from the web on a project with no
       web: null,
       webFolder: null,
       ...sources,
+      requested,
     })
     await app.listen({ host: '127.0.0.1', port: 0 })
     origin = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
@@ -299,19 +356,8 @@ describe('what a feed of the server reads, set from the web on a project with no
     expect((await call(PAOLA, 'GET', 'dashboard/readings')).body).toEqual({ reading: null })
     // A page that asks by itself finds the reading just made: the tracker is not read again.
     expect((await call(PAOLA, 'POST', 'dashboard/refresh')).body).toBeNull()
-    // Two who ask at once: one reading of the tracker of a project at a time, whoever asks.
-    const both = await Promise.all([
-      call(PAOLA, 'POST', 'dashboard/readings'),
-      call(PAOLA, 'POST', 'dashboard/readings'),
-    ])
-    expect(both.filter((one) => one.body.error === 'source_busy')).toHaveLength(1)
-    expect(both.filter((one) => one.body.tracker === 'jira')).toHaveLength(1)
     const period = { from: '2026-11-01', to: '2026-11-30' }
-    const twice = await Promise.all([
-      call(PAOLA, 'POST', 'hours/readings', period),
-      call(PAOLA, 'POST', 'hours/readings', period),
-    ])
-    expect(twice.filter((one) => one.body.error === 'source_busy')).toHaveLength(1)
+    expect((await call(PAOLA, 'POST', 'hours/readings', period)).status).toBe(200)
 
     const hours = await call(PAOLA, 'POST', 'hours/readings', {
       from: '2026-11-01',
@@ -330,6 +376,40 @@ describe('what a feed of the server reads, set from the web on a project with no
       body: { error: 'secret_missing' },
     })
     expect((await call(LUCIA, 'POST', 'dashboard/refresh')).body).toBeNull()
+  })
+
+  it('puts a reading in line and answers at once: it waits for a worker, and is one for everyone', async () => {
+    worker.off = true
+    const first = await asked(PAOLA, 'dashboard/readings')
+    expect(first.status).toBe(202)
+    // With no worker taking it, it stays in line: nobody reads inside the request.
+    expect((await call(PAOLA, 'GET', `readings/${first.body.reading}`)).body).toEqual({
+      status: 'queued',
+      result: null,
+      error: null,
+      by: 'Paola Verdi',
+    })
+    // Who asks the same meanwhile is given that reading, and told whose it is.
+    expect((await asked(LUCIA, 'dashboard/readings')).body).toEqual(first.body)
+    expect((await call(LUCIA, 'GET', 'dashboard/readings')).body).toEqual({
+      reading: { by: 'Paola Verdi' },
+    })
+    // What closes the requests to the model no worker took leaves a reading in line alone.
+    const later = new Date(Date.now() + 60_000)
+    expect(await createPgModelRequests(database.db).forget(later, 'agent_failed')).toEqual([])
+    expect((await call(PAOLA, 'GET', `readings/${first.body.reading}`)).body.status).toBe('queued')
+    expect(await createPgModelRequests(database.db).interrupted()).toEqual([])
+    // A reading of another project's is nobody's to see from here.
+    expect((await call(PAOLA, 'GET', 'readings/non-esiste')).status).toBe(404)
+
+    await worker.start()
+
+    expect((await call(LUCIA, 'GET', `readings/${first.body.reading}`)).body).toMatchObject({
+      status: 'done',
+      result: { tracker: 'jira', items: 2 },
+      error: null,
+    })
+    expect((await call(PAOLA, 'GET', 'dashboard/readings')).body).toEqual({ reading: null })
   })
 
   it('reads nothing of a feed nobody set, and says so', async () => {

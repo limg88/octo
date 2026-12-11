@@ -1,4 +1,4 @@
-import type { RunQueue } from '@octo/application'
+import type { RunKind, RunQueue } from '@octo/application'
 import { PgBoss } from 'pg-boss'
 
 const QUEUE = 'octo-runs'
@@ -6,7 +6,7 @@ const READINGS = 'octo-readings'
 /** A run is never tried again by itself: it would spend twice for one question. */
 const NO_RETRY = { retryLimit: 0 }
 
-export type Run = { projectId: string; questionId: string; kind?: 'ask' | 'deliverable' | 'advice' }
+export type Run = { projectId: string; questionId: string; kind?: RunKind }
 
 /**
  * The line of the runs of the model, on pg-boss in the database of the server. The server sends,

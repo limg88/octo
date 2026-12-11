@@ -2205,6 +2205,12 @@ export const messages = {
         : `${count} mail trovate per parole chiave non sono salite: decidi tu quali condividere.`,
     shareMail: 'Condividi',
   },
+  readingWait: {
+    queued: (by: string) =>
+      `Lettura in coda${by ? `, chiesta da ${by}` : ''}: il server non l’ha ancora presa. Parte da sola appena un worker è libero.`,
+    running: (by: string) =>
+      `Lettura in corso${by ? `, chiesta da ${by}` : ''}: il server sta leggendo. La pagina si aggiorna quando ha finito.`,
+  },
   reader: {
     content: 'Testo della fonte',
     loading: 'Apro la fonte…',

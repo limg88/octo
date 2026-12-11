@@ -35,6 +35,7 @@ import { buildApp } from './app.ts'
 import { sectionsOf, sharedAdviceOf, sharedAskOf, sharedDeliverablesOf } from './asking.ts'
 import { serverConfigOf } from './config.ts'
 import { serverReadingsOf } from './readings.ts'
+import { requestedReadingsOf } from './requested.ts'
 import { contentsFolderOf, projectFolderOf } from './today.ts'
 
 const ID_SUFFIX_CHARS = 8
@@ -97,6 +98,7 @@ const app = buildApp({
   linked: sources?.linked ?? null,
   people: sources?.people ?? null,
   trackerNow: sources?.trackerNow ?? null,
+  requested: requestedReadingsOf(db, queue),
   company,
   ledger: createTicketLedger({
     events: createPgTicketEvents(db),

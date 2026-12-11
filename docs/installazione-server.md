@@ -11,7 +11,7 @@ Quattro container, più uno facoltativo, avviati con Docker Compose:
 | Container | Che cosa fa | Chi lo raggiunge |
 | --- | --- | --- |
 | `server` | API e web app. Non chiama mai il modello. | Il reverse proxy, sulla porta pubblicata (`127.0.0.1:8080`). |
-| `worker` | Esegue le corse del modello e le letture pianificate delle fonti. Nessuna porta. | Nessuno: esce verso il fornitore del modello e verso i tracker. |
+| `worker` | Esegue le corse del modello, le letture pianificate delle fonti e quelle chieste dalle pagine («Leggi ora», «Leggi da Jira»): con il worker fermo restano in coda. Nessuna porta. | Nessuno: esce verso il fornitore del modello e verso i tracker. |
 | `db` | PostgreSQL 17: progetti, testi, domande, code delle corse. | Solo `server` e `worker`. |
 | `objects` | SeaweedFS (S3): gli originali dei documenti. | Solo `server` e `worker`. |
 | `proxy` (facoltativo) | Caddy: TLS davanti al `server`. | I browser, su 443 (e 80 per il rinvio a HTTPS). |

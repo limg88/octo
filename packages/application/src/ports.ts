@@ -1385,6 +1385,8 @@ export interface ModelRequests {
   ): Promise<void>
   /** Those a worker that stopped left running. */
   interrupted(): Promise<ModelRequest[]>
+  /** The request of a kind for a project that waits or runs, the oldest; null when none does. */
+  pending(projectId: string, kind: string): Promise<ModelRequest | null>
   /**
    * Whether a request of a kind for a project is running, or in line since a moment. One in line
    * from before it was never taken by a worker: it holds nobody back for ever.
@@ -1407,7 +1409,7 @@ export interface RunQueue {
 /** The transcript of a meeting as read now: its text, and the address of its page. */
 export type MeetingTranscript = { text: string; url: string }
 
-export type RunKind = 'ask' | 'deliverable' | 'advice'
+export type RunKind = 'ask' | 'deliverable' | 'advice' | 'reading'
 
 /**
  * The folder a run reads instead of the project: the same files at the same paths, without those
