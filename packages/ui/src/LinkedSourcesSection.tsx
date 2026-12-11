@@ -191,7 +191,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
     <div className="panel">
       <h3>{text.title}</h3>
       <p className="hint">{off ? text.off : text.hint}</p>
-      {error && <Failure code={error} />}
+      {error && setting === null && <Failure code={error} />}
       {view && (
         <>
           <ul className="server-feeds">
@@ -354,6 +354,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
                 </>
               )}
               {!ready && <p className="hint">{text.missing(missing)}</p>}
+              {error && <Failure code={error} />}
               <div className="actions">
                 <button type="submit" disabled={!ready}>
                   {draft.where === 'new' ? text.createSpace : text.save}
@@ -423,6 +424,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
                 options={lists.galley}
                 onChange={setGalleyId}
               />
+              {error && <Failure code={error} />}
               <div className="actions">
                 <button type="submit" disabled={galleyId === ''}>
                   {text.save}

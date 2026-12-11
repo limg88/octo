@@ -34,6 +34,7 @@ export const DOMAIN_ERROR_CODES = [
   'feed_unreachable',
   'feed_not_found',
   'feed_failed',
+  'space_refused',
   'deliverable_input_missing',
   'deliverable_kind_unknown',
   'deliverable_kind_invalid',

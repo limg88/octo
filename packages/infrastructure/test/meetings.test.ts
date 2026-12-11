@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type FakeBrainy, startFakeBrainy } from '../../connectors/test/support/fake-brainy.ts'
 import {
   createBrainyMeetingSource,
+  createBrainyWorkspace,
   createFsMemoryWriter,
   createFsProjectFiles,
   createFsSourceSettings,
@@ -181,6 +182,15 @@ describe('the meetings of a project, read from its collection in Brainy', () => 
     expect(transcript?.text).toBe('**Anna** · 00:01\nIl collaudo slitta al 4 dicembre.\n')
     expect(transcript?.url).toContain(stored?.transcriptId)
     expect(await source.transcript('00000000-0000-7000-8000-000000000000')).toBeNull()
+  })
+
+  it('says that Brainy made no space, with what Brainy answered, when the group is not one', async () => {
+    const workspace = createBrainyWorkspace(createBrainy(session as never))
+    const asked = { workspaceId: brainy.workspaceId, title: 'Boreale', group: 'Nessuno' }
+    await expect(workspace.createSpace(asked)).rejects.toMatchObject({
+      code: 'space_refused',
+      message: expect.stringContaining('Nessuno'),
+    })
   })
 
   it('says that Brainy refused, and keeps what it had', async () => {

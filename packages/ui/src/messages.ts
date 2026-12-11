@@ -2372,6 +2372,8 @@ const errors: Record<ErrorCode, string> = {
   source_not_configured: 'Questa fonte non è ancora configurata.',
   source_config_invalid: 'Controlla il giorno di inizio e la cartella: uno dei due non è valido.',
   source_busy: 'Una lettura è già in corso.',
+  space_refused:
+    'Brainy non ha creato lo spazio. Controlla che il gruppo esista in Brainy, scritto com’è là, e che tu possa creare spazi in quel workspace.',
   source_busy_elsewhere:
     'Un altro computer che condivide la cartella sta leggendo questa fonte. Riprova fra poco: la sua lettura vale anche qui.',
   mail_archive_unreadable:

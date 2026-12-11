@@ -94,6 +94,26 @@ describe('Brainy and Galley in the sources of a shared project', () => {
     expect(saveBrainySource).toHaveBeenCalledWith('aurora', saved.brainy)
   })
 
+  it('says beside the command that Brainy made no space, and keeps what was written', async () => {
+    const createClientSpace = vi.fn(async () => ({ ok: false as const, code: 'space_refused' as const }))
+    render(<LinkedSourcesSection api={setup(view(), { createClientSpace })} project={aurora} />)
+
+    fireEvent.click(await screen.findByText(text.configure))
+    await choose(text.workspace, W)
+    await choose(text.archive, ARCHIVE)
+    await choose(text.project, 'Aurora')
+    fireEvent.click(screen.getByLabelText(text.newSpace))
+    fireEvent.change(screen.getByLabelText(text.spaceTitle), { target: { value: 'Aurora' } })
+    fireEvent.change(screen.getByLabelText(text.group), { target: { value: 'Nessuno' } })
+    fireEvent.click(screen.getByText(text.createSpace))
+
+    const said = await screen.findByRole('alert')
+    expect(said.textContent).toContain('gruppo')
+    // Inside the form, where the person is looking: not above the list of the services.
+    expect(said.closest('form')).not.toBeNull()
+    expect((screen.getByLabelText(text.group) as HTMLInputElement).value).toBe('Nessuno')
+  })
+
   it('asks Octo for a new space only with a title and a group', async () => {
     const createClientSpace = vi.fn(async () => ok(view()))
     render(<LinkedSourcesSection api={setup(view(), { createClientSpace })} project={aurora} />)

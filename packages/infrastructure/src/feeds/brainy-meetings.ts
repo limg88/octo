@@ -1,6 +1,6 @@
 import type { DocumentSource, MeetingSource, MeetingWorkspace } from '@octo/application'
 import { type Brainy, type BrainyRow, type Galley, McpToolError } from '@octo/connectors'
-import type { MeetingRow } from '@octo/domain'
+import { DomainError, type MeetingRow } from '@octo/domain'
 import { feedFailure } from './connector-feed-reader.ts'
 
 /** The properties of a meeting in Brainy, as the recorder names them. */
@@ -129,8 +129,14 @@ export function createBrainyWorkspace(brainy: Brainy): MeetingWorkspace {
 
     createSpace: (space) =>
       told(async () => {
-        const made = await brainy.createSpace(space)
-        return { id: made.id, name: made.title }
+        try {
+          const made = await brainy.createSpace(space)
+          return { id: made.id, name: made.title }
+        } catch (error) {
+          // Brainy answered and made nothing: most often a group it does not know.
+          if (error instanceof McpToolError) throw new DomainError('space_refused', error.text)
+          throw error
+        }
       }),
 
     createCollection: (made) =>
