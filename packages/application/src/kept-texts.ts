@@ -61,30 +61,34 @@ export async function keptMails(
 }
 
 /**
- * The recorded meetings kept of a project, as far as their report tells: the day, not the hour,
- * and neither how long they lasted nor who was there.
+ * The recorded meetings kept of a project, as far as their report tells, or their transcript
+ * where there is no report (a meeting sent from a page, a recording Verbale did not sum up): the
+ * day, not the hour, and neither how long they lasted nor who was there.
  */
 export async function keptMeetings(
   texts: Pick<ProjectTexts, 'list'>,
   projectId: string,
 ): Promise<StoredMeeting[]> {
-  return (await texts.list(projectId, 'meeting')).flatMap((text) =>
-    text.at === null
-      ? []
-      : [
-          {
-            id: text.id,
-            title: text.title,
-            started: text.at,
-            minutes: 0,
-            participants: [],
-            folder: text.path.split('/').slice(0, -1).join('/'),
-            revision: null,
-            transcriptId: null,
-            editedAt: null,
-          },
-        ],
-  )
+  const byFolder = new Map<string, StoredMeeting>()
+  // The reports first: a meeting that has both is the one its report tells.
+  for (const kind of ['meeting', 'transcript'] as const) {
+    for (const text of await texts.list(projectId, kind)) {
+      const folder = text.path.split('/').slice(0, -1).join('/')
+      if (text.at === null || byFolder.has(folder)) continue
+      byFolder.set(folder, {
+        id: text.id,
+        title: text.title,
+        started: text.at,
+        minutes: 0,
+        participants: [],
+        folder,
+        revision: null,
+        transcriptId: null,
+        editedAt: null,
+      })
+    }
+  }
+  return [...byFolder.values()].sort((a, b) => b.started.localeCompare(a.started))
 }
 
 /** The recorded meetings of the folder, then those only the server keeps: the folder knows more. */

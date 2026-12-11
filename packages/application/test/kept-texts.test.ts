@@ -86,6 +86,33 @@ describe('what a server keeps of a project, read in place of its folder', () => 
     })
   })
 
+  it('takes a meeting that has only its transcript, once for a meeting that has both', async () => {
+    const texts = await kept()
+    const transcript = (folder: string, title: string) =>
+      texts.put(
+        'aurora',
+        {
+          kind: 'transcript',
+          id: folder,
+          title,
+          class: 'interna',
+          at: `${folder.slice(0, 10)}T00:00:00.000Z`,
+          url: null,
+          path: `_octo/riunioni/${folder}/transcript.md`,
+          meta: {},
+        },
+        [{ part: 0, pages: null, seconds: null, text: 'PM: va bene.' }],
+      )
+    await transcript('2026-12-02_avvio', 'Avvio')
+    await transcript('2026-12-10_avanzamento', 'Avanzamento')
+
+    const meetings = await keptMeetings(texts, 'aurora')
+    expect(meetings.map((meeting) => [meeting.title, meeting.folder])).toEqual([
+      ['Avanzamento', '_octo/riunioni/2026-12-10_avanzamento'],
+      ['Avvio', '_octo/riunioni/2026-12-02_avvio'],
+    ])
+  })
+
   it('lets the folder speak first for a meeting both hold', async () => {
     const texts = await kept()
     const [fromText] = await keptMeetings(texts, 'aurora')
