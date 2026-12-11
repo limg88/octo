@@ -461,6 +461,9 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = {
   evidence_not_found: NOT_FOUND,
 }
 
+/** The refusals of a sign-in whose reason the log keeps. */
+const SIGN_IN_REFUSALS: ReadonlySet<string> = new Set(['sign_in_failed', 'sign_in_refused'])
+
 function tokenOf(request: FastifyRequest): string {
   const token = BEARER.exec(request.headers.authorization ?? '')?.[1]
   if (!token) throw new DomainError('not_signed_in')
@@ -544,6 +547,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.setErrorHandler((error, request, reply) => {
     if (isDomainError(error)) {
+      // Why a sign-in was refused, for whoever runs the server: the check, never the token.
+      if (SIGN_IN_REFUSALS.has(error.code))
+        request.log.warn({ reason: error.message }, 'sign-in refused')
       // A conflict comes with the two versions the person has to choose between.
       const conflict = isConflictError(error) ? { conflict: error.conflict } : {}
       return reply

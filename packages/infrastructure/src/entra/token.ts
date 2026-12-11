@@ -52,7 +52,8 @@ export async function verifiedClaims(token: string, check: TokenCheck): Promise<
   }
   const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
   const expires = typeof claims.exp === 'number' ? claims.exp * 1000 : 0
-  if (claims.iss !== check.issuer || !audience.includes(check.audience)) throw signInFailed('token')
+  if (claims.iss !== check.issuer) throw signInFailed('token issuer')
+  if (!audience.includes(check.audience)) throw signInFailed('token audience')
   if (expires + CLOCK_SKEW_MS < check.now().getTime()) throw signInFailed('token expired')
   return claims
 }

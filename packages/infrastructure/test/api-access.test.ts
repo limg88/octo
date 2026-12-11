@@ -171,6 +171,26 @@ describe('the access token for the API of Octo', () => {
     expect((await verify(good)).identity.id).toBe('u-1')
   })
 
+  it('says which check a refused token failed, so that whoever runs the server can tell', async () => {
+    const verify = verifier()
+    const said = async (fault: Parameters<FakeEntra['fault']>[0]) => {
+      entra.fault(fault)
+      try {
+        return await verify(await accessToken()).then(
+          () => 'accepted',
+          (error: Error) => error.message,
+        )
+      } finally {
+        entra.fault(null)
+      }
+    }
+
+    expect(await said('access_issuer')).toBe('sign_in_failed: token issuer')
+    expect(await said('access_audience')).toBe('sign_in_failed: token audience')
+    expect(await said('access_scope')).toBe('sign_in_failed: token scope')
+    expect(await said('access_no_account')).toBe('sign_in_failed: token account')
+  })
+
   it('refuses a guest of the organization, invited from another one', async () => {
     expect(await codeOf(verifier()(entra.accessTokenOf(GUEST.email)))).toBe('sign_in_refused')
   })

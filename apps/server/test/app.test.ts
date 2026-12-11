@@ -9,7 +9,13 @@ import type {
   TodayView,
 } from '@octo/application'
 import { type AuditEvent, createAccessPolicy } from '@octo/application'
-import { type Identity, type Membership, NO_OPEN_POINTS, type SharedProject } from '@octo/domain'
+import {
+  DomainError,
+  type Identity,
+  type Membership,
+  NO_OPEN_POINTS,
+  type SharedProject,
+} from '@octo/domain'
 import { createAccessTokenVerifier } from '@octo/infrastructure'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -411,6 +417,31 @@ describe('the API of the server', () => {
 
     expect((await bare.inject({ url: '/web-config' })).json()).toEqual({})
     expect((await bare.inject({ url: '/' })).statusCode).toBe(404)
+  })
+
+  it('writes in its log why it refused a sign-in, and never the token', async () => {
+    const lines: string[] = []
+    const refusing = buildApp({
+      verify: async () => {
+        throw new DomainError('sign_in_failed', 'token issuer')
+      },
+      policy: { allowed: async () => [], require: async () => 'owner' },
+      projects: { byIds: async () => [] },
+      logger: { write: (line: string) => void lines.push(line) },
+      ...NOT_USED,
+    })
+
+    const response = await refusing.inject({
+      url: '/api/session',
+      headers: { authorization: 'Bearer token-segreto' },
+    })
+
+    expect(response.statusCode).toBe(401)
+    const refusal = lines
+      .map((line) => JSON.parse(line))
+      .find((line) => line.msg === 'sign-in refused')
+    expect(refusal?.reason).toBe('sign_in_failed: token issuer')
+    expect(lines.join('')).not.toContain('token-segreto')
   })
 
   it('says an unexpected failure without telling what it was', async () => {
