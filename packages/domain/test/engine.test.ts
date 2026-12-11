@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cleanProjectTiers,
   cleanEngineSettings,
+  cleanProjectTiers,
   DEFAULT_TIER_SETTINGS,
   MIN_CONTEXT_WINDOW,
   modelsNamed,

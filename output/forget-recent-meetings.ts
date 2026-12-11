@@ -30,7 +30,9 @@ const { values, positionals } = parseArgs({
 
 const project = positionals[0]
 if (!project) {
-  console.error('Uso: node output/forget-recent-meetings.ts <cartella progetto> [--days 7] [--apply]')
+  console.error(
+    'Uso: node output/forget-recent-meetings.ts <cartella progetto> [--days 7] [--apply]',
+  )
   process.exit(1)
 }
 const registerFile = join(project, REGISTER_FILE)
@@ -50,7 +52,10 @@ const recent = readdirSync(join(project, MEETINGS_FOLDER), { withFileTypes: true
     const folder = `${MEETINGS_FOLDER}/${entry.name}`
     const metaFile = join(project, folder, MEETING_META_FILE)
     if (!existsSync(metaFile)) return []
-    const meeting = parseMeetingMeta(`${folder}/${MEETING_META_FILE}`, readFileSync(metaFile, 'utf8'))
+    const meeting = parseMeetingMeta(
+      `${folder}/${MEETING_META_FILE}`,
+      readFileSync(metaFile, 'utf8'),
+    )
     return meeting && Date.parse(meeting.started) >= since ? [meeting] : []
   })
   .filter((meeting) => register.readMeetings.includes(meeting.id))
@@ -73,7 +78,9 @@ console.log(`Riunioni da rileggere (${recent.length}):`)
 for (const meeting of recent) console.log(`  ${meeting.started.slice(0, 10)}  ${meeting.title}`)
 console.log(`\nPunti che spariscono (${removed.length}):`)
 for (const point of removed) {
-  console.log(`  [${point.state}${point.origin === 'claude' ? '' : `, ${point.origin}`}] ${point.title}`)
+  console.log(
+    `  [${point.state}${point.origin === 'claude' ? '' : `, ${point.origin}`}] ${point.title}`,
+  )
 }
 console.log(`\nPunti che tornano aperti (${reopened.length}):`)
 for (const point of reopened) console.log(`  ${point.title}`)
@@ -86,4 +93,6 @@ const backup = `${registerFile}.prima-${new Date().toISOString().replace(/[:.]/g
 copyFileSync(registerFile, backup)
 writeFileSync(registerFile, `${JSON.stringify(next, null, 2)}\n`)
 console.log(`\nScritto ${registerFile}\nCopia: ${backup}`)
-console.log(`Per tornare indietro: node output/forget-recent-meetings.ts ${project} --restore ${backup}`)
+console.log(
+  `Per tornare indietro: node output/forget-recent-meetings.ts ${project} --restore ${backup}`,
+)
