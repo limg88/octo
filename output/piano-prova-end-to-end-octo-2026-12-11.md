@@ -1,0 +1,227 @@
+# Piano dopo la prova end-to-end di Octo server — 11 dicembre 2026
+
+Fonti: il rapporto `output/prova-end-to-end-octo-2026-12-11.md` (rilievi R01–R46) e l'analisi dell'interfaccia fatta con impeccable (`critique`) sulle schermate della prova e sul sorgente di `packages/ui`.
+
+## 1. Analisi dell'interfaccia (impeccable)
+
+⚠️ DEGRADED: single-context (le regole del progetto vietano i subagent; il rilevatore `impeccable detect` sul sorgente di `packages/ui/src` non ha dato rilievi; la revisione è fatta sulle 44 schermate della prova e sul codice, senza overlay nel browser).
+
+Modo della superficie: **Operate** (strumento di lavoro). Lo stile di Octo («lo strumento da banco»: tema scuro, accento viola, un solo pulsante pieno per contesto, blu = fonte, ambra = da verificare) è rispettato quasi ovunque e **resta com'è**: i rilievi sotto si correggono con i controlli e i colori già presenti.
+
+Punteggio per euristica (0–4, Nielsen):
+
+| Euristica | Voto | Perché |
+|---|---|---|
+| 1. Stato del sistema visibile | **1** | Coda, worker fermo, corsa rifiutata, deliverable fermo, esito lontano dal pulsante: lo stato non si vede (R17, R25, R27, R29, R37, R46) |
+| 2. Parole del mondo reale | 2 | Parole del desktop sul server, «motore nuovo», «modello strong», «30234 minuti» (R06, R15, R24, R30, R36) |
+| 3. Controllo e libertà | **1** | «Ferma» non ferma; il deliverable fermo non si può riprovare né togliere (R19, R29) |
+| 4. Coerenza | 2 | Cinque comandi «Leggi…» simili; validazione di Jira diversa da quella di Azure DevOps e Confluence; etichette dei tipi incoerenti (R21, R30) |
+| 5. Prevenzione degli errori | 3 | Pulsanti spenti a campo vuoto, doppio clic assorbito, conflitto fra due persone mostrato bene; manca la conferma su «Togli la delega» (R32) |
+| 6. Riconoscere, non ricordare | 3 | Navigazione chiara, titoli di scheda giusti |
+| 7. Efficienza | 3 | Scorciatoie dei progetti, bozza che resta; sessione per scheda (R26) |
+| 8. Essenzialità | 3 | Pagine sobrie; «Fonti» lunga con moduli che si aprono in mezzo |
+| 9. Riconoscere e rimediare agli errori | 2 | Messaggi di validazione buoni; quello senza modello è sbagliato (R11); nessun «non hai accesso» (R43) |
+| 10. Aiuto | 2 | «Come ottengo il token?» c'è; manca dove si sceglie il modello (R05) |
+
+Rilievi propri dell'analisi (oltre a quelli della prova):
+
+| Id | Gravità | Schermata | Componente | Proposta (nello stile esistente) |
+|---|---|---|---|---|
+| I1 | media | 38 | selettore dei progetti (`styles.css`) | Una riga per progetto: nome a sinistra, «condiviso» come etichetta quieta a destra, senza andare a capo |
+| I2 | media | 33, 27 | `ServerSourcesView.tsx` | L'esito di un comando sta accanto al comando che l'ha prodotto (riga `status` già usata sotto «Prova e salva») |
+| I3 | media | 21, 43 | `AskView.tsx` | Lo stato «in attesa» è uno stato, non un'azione: stesso indicatore, testo diverso («In coda…») |
+| I4 | minore | 29 | pulsante del sollecito nel cruscotto | Il pulsante al lavoro tiene la propria larghezza o va a capo: mai testo tagliato ai due lati |
+| I5 | minore | 37 | scheda del responsabile di unità | Stesso margine di pagina (`page-x` 24 px) delle altre sezioni |
+| I6 | minore | 38 (campi) | `ServerSettings.tsx` | I campi disattivati usano l'aspetto «disattivato» già previsto dai controlli |
+| I7 | minore | 30 | dettaglio di un deliverable fermo | Un riquadro vuoto «Rilettura / VALUTATO DAL MODELLO» senza contenuto non va mostrato |
+| I8 | minore | 40 | «Oggi» al telefono | La nota «Il modello non ha ancora letto…» va a capo invece di troncarsi a «Il model…» |
+| I9 | minore | 28 | contatori del cruscotto | I pulsanti dei contatori e delle righe hanno un nome accessibile |
+| I10 | minore | 07 | «Fonti» | «Aggiorna» e «Leggi ora» non si mostrano se Brainy e Galley non sono configurati (uno stato non è un comando) |
+
+**Proposte che chiederebbero un linguaggio visivo diverso (fuori dal piano):**
+- Una barra di stato globale o notifiche a comparsa per le corse in corso.
+- Riorganizzare «Impostazioni» separando «Server» dai progetti con una voce propria nella navigazione.
+- Un'area laterale per leggere la fonte citata accanto alla risposta.
+
+## 2. Voci del piano
+
+Legenda dello stato: **da fare** · **fatto** (con commit) · **non fatto** (con motivo) · **decisione**.
+
+### Eseguibili subito, in quest'ordine
+
+| # | Voce | Origine | Gravità | Causa probabile | Correzione | Test che deve fallire prima | Verifica a schermo | Dipende da | Stato |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | «Ferma» non ferma (R19) | prova | grave | `packages/ui/src/AskView.tsx:465` mostra il comando anche se `cancelAsk` non è servito | Il comando si mostra solo se servito (`servedFor`) | `AskView`: con un'API che non serve `cancelAsk` il pulsante «Ferma» non c'è | Domanda `[lenta]`: nessun quadrato «Ferma» | — | **fatto**, commit `0483a73` |
+| 2 | Deliverable approvato non scaricabile (R23) | prova | grave | Il web non chiama `GET …/deliverables/:id/word` (`apps/server/src/app.ts:1327`) | Comando «Scarica il Word» sul deliverable approvato | `DeliverablesView`: approvato → comando presente e chiama l'API; non approvato → assente | Deliverable «Dicembre 2026»: il file si scarica | — | **fatto**, commit `18d5ca4` |
+| 3 | Deliverable fermi «In scrittura» dopo un riavvio (R29, I7) | entrambe | grave | `apps/server/src/worker.ts:60-80` non recupera i deliverable | All'avvio il worker chiude come non riuscite le scritture rimaste a metà, come fa per domande e consigli | Test dell'applicazione: una scrittura lasciata in corso, dopo `recover()`, è «non riuscita» | Riavvio a metà: lo stato cambia e si può riprovare | — | **fatto**, commit `c35a0ed` |
+| 4 | Messaggio sbagliato senza modello scelto (R11) | prova | media | Il caso «modello non scelto» cade nel messaggio «indirizzo o chiave» | Messaggio proprio: «Il modello non è stato ancora scelto…» | Test del messaggio per il codice d'errore del modello mancante | Domanda senza modello: messaggio giusto | — | **fatto**, commit `926c685` |
+| 5 | «Prossima lettura fra 30234 minuti» (R06) | prova | media | Formattazione in soli minuti | Minuti, ore o giorni secondo la distanza | Test della formattazione: 30234 minuti → «fra 21 giorni» | «Oggi» | — | **fatto**, commit `926c685` |
+| 6 | Parole del desktop sul server: «su questo computer…» (R30) | entrambe | minore | `packages/ui/src/messages.ts:2320` | Testo che vale anche sul server | Test del messaggio | Jira a campi vuoti | — | **fatto**, commit `926c685` |
+| 7 | Etichetta del sollecito tagliata; «1 di questi sono fermi», «I 0 validati» (R31, I4) | entrambe | minore | Larghezza fissa del pulsante; frasi senza singolare | Pulsante che non taglia; singolare e zero detti bene | Test delle frasi con 1 e 0 | Cruscotto | — | **fatto**, commit `926c685 (frasi) e f9e1f6c (pulsante)` |
+| 8 | Campo «Finestra di contesto» «0128000» (R14) | prova | minore | Campo numerico controllato che riscrive 0 | Campo vuoto resta vuoto | Test: svuotare e digitare dà «128000» | Scheda Server | — | **fatto**, commit `a78719c` |
+| 9 | `octo.sh import` «Scartati 0:» (R09) | prova | minore | Riga stampata anche a zero | Senza i due punti quando non c'è elenco | Test dell'uscita dell'importazione | Comando | — | **fatto**, commit `f3d6dc1` |
+| 10 | Guida §20 senza `OCTO_SIM_ENTRA_PORT` (R01) | prova | minore | Variabile non documentata | Una riga nella guida | — (documento) | Rilettura | — | **fatto**, commit `6f52f83` |
+| 11 | Menu dei progetti a capo (R44, I1) | entrambe | media | CSS del selettore | Una riga per progetto | — (solo stile: verifica a schermo) | Menu aperto | — | **fatto**, commit `bbd7b91` |
+| 12 | Esito lontano dal pulsante in «Fonti» (R37, R39, I2) | entrambe | media | L'errore è reso in cima alla scheda | Esito anche nella riga di stato accanto a «Prova e salva» | `ServerSourcesView`: errore di salvataggio visibile nella riga di stato | Chiave inesistente | — | **fatto**, commit `e58034f` |
+
+### Servono una tua decisione
+
+| # | Voce | Origine | Gravità | Decisione | Default prudente |
+|---|---|---|---|---|---|
+| D1 | La domanda in corso sparisce al ricaricamento o al riavvio (R18, R28) | prova | grave | Il server deve dare al web le domande in corso (stato e passo) quando si riapre la chat: è una funzione nuova con demo, non una correzione | Farla come prossimo incremento; fino ad allora nulla cambia |
+| D2 | Coda e worker fermo non si vedono (R27, R46, I3) | entrambe | media | Mostrare «In coda» chiede uno stato in più negli eventi della corsa | Farlo insieme a D1 |
+| D3 | Seconda domanda o secondo deliverable mentre uno è in corso (R17, R25) | prova | media | Mettere in coda oppure dire «aspetta che finisca» | Dire «aspetta che finisca», senza mettere in coda |
+| D4 | Annullare davvero una corsa («Ferma» servito dal server) | prova | media | Dopo la voce 1 il comando sparisce: va servito? | Sì, con D1 |
+| D5 | Il delegato e la scheda «Evidenze» (R35) | prova | media | Il delegato può dire che cosa va al cliente? Il server lo permette, il web no | Lasciare al solo titolare e correggere il testo delle deleghe |
+| D6 | Unità del progetto dal web (R34) | prova | media | Chi la scrive: il titolare o arriva dal sistema aziendale? | Non aggiungere il campo finché non è deciso |
+| D7 | Delega a un indirizzo qualunque (R32) | prova | media | Limitare al dominio dell'organizzazione? Conferma prima di togliere? | Avviso se l'indirizzo non è del dominio di chi delega; nessun blocco |
+| D8 | L'amministratore del modello senza progetti (R05) | prova | media | Pagina «Server» fuori dai progetti (tocca la navigazione) | Tenere la scheda dov'è e aggiungere un collegamento da «Nessun progetto» |
+| D9 | Sessione per scheda (R26) | prova | minore | Tenere la sessione fra le schede (scelta di sicurezza) | Lasciare com'è |
+| D10 | Aprire la fonte citata e l'evidenza (R16, R21) | entrambe | media | Funzione nuova sul server (`openEvidence`) | Togliere l'invito «Leggi il contesto» finché non c'è |
+| D11 | Indirizzo non valido o non proprio (R08, R43) e dopo «Esci» (R12) | prova | media | Mostrare «non hai accesso» rivela che il progetto esiste | Messaggio generico «Questa pagina non c'è o non è tua» |
+| D12 | Simulazione: fornitore che risponde e più persone nell'accesso finto (R02, R03) | prova | media | Portare nel repository le estensioni fatte nella copia di prova | Sì, come incremento a parte con la sua demo |
+
+### Rifiniture rimandate (nessuna decisione, non fatte in questo giro)
+
+R13, R20, I9 (nomi accessibili) · R15, I10 («Aggiorna»/«Leggi ora» senza Brainy e Galley; «motore nuovo») · R21 (etichette dei tipi) · R22 («modello strong») · R24, R36 (altre parole del desktop) · R33 («0 ticket seguiti») · R40 («2 fonti lette») · R41 (403 per il responsabile di unità) · R42, I5 (margine) · R45, I6 (campi disattivati) · I8 (nota troncata al telefono) · R04 (service worker, da rivedere in Chrome).
+
+## 3. Esito delle correzioni (11/12/2026)
+
+Le dodici voci eseguibili sono **fatte**, una per commit (colonna «stato» qui sopra), sul branch `feat/fonti-e-funzioni-vere`, non pushate. Le decisioni D1–D12 e le rifiniture rimandate **non sono state toccate**.
+
+Ricontrollo a schermo sull'istanza di prova ricostruita con le correzioni (schermate 45–49 nella cartella della prova):
+
+- Voce 1: domanda `[lenta]`, nessun comando «Ferma» (48).
+- Voce 2: «Scarica il Word» sul deliverable approvato; la richiesta del file risponde 200 (45).
+- Voce 3: al riavvio il worker scrive `closed 2 writing(s) a worker left without an outcome`; i due deliverable fermi dicono «Non riuscito».
+- Voce 5: «Prossima lettura fra 21 giorni» (46). Voce 7: «1 di questi è fermo… Nessun bug validato in attesa di rilascio» (47).
+- Voce 11: menu dei progetti su una riga (46). Voce 12: «Ultima lettura … 2 aggiornati» sotto i comandi (49).
+
+Non ricontrollato a schermo, solo con i test: voce 4 (messaggio senza modello), 6 (credenziale mancante), 7 per la parte del pulsante del sollecito, 8 (finestra di contesto), 9 (`import`), 12 per la parte dell'errore di «Prova e salva». Voce 12: il test è stato scritto insieme alla correzione e non l'ho visto fallire prima.
+
+Suite a chiusura (su `e58034f`): 2.157 test verdi in 191 file; copertura 96,95% righe, 89,32% rami; `pnpm typecheck` e `pnpm arch` puliti; `pnpm lint` segnala solo il formato di `output/forget-recent-meetings.ts` (bozza non tracciata, già nota).
+
+Istanza di prova smontata: contenitori, volumi, rete, le immagini `octo-server`/`octo-worker` `v0.10.0-249-ga8e2d26-dirty` e le quattro `octo-prova-umana-*`, file temporanei. **Lasciate** `octo-server` e `octo-worker` `v0.10.0-249-ga8e2d26` (senza «dirty», create nelle stesse ore): non sono certo che siano della prova.
+
+## 4. Decisioni prese da Giovanni (11/12/2026)
+
+| # | Decisione | Che cosa ne segue |
+|---|---|---|
+| D1 | Domande in corso date dal server al web: **prossimo incremento** | Funzione nuova con demo: stato e passo della domanda quando si riapre la chat |
+| D2 | «In coda» mostrato: **sì, insieme a D1** | Uno stato in più negli eventi della corsa |
+| D4 | Fermare davvero una corsa: **sì, insieme a D1** | Il server annulla la corsa e restituisce la quota non spesa; «Ferma» torna a video |
+| D3 | Seconda richiesta mentre una è in corso: **dire «aspetta che finisca»** | Messaggio accanto al campo, nessuna coda |
+| D5 | Evidenze «per il cliente»: **anche il delegato** | La scheda «Evidenze» si mostra al delegato (`packages/ui/src/ServerSettings.tsx:51`); il testo delle deleghe resta vero |
+| D6 | Unità del progetto: **dal sistema aziendale** | La scrive il lettore remoto; nessun campo sul web |
+| D7 | Delega: **avviso senza blocco**, conferma prima di togliere | Avviso se il dominio è diverso da quello di chi delega |
+| D8 | Amministratore senza progetti: **collegamento da «Nessun progetto»** | La scheda «Server» resta dov'è |
+| D9 | Sessione: **fra le schede** | Il token resta nel browser finché non si esce: va scelto dove (da progettare con attenzione alla sicurezza) |
+| D10 | Aprire la fonte: **incremento** (è il 6 di `output/fonti-e-funzioni.md`); intanto si toglie l'invito | |
+| D11 | Indirizzo non valido o non proprio: **messaggio generico**; dopo «Esci» titolo e indirizzo neutri | «Questa pagina non c'è o non è tua» |
+| D12 | Simulazione nel repository: **sì, incremento con demo** | Bozza dello script usato nel secondo giro: `output/prova-end-to-end-octo-2026-12-11/simulazione/` (file `.txt`, da portare accanto a `deploy/prove`) |
+
+Stato al termine della sessione dell'11/12/2026 (terza): vedi §5. Ordine proposto in origine: (a) piccole, senza funzioni nuove: D3, D5, D7, D8, D11, l'invito di D10; (b) D12, così le prove successive hanno l'istanza pronta; (c) D1 con D2 e D4; (d) D9; (e) D6 e D10 nei loro incrementi. I rilievi nuovi R47–R59 del secondo giro sono nel resoconto e non hanno ancora una voce di piano.
+
+## 5. Esecuzione delle decisioni piccole (11/12/2026, terza sessione)
+
+Sul branch `feat/fonti-e-funzioni-vere`, un commit per voce, non pushati. Per ognuna: test scritto prima e visto fallire, poi la correzione.
+
+| # | Stato | Che cosa è cambiato | Dove | Verifica a schermo |
+|---|---|---|---|---|
+| D3 | **fatto**, commit `2b90fb5` e `fdaf7c1` | In «Chiedi», con una risposta in corso, ciò che si scrive resta nel campo e accanto compare «Aspetta che finisca la risposta in corso…». In «Deliverable» il secondo modulo ha il pulsante spento (non più «Scrivo…») e, sotto, «Aspetta che finisca il deliverable in corso…». Nessuna coda | `packages/ui/src/AskView.tsx:453`, `DeliverablesView.tsx:614`, `messages.ts` | Vista in tutti e due i posti. La riga propria dell'avviso nei deliverable (`fdaf7c1`) è stata fatta dopo la schermata: solo test |
+| D5 | **fatto**, commit `bc7877b` e `280086c` | Il delegato vede la scheda «Evidenze» e segna «per il cliente»; anche a lui l'avviso «nessuna evidenza per il cliente» offre «Apri «Evidenze»» | `ServerSettings.tsx:60`, `App.tsx:582` | Dario Delegato: scheda visibile, `PUT …/evidence/class` 200, la scelta resta al ricaricamento |
+| D7 | **fatto**, commit `14e6313` | Avviso sotto il campo se il dominio dell'indirizzo è diverso da quello di chi delega (nessun blocco); «Togli la delega» chiede conferma («Sì, togli» / «Annulla») | `packages/domain/src/access/bu.ts:43` (`outsideDomainOf`), `ServerSourcesView.tsx:209` e `:252` | Avviso con `altrove.example`; conferma vista e annullata |
+| D8 | **fatto**, commit `aebf56e` | In «Nessun progetto», solo a chi gestisce il modello: una riga di spiegazione e «Apri «Modello del server»», che apre la stessa pagina della scheda «Server» | `packages/ui/src/NoProjectEngine.tsx`, `App.tsx:788` | Ada Admin (amministratrice senza progetti): collegamento, pagina, «Salvato» |
+| D11 | **fatto**, commit `dcd71c3` | Sezione inesistente, sezione non offerta al ruolo o progetto non proprio: si arriva alla prima pagina visibile con «Questa pagina non c'è o non è tua: ti ho portato alla prima che puoi vedere.», uguale nei tre casi. Dopo «Esci»: indirizzo `/`, titolo «Octo» | `packages/ui/src/place.ts:69` (`leadsNowhere`), `App.tsx:237` e `:312` | `/progetti/aurora/altrove` e `/progetti/di-un-altro/chiedi`: stesso avviso; dopo «Esci» indirizzo e titolo neutri |
+| D10 (parte piccola) | **fatto**, commit `67a8faa` | L'invito «Leggi il contesto della fonte…» non compare dove la fonte non ha un file da aprire (le fonti lette dagli strumenti, cioè quelle del server). L'incremento «Apri la fonte» resta da fare | `packages/ui/src/CitationPanel.tsx:136` | Pannello «Fonte citata» di una risposta: nessun invito |
+
+Rilievi del secondo giro (R47–R59), ora con una voce:
+
+| # | Voce | Stato |
+|---|---|---|
+| R51 | «Letti 1 file», «alle 11/12/26, 07:38» | **fatto**, commit `33e16b2` (`messages.ts:1348`, `:1368`, `:1375`); solo test, non rivisto a schermo |
+| R47 | Dopo la lettura di un'altra persona la pagina non si aggiorna | **non fatto**: chiede un riascolto a fine lettura (eventi), va con D1/D2 |
+| R48 | Il messaggio non dice chi sta leggendo | **non fatto**: il server oggi non lo dice al web |
+| R49 | «Ore» si apre sul mese scorso | **non fatto**: è una scelta (mese chiuso o mese in corso), da decidere |
+| R50 | Colonna «Persona» stretta | **non fatto**: per tempo |
+| R52 | «Timesheet non letti da NetSuite…» sul server | **non fatto**: va prima verificato se i mesi mancano davvero |
+| R53 | File tecnici e del sistema aziendale segnabili «per il cliente» | **non fatto**: quali file nascondere è una scelta |
+| R54 | Ritorno da Brainy e Galley | **non fatto**: per tempo |
+| R55 | Gruppo inesistente in Brainy | **non fatto**: da rivedere con il Brainy vero |
+| R56 | «Leggi ora» non dice quanto ha letto | **non fatto**: per tempo |
+| R57 | Glossario: coppia vuota «Salvato.»; «il modello propone» senza comando | **non fatto**: per tempo (`proposeGlossary` è nell'incremento 3) |
+| R58 | Il tema non resta | **non fatto**: le preferenze sul server sono nell'incremento 3; tenerle nel browser è una scelta |
+| R59 | «Jira: collegata ma mai letta» accanto a una lettura del tracker | **non fatto**: per tempo |
+
+D12: vedi §6. D1+D2+D4, D9, D6 e l'incremento di D10 non toccati, come chiesto.
+
+Suite a chiusura (su `33e16b2`): 2.172 test verdi in 191 file; copertura 96,96% righe, 89,36% rami; `pnpm typecheck` e `pnpm arch` puliti; `pnpm lint` segnala solo il formato di `output/forget-recent-meetings.ts`.
+
+Istanza del ricontrollo: processi locali (non Docker) avviati dallo scratchpad, fermati; file temporanei tolti. I database di prova li toglie lo script alla chiusura: non ho ricontrollato che non ne sia rimasto uno.
+
+## 6. D12 — la simulazione nel repository (11/12/2026, stessa sessione)
+
+**Fatto**, commit `e5b53f3` e `407c0a3`, non pushati. Demo: `demo/126-scena-di-prova` (`bash demo/126-scena-di-prova/run.sh`; con `--keep` la scena resta accesa per provare a mano).
+
+| Che cosa | Dove | Test |
+|---|---|---|
+| L'accesso finto, con la pagina, offre ogni persona («Entra come …»): era R03 | `packages/infrastructure/test/support/fake-entra.ts` | `packages/infrastructure/test/fake-entra.test.ts` (visto fallire prima) |
+| Il fornitore finto risponde senza un modello: cerca con gli strumenti offerti e cita le frasi trovate; `[lenta]` e `[errore]`: era R02 | `packages/infrastructure/test/support/fake-provider.ts` | `packages/infrastructure/test/fake-provider.test.ts` |
+| La simulazione dell'installazione usa quel fornitore e accetta altre persone (`OCTO_SIM_OTHERS`) | `deploy/sim/provider.ts`, `deploy/sim/entra.ts`, `deploy/sim/Dockerfile`, `deploy/compose.sim.yml`, guida §20 | non rilanciata con Docker |
+| Il progetto sintetico «Aurora» | `deploy/prove/aurora.ts` | `apps/server/test/scene.test.ts` (la cartella importata dal server) |
+| La scena: server e worker con accesso, fornitore, Jira (rallentabile), Brainy, Galley e sistema aziendale finti; cinque persone con il loro ruolo; porta di chi prova | `deploy/prove/scena.ts` | demo 126, con un browser vero: otto controlli riusciti |
+
+La bozza in `output/prova-end-to-end-octo-2026-12-11/simulazione/` resta dov'è: non serve più.
+
+## 7. D1, D2 e D4 — la domanda in corso resta sul server (11/12/2026, quarta sessione)
+
+**Fatto**, sul branch `feat/fonti-e-funzioni-vere`, **non committato**. Demo: `demo/127-domande-in-corso` (`bash demo/127-domande-in-corso/run.sh`), dodici controlli riusciti con un browser vero sulla scena di prova; la demo 126 rilanciata dopo aver messo in comune gli aiuti (`demo/lib/scene.ts`): otto controlli riusciti.
+
+| # | Che cosa è cambiato | Dove | Test |
+|---|---|---|---|
+| D1 | Il server dice a chi ha chiesto le sue domande senza esito, con stato e passo (`GET …/questions/pending`); «Chiedi» riaperta riprende la domanda nella sua conversazione e ne mostra l'esito una volta sola. Se la linea degli eventi cade (rete, riavvio del server: R28) il client la riprende fino a cinque volte, a due secondi l'una | `packages/application/src/shared-ask.ts` (`pending`), `packages/persistence/src/asked-questions.ts`, `apps/server/src/app.ts:758`, `packages/ui/src/http-api.ts` (`outcomeOf`, `followQuestion`), `packages/ui/src/AskView.tsx:186` | `shared-ask.test.ts`, `asking.test.ts` (Postgres, dal client al worker), `http-questions.test.ts`, `ask.test.tsx` |
+| D2 | Gli eventi della domanda dicono dove sta (`state`: `queued`, `running`, `stopping`); a video «In coda: il server non ha ancora preso la domanda…», con i minuti dopo il primo («In coda da 3 minuti: …»: R46), e «Fermo la domanda…» | `apps/server/src/app.ts:794`, `packages/ui/src/AskView.tsx:67`, `packages/ui/src/messages.ts` (`askQueued`, `askStopping`) | gli stessi; `combined-api.test.tsx` per l'ascolto che il computer non ha |
+| D4 | «Ferma» è servito (`POST …/questions/:id/stop`) e torna a video. Una domanda in coda si chiude subito come «Domanda fermata.» e tutta la sua parte di quota torna; una in corso passa a `stopping`, il worker se ne accorge entro un secondo e lascia la corsa | `packages/application/src/shared-ask.ts` (`stop`, il controllo nella corsa), `packages/persistence/src/asked-questions.ts` (`stop`), `packages/ui/src/http-api.ts` (`cancelAsk`), `AskView.tsx` (`stopAsking`) | gli stessi |
+
+La scena di prova ha un comando in più sulla porta di chi prova: `worker?on=0|1` ferma e riavvia il worker.
+
+**Non fatto, o diverso da come scritto in §4:**
+
+- **Quota di una domanda fermata mentre è in corso:** se la corsa era già stata passata al modello e non dice quanto ha usato, è contata per l'intera parte messa da parte (la regola che c'era già per le corse interrotte), non per «il non speso». Restituire solo il non speso chiede che il motore dica l'uso a ogni chiamata, non solo alla fine: da decidere.
+- **R47** (la pagina non si aggiorna dopo la lettura di un'altra persona): non toccato, riguarda le letture e non le domande.
+- Ripresa, coda e arresto valgono per «Chiedi». I deliverable «In scrittura» per sempre (R29) e le richieste accanto a «Oggi» restano com'erano.
+- Con più domande senza esito della stessa persona (due schede) la pagina riprende l'ultima.
+- Non provato: un riavvio vero del server a metà domanda (solo il test del client); un modello vero; l'app del computer collegata a un server (solo il test dell'API combinata).
+
+Controlli a chiusura: 76 test mirati verdi in otto file, `pnpm typecheck` e `pnpm arch` puliti. **La suite completa e la copertura non sono state rilanciate.**
+
+## 8. Chiusura dopo la prova (11/12/2026, quinta sessione)
+
+Scelte di Giovanni (fase 0): decisione 63 = uso noto, altrimenti intera parte; R49 = «Ore» sul mese in corso; R53 = non segnabili i file tecnici di Octo e quelli del sistema aziendale (le letture del tracker restano); R58 = tema nel browser, ora; D9 = token in `sessionStorage` con passaggio fra schede, più una Content-Security-Policy.
+
+Un commit per voce, non pushati. «Visto fallire» dice se il test è stato visto rosso prima della correzione.
+
+| Voce | Stato | Che cosa è cambiato | Dove | Verifica |
+|---|---|---|---|---|
+| Suite a chiusura di D1, D2, D4 | **fatto** | 2.193 test verdi in 195 file; copertura 96,98% righe, 89,37% rami (95,63% istruzioni, 94,85% funzioni); nessun rosso | su `f627956` | `pnpm test:coverage`, 24,7 s |
+| Riavvio vero del server a metà domanda | **fatto** | La scena ferma e riavvia il server (`server?on=0|1`); la demo 127 lo fa mentre un worker risponde: la domanda resta, arriva alla risposta, e ricaricata è nella cronologia | `deploy/prove/scena.ts` (`switchable`), `demo/127-domande-in-corso/demo.ts` | demo 127: quindici controlli riusciti; schermata `6-dopo-il-riavvio-del-server.png` guardata |
+| Decisione 63 | **fatto**, nessun cambio al codice | Due test fissano il comportamento che c'era: il motore fermato dice l'uso delle chiamate tornate; «Chiedi» conta quello e non l'intera parte | `packages/infrastructure/test/openai/tool-loop.test.ts`, `packages/application/test/shared-ask.test.ts` | test verdi; non visti fallire (descrivono ciò che c'è) |
+| R29 | **fatto** | Un deliverable chiesto al server dice «In coda» finché un worker non lo prende; il worker che riparte chiude solo le scritture che aveva preso (prima chiudeva anche quelle mai partite); la pagina rilegge lo stato da sola; su «Non riuscito» ci sono «Riprova» e «Togli», su uno ancora in scrittura «Togli» (con conferma) | `packages/application/src/shared-deliverables.ts` (`retry`, `remove`, `line`), `packages/persistence/src/shared-records.ts` (`remove`), `apps/server/src/app.ts` (`POST …/retry`, `DELETE …/deliverables/:id`), `packages/ui/src/http-api.ts`, `DeliverablesView.tsx`, `messages.ts` | test visti fallire (applicazione, rotte con Postgres, client, vista); a schermo sulla scena: chiesti a worker fermo → «In coda» e «Togli»; worker riavviato → «Da rivedere» senza ricaricare; `[errore]` → «Non riuscito», «Riprova» (2 giri), «Togli» con «Sì, togli» |
+| R29, seguito | **fatto** | «Togli» dice chi toglie e la versione letta (409 se è cambiata), lascia nella cronologia una riga `removed`, e non è offerto né accettato su una modifica in scrittura, che ha ancora la sua bozza. Due rilievi della revisione di sicurezza automatica sul commit di R29 | `shared-deliverables.ts` (`remove`), `shared-records.ts`, `packages/domain/src/shared-state.ts` (`removed`), `app.ts`, `http-api.ts`, `DeliverablesView.tsx` | test visti fallire prima (applicazione, rotte con Postgres, client, vista); non rivisto a schermo dopo questa correzione |
+| R47 | **fatto** | Chi preme «Leggi da Jira» mentre un'altra persona sta leggendo vede «Una lettura da Jira è già in corso: aspetto che finisca e aggiorno la pagina.»; finita quella, le cifre compaiono senza ricaricare. Il server dice chi sta leggendo (`GET …/dashboard/readings`) | `apps/server/src/turns.ts` (nuovo), `apps/server/src/readings.ts`, `app.ts`, `packages/ui/src/DashboardView.tsx`, `http-api.ts`, `messages.ts` | test visti fallire (`turns.test.ts`, `feed-settings.test.ts`, `dashboard.test.tsx`); a schermo: Jira rallentato, Dario legge, Paola preme il comando → attesa, poi cruscotto pieno da solo |
+| R48 | **fatto** | Il messaggio d'attesa nomina chi sta leggendo («Dario Delegato sta già leggendo da Jira: …»). Dove non c'è ancora una lettura, chi ha già dato la sua credenziale non è più invitato a darla: «…premi «Leggi da Jira» per farla adesso.» | `packages/ui/src/DashboardView.tsx`, `messages.ts` (`otherReading`, `waitingForReading`) | test visti fallire; a schermo il nome di chi legge; il testo senza invito solo nei test (sulla scena la lettura c'era già) |
+| R49 | **fatto** | «Ore» si apre sul mese in corso (scelta di Giovanni); il mese chiuso è un passo indietro. Vale anche sul computer: la vista è la stessa | `packages/ui/src/HoursView.tsx` (`currentMonth`) | test visto fallire; a schermo: «dicembre 2026» all'apertura |
+| R50 | **fatto** | La colonna «Persona» ha la sua larghezza (200 px): su una pagina stretta la tabella scorre di lato e i nomi restano su una riga | `packages/ui/src/HoursView.tsx` (`PERSON_WIDTH`) | test visto fallire; a schermo a 800 px: «Marco Neri», «Anna Riva», intestazione intera |
+| R52 | **verificato e corretto** | Il difetto c'è, ma è nel testo, non nel dato: sul server i mesi elencati sono quelli che il lettore remoto non ha ancora pubblicato interi, e il mese in corso lo è sempre (`apps/server/src/remote-reading.ts:101`). Dopo la pubblicazione di dicembre resta solo «2026-12»; il «2026-10» della prova era un mese mai pubblicato. Il testo ora dice «Timesheet non completi sul server: … Li pubblica il lettore remoto del sistema aziendale, il mese in corso solo a mese chiuso.» | `packages/ui/src/messages.ts` (`serverForecast`, `serverGap` in `sayServerWords`) | test visto fallire; a schermo in «Commessa › Sintesi». Resta «…il cui timesheet non è ancora in NetSuite» nella riga delle ore stimate: è vero anche sul server, lasciato |
+| R53 | **fatto** | Non segnabili «per il cliente» le note che Octo scrive per sé (`_lettura.md`, `_meta.md`) e i file pubblicati dal sistema aziendale: tolti dall'elenco di «Evidenze», rifiutati dal server (`neverForClient`, `packages/domain/src/ingestion.ts`). Il registro ora dice la fonte di ogni file. Le letture del tracker restano segnabili. Visto a schermo: 9 file, nessuno di NetSuite; `PUT …/evidence/class` su un file di NetSuite → 404. Decisioni 80–81. |
+| R54 | **fatto** | Sul web la pagina di ritorno dice «Collegamento riuscito.» senza «chiudi questa scheda», e «Torna a Octo» porta a «Impostazioni» del progetto da cui si era partiti (`apps/server/src/return-page.ts`). Dove il server non serve il web (app sul computer) il testo resta quello di prima. Visto a schermo collegando il Brainy finto. Decisione 82. |
+| R55 | **verificato e corretto** | Il difetto c'è: il Brainy finto rifiuta un gruppo che non conosce e il rifiuto arrivava come «La lettura non è riuscita…», in cima alla sezione. Ora ha un codice suo (`space_refused`) e un testo che dice di controllare il gruppo, mostrato nel modulo sopra «Crea lo spazio e salva»; ciò che era scritto resta. Visto a schermo sulla scena. **Non verificato:** che cosa risponde il Brainy vero (escluso da questa sessione). Decisioni 83–84. |
+| R56 | **fatto** | Dopo «Leggi ora» una riga dice che cosa ha portato la lettura («Letto ora. Riunioni: 2 nuove o cambiate, 1 invariata · Documenti: …»); la collection di Galley è nominata («Legge i documenti della collection «Aurora» di Galley.»). Visto a schermo con il Galley finto (2 documenti); il conteggio delle riunioni solo nei test. Decisioni 85–86. |
+| R57 | **fatto** | Salvare senza coppie dice «Non c'è nessuna coppia da salvare», una coppia a metà dice quale riga completare; nessuno dei due chiama il server. «Claude propone le coppie, tu le approvi» si legge solo dove il comando c'è (non sul web). Visto a schermo. Il test è stato scritto prima ma non visto fallire. Decisione 87. |
+| R58 | **fatto** | Il tema scelto sul web resta nel browser e si ritrova al ricaricamento (`packages/ui/src/http-api.ts`, `preferences`/`savePreferences`). Visto a schermo: tema chiaro scelto, pagina ricaricata, ancora chiaro. Vale per quel browser, non segue la persona altrove (lo farà l'incremento 3). Decisione 88. |
+| R59 | **fatto** | «Oggi» non dice più «Jira: collegata ma mai letta» quando il cruscotto ha letto il tracker da Jira, e la riga in alto non la conta come «la meno recente … mai letta» (`sourceItems`, `packages/application/src/today.ts`). Visto sulla scena: prima della lettura del tracker il segnale c'è, dopo non c'è. Decisione 89. |
+| D9 | **fatto** (demo 128) | Il token resta in `sessionStorage`; una scheda nuova lo chiede alle schede aperte (`BroadcastChannel`, `packages/ui/src/web-sign-in.ts`), «Esci» e sessione finita si propagano a tutte; nulla sul disco. Ogni pagina del server arriva con una Content-Security-Policy (`apps/server/src/content-security.ts`). Demo 128: 14 controlli riusciti con due schede e un secondo profilo. **Non verificato:** con Entra vero (l'origine dell'autorità è nella policy, ma là non è provata); demo 126 e 127 non rilanciate sotto la nuova policy. Decisioni 90–92. |
+| D6 | **non fatto: manca un fatto** | Il web non ha (e non avrà) il campo; resta da far scrivere l'unità al lettore remoto. Ma la vista `dwsi.v_project` del sistema aziendale, com'è stata sondata il 09/11/2026 (`packages/connectors/test/support/fake-dwsi.ts:41–62`), non ha una colonna d'unità: codice, nome, project manager, cliente, stato, date, ore, commerciale. Non invento una colonna. Serve sapere da dove viene l'unità di un progetto (domanda aperta a fine sessione). Fino ad allora l'unità si scrive come oggi, con `PUT …/unit` dall'API (nessuna interfaccia). |
+| D10 | **fatto** (demo 129) | Una citazione riscontrata su un testo del progetto porta il suo file (`openablePath`, `packages/domain/src/answer.ts`) e il pannello offre «Apri la fonte» con l'invito a leggere il contesto; il testo tenuto senza file si legge da Postgres (`ProjectTexts.ofFile`); rotta `GET projects/:id/sources/original` e «Scarica l'originale» nel lettore. Difetto trovato dalla demo e corretto: i verbali si aprivano vuoti. Non verificato: scaricamento di un PDF/Word vero a schermo (solo test), desktop a schermo. Decisioni 93–95 |
+| Incr. 2, pezzo a | **fatto** (demo 130) | Misurato: sulla scena (progetto importato) `GET …/today` era vuoto. «Oggi» sul server prende mail e riunioni registrate dai testi di Postgres (`packages/application/src/kept-texts.ts`, `TodayDeps.mails`, `apps/server/src/today.ts`); la mail tiene in `meta` i campi che servono (`storedMailOf`). A schermo: «Rispondi a Marco Neri» e «Apri la mail». Non verificato: inviti e agenda a schermo, chiusura con modello vero, progetto grande. Decisioni 96–98. Restano del 2: lettura in coda con avanzamento, `dashboardCandidates`, stato personale su Postgres |
+| Incr. 2, pezzo b | **fatto** (demo 131) | Le letture chieste dal web vanno in coda e le fa il worker (`packages/application/src/requested-readings.ts`, `apps/server/src/requested.ts`, rotte in `app.ts`, `worker.ts`); l'adattatore HTTP aspetta l'esito e la pagina dice «Lettura in coda…» / «in corso…» (`ReadingWaitLine.tsx`). A schermo sulla scena: worker fermo → in coda; worker riacceso → letta. Demo 123 adattata (avvia anche il worker) e rilanciata verde. Non verificato: worker che cade a metà lettura sulla scena, tracker vero, «Leggi ora» di Brainy e Galley dai collegamenti (resta nella richiesta). Decisioni 99–102 |
