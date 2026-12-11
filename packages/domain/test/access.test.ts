@@ -26,6 +26,10 @@ describe('what a role allows on a shared project', () => {
     ])
   })
 
+  it('lets only the owner archive the project and bring it back', () => {
+    expect(ROLES.filter((role) => allows(role, 'project.archive'))).toEqual(['owner'])
+  })
+
   it('lets the BU manager see the project and nothing else', () => {
     expect(ACTIONS.filter((action) => allows('bu_manager', action))).toEqual(['project.see'])
   })

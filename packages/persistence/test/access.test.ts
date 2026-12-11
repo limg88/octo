@@ -78,6 +78,24 @@ describe('the adapters of access on Postgres', () => {
     expect(await projects.byIds([])).toEqual([])
   })
 
+  it('archives a project: still read by id, marked, and out of what the server works on', async () => {
+    await seedProject(database.db, { id: 'cirro', name: 'Cirro', codes: ['CIR-1'], owners: [] })
+    const projects = createPgSharedProjects(database.db)
+
+    expect(await projects.archive('cirro', true)).toBe(true)
+    expect(await projects.byIds(['cirro'])).toEqual([
+      { id: 'cirro', name: 'Cirro', codes: ['CIR-1'], bu: null, archived: true },
+    ])
+    expect((await projects.all()).map(({ id }) => id)).not.toContain('cirro')
+
+    expect(await projects.archive('cirro', false)).toBe(true)
+    expect(await projects.byIds(['cirro'])).toEqual([
+      { id: 'cirro', name: 'Cirro', codes: ['CIR-1'], bu: null },
+    ])
+    expect((await projects.all()).map(({ id }) => id)).toContain('cirro')
+    expect(await projects.archive('sparito', true)).toBe(false)
+  })
+
   it('writes the audit log, and the database refuses to change or empty it', async () => {
     const audit = createPgAuditLog(database.db)
     const at = new Date('2026-11-21T10:00:00Z')

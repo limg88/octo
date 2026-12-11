@@ -167,6 +167,25 @@ describe('a project made and brought in from a page', () => {
     expect(mails.map((mail) => mail.title)).toContain('Margine della fase due')
   })
 
+  it('is archived and brought back by its owner alone, and stays listed as archived', async () => {
+    const made = await call(PAOLA, 'POST', 'projects', { name: 'Nembo', codes: ['PRJ000911'] })
+    const id: string = made.body.id
+    await call(PAOLA, 'POST', `projects/${id}/delegations`, { delegate: LUCIA.email })
+
+    expect((await call(LUCIA, 'POST', `projects/${id}/archive`)).status).toBe(403)
+    const archived = await call(PAOLA, 'POST', `projects/${id}/archive`)
+    expect(archived.status).toBe(200)
+    expect(archived.body).toMatchObject({ id, name: 'Nembo', role: 'owner', archived: true })
+    const listed = await call(LUCIA, 'GET', 'projects')
+    expect(listed.body.find((project: { id: string }) => project.id === id)).toMatchObject({
+      archived: true,
+    })
+
+    const restored = await call(PAOLA, 'POST', `projects/${id}/restore`)
+    expect(restored.status).toBe(200)
+    expect(restored.body.archived).toBeUndefined()
+  })
+
   it('is brought in only by who configures it, and only from an archive it can read', async () => {
     const made = await call(PAOLA, 'POST', 'projects', { name: 'Strato', codes: ['PRJ000910'] })
     const id: string = made.body.id

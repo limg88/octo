@@ -23,19 +23,31 @@ export function createPgSharedProjects(db: OctoDatabase): SharedProjects {
   return {
     async byIds(ids) {
       if (ids.length === 0) return []
-      return db
+      const rows = await db
         .selectFrom('shared_project')
-        .select(['id', 'name', 'codes', 'bu'])
+        .select(['id', 'name', 'codes', 'bu', 'archived_at'])
         .where('id', 'in', [...ids])
         .orderBy('name')
         .execute()
+      return rows.map(({ archived_at, ...project }) =>
+        archived_at === null ? project : { ...project, archived: true },
+      )
     },
     all() {
       return db
         .selectFrom('shared_project')
         .select(['id', 'name', 'codes', 'bu'])
+        .where('archived_at', 'is', null)
         .orderBy('name')
         .execute()
+    },
+    async archive(projectId, archived) {
+      const changed = await db
+        .updateTable('shared_project')
+        .set({ archived_at: archived ? new Date() : null })
+        .where('id', '=', projectId)
+        .executeTakeFirst()
+      return changed.numUpdatedRows > 0n
     },
   }
 }

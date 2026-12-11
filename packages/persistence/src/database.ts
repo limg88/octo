@@ -12,6 +12,8 @@ export type Database = {
     /** The rules the PM wrote for the project, in the prompt of every run of the server engine. */
     rules: Generated<string>
     created_at: Generated<Date>
+    /** When its owner archived it; null: in use. */
+    archived_at: Date | null
   }
   /** Who manages a project code of the project in the company system, by address. */
   project_owner: { project_id: string; email: string; read_at: Generated<Date> }

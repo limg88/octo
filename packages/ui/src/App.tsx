@@ -22,6 +22,7 @@ import { type SystemNotify, systemNotify } from './notify.ts'
 import {
   AddProjectDialog,
   ManageProjectsDialog,
+  ManageSharedProjectsDialog,
   NewSharedProjectDialog,
 } from './ProjectDialogs.tsx'
 import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
@@ -84,6 +85,9 @@ const busyKey = (projectId: string, section: Section): string => `${projectId}/$
 /** What is open in each section of each project, as the address names it. */
 type Items = Readonly<Record<string, string | null>>
 
+/** The dialogs of the list of projects: of the computer, and of the server. */
+type Dialogs = 'add' | 'manage' | 'shared' | 'manageShared'
+
 export function App({
   api,
   notify = systemNotify,
@@ -101,7 +105,8 @@ export function App({
   /** The page above the projects, shown in place of a project. */
   const [overview, setOverview] = useState(false)
   const [assignment, setAssignment] = useState<Assignment>('unknown')
-  const [dialog, setDialog] = useState<'add' | 'manage' | 'shared' | null>(null)
+  const [dialog, setDialog] = useState<Dialogs | null>(null)
+  const [archived, setArchived] = useState<Project[]>([])
   const [backupNotes, setBackupNotes] = useState<string[]>([])
   /** The project just taken off the list, while it can still be put back with one click. */
   const [removed, setRemoved] = useState<Project | null>(null)
@@ -347,9 +352,37 @@ export function App({
     return () => window.removeEventListener('keydown', onKey)
   }, [projects])
 
-  function openDialog(next: 'add' | 'manage' | 'shared') {
+  function openDialog(next: Dialogs) {
     setError(null)
     setDialog(next)
+    if (next === 'manageShared') void loadArchived()
+  }
+
+  async function loadArchived() {
+    if (!api.archivedProjects) return
+    const archived = await api.archivedProjects()
+    if (!archived.ok) return setError(archived.code)
+    setArchived(archived.value)
+  }
+
+  /** On the server: the project goes off the list of everyone, and among the archived. */
+  async function archiveProject(project: Project) {
+    setError(null)
+    const result = await api.removeProject(project.id)
+    if (!result.ok) return setError(result.code)
+    const remaining = projects.filter((candidate) => candidate.id !== project.id)
+    setProjects(remaining)
+    if (project.id === selectedId) setSelectedId(remaining[0]?.id ?? null)
+    setArchived((previous) => [...previous, project])
+  }
+
+  async function restoreArchived(project: Project) {
+    setError(null)
+    const result = await api.restoreProject(project.id)
+    if (!result.ok) return setError(result.code)
+    setArchived((previous) => previous.filter((candidate) => candidate.id !== project.id))
+    setProjects((previous) => [...previous, result.value])
+    setSelectedId((current) => current ?? result.value.id)
   }
 
   function closeDialog() {
@@ -684,7 +717,7 @@ export function App({
                 onOverview: () => setOverview(true),
               }
             : canCreateShared
-              ? { onAdd: () => openDialog('shared') }
+              ? { onAdd: () => openDialog('shared'), onManage: () => openDialog('manageShared') }
               : {})}
         />
         {selected && !overview && (
@@ -849,6 +882,16 @@ export function App({
           error={error}
           onClose={closeDialog}
           onCreate={(name, codes, archive) => void createSharedProject(name, codes, archive)}
+        />
+      )}
+      {dialog === 'manageShared' && (
+        <ManageSharedProjectsDialog
+          projects={projects}
+          archived={archived}
+          error={error}
+          onClose={closeDialog}
+          onArchive={(project) => void archiveProject(project)}
+          onRestore={(project) => void restoreArchived(project)}
         />
       )}
       {dialog === 'manage' && (

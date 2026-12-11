@@ -272,6 +272,27 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: messages.addProject })).toBeNull()
   })
 
+  it('opens a project its owner brings back when no other project was open', async () => {
+    const shared = { ...aurora, folder: '', shared: true, role: 'owner' as const }
+    const { api } = fakeApi({
+      listProjects: async () => ok([]),
+      createSharedProject: vi.fn(),
+      archivedProjects: vi.fn(async () => ok([shared])),
+      restoreProject: vi.fn(async () => ok(shared)),
+    })
+    render(<App api={api} served={SERVED_BY_SERVER} />)
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: messages.manage.open }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: messages.manageShared.restoreOf('Aurora') }),
+    )
+    const dialog = screen.getByRole('dialog', { name: messages.manageShared.title })
+    fireEvent.click(within(dialog).getAllByRole('button', { name: messages.close })[0] as HTMLElement)
+
+    await waitFor(() => expect(screen.queryByText(messages.noSharedProjectBody)).toBeNull())
+    expect(screen.getByRole('button', { name: /Aurora/ })).toBeTruthy()
+  })
+
   it('leads a delegate too from a deliverable for the client to «Evidenze»', async () => {
     const shared = { ...aurora, folder: '', shared: true, role: 'delegate' as const }
     const kind = {

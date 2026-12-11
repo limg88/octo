@@ -89,7 +89,7 @@ export type AppDeps = {
   /** Who calls, from the token they sent; throws a `sign_in_*` DomainError for a token refused. */
   verify: (token: string) => Promise<Caller>
   policy: AccessPolicy
-  projects: Pick<SharedProjects, 'byIds'> & Partial<Pick<SharedProjects, 'all'>>
+  projects: Pick<SharedProjects, 'byIds'> & Partial<Pick<SharedProjects, 'all' | 'archive'>>
   /** Brings the zip of a folder sent from a page into a project; absent: not served. */
   importArchive?: (projectId: string, archive: Uint8Array) => Promise<ImportReport>
   /** Who administers the server; absent: nobody, and what only they may do is refused. */
@@ -436,6 +436,14 @@ function tokenOf(request: FastifyRequest): string {
  * action, the policy is asked, for the project the address names or for all of them. A handler
  * never decides who may do what.
  */
+/** The projects as their owners archive them; a server built without them does not archive. */
+const archivesOf = (
+  projects: Partial<Pick<SharedProjects, 'archive'>>,
+): Pick<SharedProjects, 'archive'> => {
+  if (!projects.archive) throw new DomainError('not_served')
+  return { archive: projects.archive }
+}
+
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: deps.logger
@@ -1627,6 +1635,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get(`${PROJECT}/delegations`, { config: { action: 'project.work' } }, (request) =>
     deps.company.delegations(pointOf(request).projectId),
   )
+
+  // Its owner takes a project off every list, and brings it back: nothing of it is deleted.
+  for (const [path, archived] of [
+    ['archive', true],
+    ['restore', false],
+  ] as const) {
+    app.post(`${PROJECT}/${path}`, { config: { action: 'project.archive' } }, async (request) => {
+      await archivesOf(deps.projects).archive(pointOf(request).projectId, archived)
+      return grantedProject(request)
+    })
+  }
 
   app.post(`${PROJECT}/delegations`, { config: { action: 'project.delegate' } }, (request) => {
     const { delegate } = sent(delegationSchema, request.body, 'delegation_invalid')

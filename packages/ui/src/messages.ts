@@ -623,6 +623,19 @@ export const messages = {
       'Se il progetto viene da Octo sul computer, comprimi la sua cartella e caricala qui: posta, riunioni, documenti e regole entrano nel progetto.',
     create: 'Crea il progetto',
   },
+  manageShared: {
+    title: 'I tuoi progetti sul server',
+    none: 'Non sei titolare di nessun progetto.',
+    archive: 'Archivia',
+    archiveOf: (name: string) => `Archivia ${name}`,
+    archivedTitle: 'Archiviati',
+    restore: 'Ripristina',
+    restoreOf: (name: string) => `Ripristina ${name}`,
+    confirmTitle: (name: string) => `Archiviare «${name}»?`,
+    confirmBody:
+      'Il progetto esce dall’elenco di tutti quelli che ci lavorano e il server smette di leggerne le fonti. Nulla viene cancellato: lo ripristini da qui quando vuoi.',
+    confirm: 'Archivia',
+  },
   manage: {
     open: 'Gestisci i progetti…',
     title: 'I tuoi progetti',

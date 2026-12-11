@@ -750,6 +750,8 @@ export type OctoApi = {
   delegations?(projectId: string): Promise<Result<Delegation[]>>
   delegate?(projectId: string, address: string): Promise<Result<Delegation[]>>
   takeBackDelegation?(projectId: string, address: string): Promise<Result<Delegation[]>>
+  /** Only on the server: the projects their owners archived, to bring them back. */
+  archivedProjects?(): Promise<Result<Project[]>>
   /** Only on the server: a project made with its codes, owned by who makes it. */
   createSharedProject?(name: string, codes: readonly string[]): Promise<Result<Project>>
   /** Only on the server: the zip of a project folder brought into a project. */

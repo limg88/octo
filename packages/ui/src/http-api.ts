@@ -45,6 +45,9 @@ export type ServerApi = Pick<
   | 'serves'
   | 'cancelSignIn'
   | 'listProjects'
+  | 'archivedProjects'
+  | 'removeProject'
+  | 'restoreProject'
   | 'todayView'
   | 'nextReading'
   | 'addOpenPoint'
@@ -434,6 +437,13 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     }
   }
 
+  async function projectsWhere(
+    wanted: (project: SharedProjectView) => boolean,
+  ): Promise<Result<Project[]>> {
+    const projects = await get<SharedProjectView[]>('/api/projects')
+    return projects.ok ? { ok: true, value: projects.value.filter(wanted).map(listed) } : projects
+  }
+
   const served: ServerApi = {
     serves: (_projectId, operation) => operation in served,
     async session() {
@@ -456,9 +466,16 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return { ok: true, value: NOBODY }
     },
     cancelSignIn: async () => ({ ok: true, value: null }),
-    async listProjects() {
-      const projects = await get<SharedProjectView[]>('/api/projects')
-      return projects.ok ? { ok: true, value: projects.value.map(listed) } : projects
+    // What its owner archived is off the list, and given apart to bring it back.
+    listProjects: () => projectsWhere((project) => project.archived !== true),
+    archivedProjects: () => projectsWhere((project) => project.archived === true),
+    async removeProject(projectId) {
+      const archived = await call('POST', `${of(projectId)}/archive`)
+      return archived.ok ? { ok: true, value: null } : archived
+    },
+    async restoreProject(projectId) {
+      const restored = await call<SharedProjectView>('POST', `${of(projectId)}/restore`)
+      return restored.ok ? { ok: true, value: listed(restored.value) } : restored
     },
     todayView: (projectId) => page(projectId, get(`${of(projectId)}/today`)),
     decideToday: (projectId, key, state, until) =>

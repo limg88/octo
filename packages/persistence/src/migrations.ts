@@ -447,6 +447,12 @@ const MIGRATIONS: Record<string, Migration> = {
         .execute()
     },
   },
+  // A project its owner archived: kept as it is, off every list and every reading of the server.
+  '0014_archived_projects': {
+    async up(db) {
+      await db.schema.alterTable('shared_project').addColumn('archived_at', 'timestamptz').execute()
+    },
+  },
 }
 
 /** What the migrator says of a step it ran once and no longer knows: one of a later version. */

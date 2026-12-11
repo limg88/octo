@@ -1173,8 +1173,10 @@ export interface AuditLog {
 export interface SharedProjects {
   /** The projects with these ids, by name; an id of no project gives nothing. */
   byIds(ids: readonly string[]): Promise<SharedProject[]>
-  /** Every project, by name: for what the server does by itself, never for a person. */
+  /** Every project not archived, by name: for what the server does by itself, never a person. */
   all(): Promise<SharedProject[]>
+  /** Archives a project, or brings it back; false: no such project. */
+  archive(projectId: string, archived: boolean): Promise<boolean>
 }
 
 /** The acquisitions of the shared projects and the register of what they published. */

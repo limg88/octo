@@ -126,6 +126,108 @@ export function NewSharedProjectDialog({ error, onClose, onCreate }: NewSharedPr
   )
 }
 
+type ManageSharedProps = {
+  /** The projects in use the person works on: only those they own can be archived. */
+  projects: Project[]
+  archived: Project[]
+  error: ErrorCode | null
+  onClose: () => void
+  onArchive: (project: Project) => void
+  onRestore: (project: Project) => void
+}
+
+/** The projects of the server a person owns: archived after asking, brought back at once. */
+export function ManageSharedProjectsDialog({
+  projects,
+  archived,
+  error,
+  onClose,
+  onArchive,
+  onRestore,
+}: ManageSharedProps) {
+  const [leaving, setLeaving] = useState<Project | null>(null)
+  const text = messages.manageShared
+  const owned = projects.filter((project) => project.role === 'owner')
+
+  if (leaving) {
+    return (
+      <Dialog
+        title={text.confirmTitle(leaving.name)}
+        error={error}
+        onClose={() => setLeaving(null)}
+      >
+        <p>{text.confirmBody}</p>
+        <footer className="dialog-footer">
+          <button type="button" onClick={() => setLeaving(null)}>
+            {messages.cancel}
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              onArchive(leaving)
+              setLeaving(null)
+            }}
+          >
+            {text.confirm}
+          </button>
+        </footer>
+      </Dialog>
+    )
+  }
+
+  return (
+    <Dialog title={text.title} error={error} onClose={onClose}>
+      {owned.length === 0 ? (
+        <p className="hint">{text.none}</p>
+      ) : (
+        <ul className="managed">
+          {owned.map((project) => (
+            <li key={project.id}>
+              <div>
+                <strong>{project.name}</strong>
+              </div>
+              <button
+                type="button"
+                aria-label={text.archiveOf(project.name)}
+                onClick={() => setLeaving(project)}
+              >
+                {text.archive}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {archived.length > 0 && (
+        <section className="dialog-choice" aria-label={text.archivedTitle}>
+          <h3>{text.archivedTitle}</h3>
+          <ul className="managed">
+            {archived.map((project) => (
+              <li key={project.id}>
+                <div>
+                  <strong>{project.name}</strong>
+                </div>
+                <button
+                  type="button"
+                  aria-label={text.restoreOf(project.name)}
+                  onClick={() => onRestore(project)}
+                >
+                  {text.restore}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <footer className="dialog-footer">
+        <button type="button" onClick={onClose}>
+          {messages.close}
+        </button>
+      </footer>
+    </Dialog>
+  )
+}
+
 type ManageProps = {
   projects: Project[]
   error: ErrorCode | null
