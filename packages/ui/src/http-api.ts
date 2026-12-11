@@ -146,6 +146,7 @@ export type ServerApi = Pick<
   | 'delegate'
   | 'takeBackDelegation'
   | 'nameUnit'
+  | 'projectUnits'
 >
 
 /** The page of the day as the server sends it: with the version each open point is at. */
@@ -721,6 +722,7 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     takeBackDelegation: (projectId, address) =>
       call('DELETE', `${of(projectId)}/delegations/${encodeURIComponent(address)}`),
     nameUnit: (projectId, unit) => call('PUT', `${of(projectId)}/unit`, { unit }),
+    projectUnits: () => get('/api/units'),
     // Until the server keeps them for the person, the preferences are of this browser: a
     // browser that keeps nothing (private pages, storage off) follows the system.
     async preferences() {

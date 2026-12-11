@@ -633,7 +633,7 @@ export const messages = {
     'Non hai un ruolo su nessun progetto condiviso. Un progetto compare qui quando ne sei project manager in NetSuite o quando ricevi una delega.',
   /** For who manages the model of the server and has no project to reach its page through. */
   noProjectEngineHint:
-    'Gestisci il modello di questo server: puoi sceglierlo da qui, anche senza progetti.',
+    'Gestisci il modello di questo server e le unità dei suoi progetti: puoi farlo da qui, anche senza progetti.',
   noProjectEngine: 'Apri «Modello del server»',
   noProjectBody:
     'Un progetto è una cartella del tuo computer. Aggiungine una per fare domande su ciò che contiene.',
@@ -2022,6 +2022,16 @@ export const messages = {
     placeholder: 'Per esempio: con il cliente si dà del lei.',
     save: 'Salva',
     saved: 'Salvate',
+  },
+  serverUnits: {
+    title: 'Unità dei progetti',
+    intro:
+      'Chi è responsabile di un’unità vede le cifre dei suoi progetti, non i loro documenti. Le scrive solo l’amministratore del server, per tutti i progetti; vuota: il progetto non è di nessuna unità.',
+    none: 'Il server non ha ancora progetti.',
+    label: 'Unità',
+    placeholder: 'Per esempio: Delivery Nord',
+    save: 'Salva',
+    saved: 'Salvata',
   },
   serverEngine: {
     title: 'Modello del server',

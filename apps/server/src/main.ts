@@ -5,6 +5,7 @@ import {
   createAccessPolicy,
   createCompany,
   createEngineSettings,
+  createServerAdmins,
   createIngestion,
   createTicketLedger,
 } from '@octo/application'
@@ -86,6 +87,7 @@ const app = buildApp({
   deliverables: sharedDeliverablesOf(db, config.dataFolder, config.budget, queue),
   advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections, sectionsWith),
   rules: createPgProjectRules(db),
+  admins: createServerAdmins(config.engine.admins),
   engine: createEngineSettings({
     store: createPgEngineSettings(db),
     catalog: config.engine.provider === null ? null : createChatClient(config.engine.provider),

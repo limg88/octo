@@ -2,9 +2,10 @@ import { type ReactNode, useEffect, useState } from 'react'
 import type { OctoApi } from './api.ts'
 import { messages } from './messages.ts'
 import { ServerEngineView } from './ServerEngineView.tsx'
+import { ServerUnitsView } from './ServerUnitsView.tsx'
 
 type Props = {
-  api: Pick<OctoApi, 'engineSettings' | 'saveEngineSettings'>
+  api: Pick<OctoApi, 'engineSettings' | 'saveEngineSettings' | 'projectUnits' | 'nameUnit'>
   /** What says there is no project: shown until the model of the server is opened. */
   children: (link: ReactNode) => ReactNode
 }
@@ -34,6 +35,7 @@ export function NoProjectEngine({ api, children }: Props) {
         <div className="server-settings">
           <p className="hint">{messages.serverSettingsParts.serverNote}</p>
           <ServerEngineView api={api} />
+          <ServerUnitsView api={api} />
         </div>
       </div>
     )

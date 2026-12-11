@@ -7,6 +7,7 @@ import {
   createAccessPolicy,
   createCompany,
   createIngestion,
+  createServerAdmins,
   type ServerReadings,
   type SharedAsk,
   type SharedDeliverables,
@@ -63,6 +64,8 @@ const BRUNO = {
   email: 'bruno@example.test',
   roles: ['Octo.Bu.Delivery Nord'],
 }
+/** The administrator of the server: no role in any project. */
+const ADA = { id: 'u-ada', name: 'Ada Admin', email: 'ada@example.test' }
 const KEY = randomBytes(24).toString('hex')
 const PERIOD = '2026-11'
 const FOLDER = '_octo/fonti/NetSuite'
@@ -103,7 +106,7 @@ describe('the company system on the server: owners, delegates, the unit and its 
       tenantId: TENANT,
       clientId: 'octo-test',
       person: PAOLA,
-      others: [LUCIA, BRUNO],
+      others: [LUCIA, BRUNO, ADA],
       api: API,
     })
     dwsi = await startFakeDwsi()
@@ -124,6 +127,7 @@ describe('the company system on the server: owners, delegates, the unit and its 
     })
     const audit = createPgAuditLog(database.db)
     app = buildApp({
+      admins: createServerAdmins([ADA.id]),
       verify: createAccessTokenVerifier({
         config: {
           authority: entra.authority,
@@ -461,7 +465,7 @@ describe('the company system on the server: owners, delegates, the unit and its 
   it('shows who is responsible for a unit the figures of its projects, and none of their documents', async () => {
     expect(await visibleTo(BRUNO)).toEqual([])
 
-    await call(PAOLA, 'PUT', 'projects/aurora/unit', { unit: 'Delivery Nord' })
+    await call(ADA, 'PUT', 'projects/aurora/unit', { unit: 'Delivery Nord' })
 
     expect((await call(BRUNO, 'GET', 'projects')).body).toMatchObject([
       { id: 'aurora', role: 'bu_manager' },
@@ -482,8 +486,28 @@ describe('the company system on the server: owners, delegates, the unit and its 
     expect((await call(BRUNO, 'GET', 'projects/aurora/sources?path=x')).status).toBe(403)
     expect((await call(BRUNO, 'PUT', 'projects/aurora/unit', { unit: 'Altra' })).status).toBe(403)
     // Of a unit that is not theirs, nothing.
-    await call(PAOLA, 'PUT', 'projects/aurora/unit', { unit: 'Delivery Sud' })
+    await call(ADA, 'PUT', 'projects/aurora/unit', { unit: 'Delivery Sud' })
     expect(await visibleTo(BRUNO)).toEqual([])
+  })
+
+  it('lets only the administrator of the server say and read the unit of a project', async () => {
+    // Not the owner: the unit decides who else sees the figures, it is not hers to choose.
+    expect((await call(PAOLA, 'PUT', 'projects/aurora/unit', { unit: 'Mia' })).status).toBe(403)
+    expect((await call(PAOLA, 'GET', 'units')).status).toBe(403)
+
+    const named = await call(ADA, 'PUT', 'projects/aurora/unit', { unit: '  Delivery Est ' })
+    expect(named).toMatchObject({ status: 200, body: { unit: 'Delivery Est' } })
+    // Every project of the server, also those the administrator has no role in.
+    const units = (await call(ADA, 'GET', 'units')).body
+    expect(units).toContainEqual({ id: 'aurora', name: 'Aurora', unit: 'Delivery Est' })
+    expect(units.map((project: { id: string }) => project.id)).toContain('borea')
+    expect((await call(ADA, 'PUT', 'projects/nessuno/unit', { unit: 'X' })).status).toBe(404)
+    await call(ADA, 'PUT', 'projects/aurora/unit', { unit: '' })
+    expect((await call(ADA, 'GET', 'units')).body).toContainEqual({
+      id: 'aurora',
+      name: 'Aurora',
+      unit: '',
+    })
   })
 
   it('lets a delegation fall when who gave it no longer owns the project', async () => {

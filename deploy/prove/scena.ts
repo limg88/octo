@@ -477,7 +477,7 @@ await as(
   `projects/${PROJECT.id}/delegations`,
   JSON.stringify({ delegate: DARIO.email }),
 )
-await as(PAOLA.email, 'PUT', `projects/${PROJECT.id}/unit`, JSON.stringify({ unit: UNIT }))
+await as(ADA.email, 'PUT', `projects/${PROJECT.id}/unit`, JSON.stringify({ unit: UNIT }))
 
 console.log(`\nScena pronta: ${origin}`)
 console.log('«Entra con l’utente aziendale», poi scegli la persona:')

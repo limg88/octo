@@ -14,6 +14,7 @@ import {
   type ReadingRequest,
   type RequestedReadings,
   type Risks,
+  type ServerAdmins,
   type ServerReadings,
   type SessionView,
   type SharedAsk,
@@ -87,7 +88,9 @@ export type AppDeps = {
   /** Who calls, from the token they sent; throws a `sign_in_*` DomainError for a token refused. */
   verify: (token: string) => Promise<Caller>
   policy: AccessPolicy
-  projects: Pick<SharedProjects, 'byIds'>
+  projects: Pick<SharedProjects, 'byIds'> & Partial<Pick<SharedProjects, 'all'>>
+  /** Who administers the server; absent: nobody, and what only they may do is refused. */
+  admins?: ServerAdmins
   today: TodayOnServer
   /** The other sections the server computes from the folder of a project; null: none yet. */
   sections?: SectionsOnServer
@@ -404,6 +407,7 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = {
   sign_in_failed: UNAUTHORIZED,
   sign_in_refused: FORBIDDEN,
   access_denied: FORBIDDEN,
+  project_not_found: NOT_FOUND,
   acquisition_not_found: NOT_FOUND,
   acquisition_incomplete: CONFLICT,
   conflict: CONFLICT,
@@ -1561,9 +1565,25 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return { rules }
   })
 
-  app.put(`${PROJECT}/unit`, { config: { action: 'project.configure' } }, async (request) => {
+  // The unit decides who else sees the figures of a project: the administrator of the server says
+  // it, of any project, without a role in it. Decision D6 of the end-to-end trial.
+  const administering = (request: FastifyRequest): void => {
+    if (!deps.admins?.isAdmin(callerOf(request).identity)) throw new DomainError('access_denied')
+  }
+  app.get(`${API}units`, { config: { signedIn: true } }, async (request) => {
+    administering(request)
+    if (!deps.projects.all) throw new DomainError('not_served')
+    const projects = await deps.projects.all()
+    return projects.map(({ id, name, bu }) => ({ id, name, unit: bu ?? '' }))
+  })
+  app.put(`${PROJECT}/unit`, { config: { signedIn: true } }, async (request) => {
+    administering(request)
+    const { projectId } = request.params as { projectId: string }
+    const [project] = await deps.projects.byIds([projectId])
+    if (!project) throw new DomainError('project_not_found')
+    const { id } = project
     const { unit } = sent(unitSchema, request.body, 'publication_invalid')
-    await deps.company.nameUnit(pointOf(request).projectId, unit)
+    await deps.company.nameUnit(id, unit)
     return { unit: unit.trim() }
   })
 

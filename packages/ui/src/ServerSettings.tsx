@@ -8,6 +8,7 @@ import { ServerEngineView } from './ServerEngineView.tsx'
 import { ServerEvidenceClassView } from './ServerEvidenceClassView.tsx'
 import { ServerSourcesView } from './ServerSourcesView.tsx'
 import { ServerTicketsView } from './ServerTicketsView.tsx'
+import { ServerUnitsView } from './ServerUnitsView.tsx'
 import { TeamSection } from './TeamSection.tsx'
 import { type ItemAt, useItemAt } from './use-item-at.ts'
 
@@ -103,6 +104,7 @@ export function ServerSettings({ api, project, ownAddress, at, onAt }: Props) {
       <>
         <p className="hint">{text.serverNote}</p>
         <ServerEngineView api={api} />
+        <ServerUnitsView api={api} />
       </>
     ),
   }

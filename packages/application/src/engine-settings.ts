@@ -5,6 +5,7 @@ import {
   type Identity,
   modelsNamed,
 } from '@octo/domain'
+import { createServerAdmins } from './server-admins.ts'
 
 /** Where the settings of the server engine are kept: one set, for the whole server. */
 export interface EngineSettingsStore {
@@ -64,9 +65,7 @@ function offers(listed: readonly string[], model: string): boolean {
 }
 
 export function createEngineSettings(deps: EngineSettingsDeps): EngineSettingsCase {
-  const admins = new Set(deps.admins.map((id) => id.trim().toLowerCase()).filter((id) => id !== ''))
-  const isAdmin = (person: Identity): boolean =>
-    person.id !== '' && admins.has(person.id.toLowerCase())
+  const { isAdmin } = createServerAdmins(deps.admins)
 
   async function served(): Promise<{ models: string[]; reachable: boolean }> {
     if (deps.catalog === null) return { models: [], reachable: false }
