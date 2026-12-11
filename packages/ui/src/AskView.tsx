@@ -12,7 +12,7 @@ import {
 } from '@octo/domain'
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { AnswerView } from './AnswerView.tsx'
-import type { ErrorCode, OctoApi } from './api.ts'
+import { type ErrorCode, type OctoApi, servedFor } from './api.ts'
 import { CitationPanel } from './CitationPanel.tsx'
 import { Consulted } from './Consulted.tsx'
 import type { Handoff } from './context.ts'
@@ -33,6 +33,7 @@ type AskApi = Pick<
   | 'onProgress'
   | 'attachToChat'
   | 'chatFiles'
+  | 'serves'
 >
 
 type Props = {
@@ -457,15 +458,18 @@ export function AskView({
                 <Glyph path="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
               </button>
             ) : (
-              <button
-                type="button"
-                className="composer-round"
-                aria-label={messages.askCancel}
-                title={messages.askCancel}
-                onClick={() => void api.cancelAsk(project.id)}
-              >
-                <Glyph path="M4.5 4.5h7v7h-7z" />
-              </button>
+              // Where stopping is not served, a command that does nothing is not shown.
+              servedFor(api, project.id, 'cancelAsk') && (
+                <button
+                  type="button"
+                  className="composer-round"
+                  aria-label={messages.askCancel}
+                  title={messages.askCancel}
+                  onClick={() => void api.cancelAsk(project.id)}
+                >
+                  <Glyph path="M4.5 4.5h7v7h-7z" />
+                </button>
+              )
             )}
           </div>
         </form>

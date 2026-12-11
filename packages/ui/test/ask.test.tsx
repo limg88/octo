@@ -246,6 +246,22 @@ describe('the conversation with a project', () => {
     expect(screen.getByText(chats.freshHint)).toBeTruthy()
   })
 
+  it('offers no way to stop where stopping is not served: the command would do nothing', async () => {
+    const api = askApi({
+      serves: (_projectId: string, operation: keyof OctoApi) => operation !== 'cancelAsk',
+      listQuestions: vi.fn(async () => ok([])),
+      ask: vi.fn(() => new Promise<Result<QuestionRecord>>(() => {})),
+    })
+    render(<AskView api={api} project={aurora} />)
+    fireEvent.change(screen.getByLabelText(messages.askPlaceholder), {
+      target: { value: 'Quando consegniamo?' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: messages.askSubmit }))
+    await waitFor(() => expect(screen.getByText(messages.wait.asking)).toBeTruthy())
+    expect(screen.queryByRole('button', { name: messages.askCancel })).toBeNull()
+    expect(api.cancelAsk).not.toHaveBeenCalled()
+  })
+
   const asked = (id: string, question: string, conversationId: string, at: string) => ({
     ...record,
     id,
