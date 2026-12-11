@@ -80,6 +80,7 @@ const advising = {
   advisor: engine.advisor,
   judge: engine.judge,
   reader: engine.reader,
+  glossary: engine.glossary,
   views: run.views,
 }
 const unadvised = await advice.recover()

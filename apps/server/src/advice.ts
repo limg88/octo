@@ -2,7 +2,10 @@ import {
   type AgentUsage,
   type Clock,
   createDashboardAdvice,
+  createGlossary,
   type DashboardRange,
+  type GlossaryAdvisor,
+  type GlossaryStore,
   type IdGenerator,
   type MeetingReader,
   type ModelRequest,
@@ -38,6 +41,8 @@ export type AdviceAsk =
   | { kind: 'risks.propose'; input: null }
   /** The recorded meetings not yet read, and what they did to the open points. */
   | { kind: 'today.close'; input: null }
+  /** The pairs the transcripts heard badly, left proposed in the glossary of the project. */
+  | { kind: 'glossary.propose'; input: null }
 
 export type SharedAdviceDeps = {
   requests: ModelRequests
@@ -52,6 +57,8 @@ export type SharedAdviceDeps = {
   projectFolder: (projectId: string) => string
   clock: Clock
   ids: IdGenerator
+  /** Where the glossary of a project is kept; absent: no pair is proposed here. */
+  glossaryStore?: GlossaryStore
   /** Told a failure of a run that is not an outcome of the model: ours to look at. */
   report?: (error: unknown) => void
 }
@@ -62,6 +69,8 @@ export type AdviceRunDeps = {
   judge: TodayJudge
   /** Who reads the recorded meetings; without, no day is closed. */
   reader?: Pick<MeetingReader, 'closing'>
+  /** Who proposes the pairs of the glossary; without, none is proposed. */
+  glossary?: GlossaryAdvisor
   views: RunViews
 }
 
@@ -153,6 +162,17 @@ export function createSharedAdvice(deps: SharedAdviceDeps): SharedAdvice {
         author: () => person.name || null,
       })
       const asked = request as ModelRequest & AdviceAsk
+      if (asked.kind === 'glossary.propose') {
+        const { glossary } = run
+        const store = deps.glossaryStore
+        if (!glossary || !store) throw new DomainError('not_served')
+        const proposing = createGlossary({
+          store,
+          advisor: { propose: (told) => glossary.propose(onView(told)) },
+        })
+        await proposing.propose(project)
+        return null
+      }
       if (asked.kind === 'today.close') {
         const { reader } = run
         if (!reader) throw new DomainError('not_served')

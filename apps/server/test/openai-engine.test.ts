@@ -135,7 +135,10 @@ describe('the engine of the server on an OpenAI-compatible API', () => {
         review: null,
       })
       const runner = openAiRunnerOf(openAiEngineOf(database.db, { apiKey: 'k', baseUrl: fake.url }))
-      const place = { projectId: 'aurora', reach: { role: 'owner' as const, destination: 'interna' as const } }
+      const place = {
+        projectId: 'aurora',
+        reach: { role: 'owner' as const, destination: 'interna' as const },
+      }
       await runner.ask({ projectFolder: '/x', question: 'Penali?', place })
       await createPgKeptDocuments(database.db, '').write('aurora', 'model.tiers', null)
       await runner.ask({ projectFolder: '/x', question: 'Penali?', place })

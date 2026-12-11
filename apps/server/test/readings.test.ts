@@ -30,6 +30,7 @@ import {
 import {
   createAccessTokenVerifier,
   createEnvelopeCipher,
+  createFsGlossaryStore,
   createFsRunViews,
   createFsSourceSettings,
 } from '@octo/infrastructure'
@@ -194,6 +195,7 @@ describe('the readings of the server, with nobody’s computer on', () => {
       sections,
       sectionsWith,
       projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
+      glossaryStore: createFsGlossaryStore(),
       clock: { now: () => new Date() },
       ids: { next: () => randomBytes(8).toString('hex') },
     })
@@ -618,6 +620,31 @@ describe('the readings of the server, with nobody’s computer on', () => {
     // Changes that arrive together are taken one at a time: none is lost.
     await Promise.all(['Uno', 'Due', 'Tre'].map((title) => call(PAOLA, 'POST', 'risks', { title })))
     expect((await call(PAOLA, 'GET', 'risks')).body.risks).toHaveLength(5)
+  })
+
+  it('proposes pairs for the glossary in line, and keeps them proposed, applied to nothing', async () => {
+    const asked = await call(LUCIA, 'POST', 'glossary/proposals')
+    expect(asked.status).toBe(202)
+    const run = {
+      advisor: {} as TrackerAdvisor,
+      judge: {} as TodayJudge,
+      views: createFsRunViews(join(dataFolder, 'viste')),
+      glossary: {
+        async propose(request: {
+          place?: { projectId: string }
+          onUsage?: (usage: typeof NO_TOKENS & { costUsd: number }) => void
+        }) {
+          expect(request.place?.projectId).toBe('aurora')
+          request.onUsage?.({ ...NO_TOKENS, costUsd: 0.01 })
+          return [{ heard: 'Boreal', right: 'Boreale' }]
+        },
+      },
+    }
+    await advice.run(inLine.shift() as never, run as never)
+
+    expect((await call(LUCIA, 'GET', `advice/${asked.body.id}`)).body.error).toBeNull()
+    const kept = await createFsGlossaryStore().load(projectFolderOf(dataFolder, 'aurora'))
+    expect(kept).toMatchObject({ entries: [], proposed: [{ heard: 'Boreal', right: 'Boreale' }] })
   })
 
   it('takes what a person says of their own page of the day, and refuses what is not that', async () => {

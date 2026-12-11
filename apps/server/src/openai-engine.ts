@@ -14,6 +14,7 @@ import {
   createChatClient,
   createOpenAiAgentRunner,
   createOpenAiDeliverableWriter,
+  createOpenAiGlossaryAdvisor,
   createOpenAiMeetingReader,
   createOpenAiTodayJudge,
   createOpenAiTrackerAdvisor,
@@ -113,6 +114,7 @@ export function openAiPortsOf(engine: OpenAiEngineDeps, calculator?: Calculator)
     judge: createOpenAiTodayJudge(engine),
     reader: createOpenAiMeetingReader(engine),
     advisor: createOpenAiTrackerAdvisor(engine),
+    glossary: createOpenAiGlossaryAdvisor(engine),
     writer: createOpenAiDeliverableWriter(engine),
   }
 }

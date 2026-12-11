@@ -141,6 +141,7 @@ export type ServerApi = Pick<
   | 'saveTeam'
   | 'glossary'
   | 'saveGlossary'
+  | 'proposeGlossary'
   | 'linkedSources'
   | 'linkService'
   | 'unlinkService'
@@ -742,6 +743,14 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     saveTeam: (projectId, team) => call('PUT', `${of(projectId)}/team`, team),
     glossary: (projectId) => get(`${of(projectId)}/glossary`),
     saveGlossary: (projectId, glossary) => call('PUT', `${of(projectId)}/glossary`, glossary),
+    // The model proposes in line; the glossary, with what it proposed, is read again after.
+    async proposeGlossary(projectId) {
+      const done = await advised<null>(
+        projectId,
+        call('POST', `${of(projectId)}/glossary/proposals`),
+      )
+      return done.ok ? served.glossary(projectId) : done
+    },
     feedingStatus: (projectId) => get(`${of(projectId)}/feeding`),
     fill: (projectId) => readNow(projectId, 'feeding'),
     onReadingState(listener) {

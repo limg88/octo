@@ -15,6 +15,7 @@ import type { UsageBudget } from '@octo/domain'
 import {
   createFsEvidenceContents,
   createFsEvidenceReader,
+  createFsGlossaryStore,
   createFsProjectProjection,
   createFsShippedCatalog,
   createWordRenderer,
@@ -122,6 +123,7 @@ export function sharedAdviceOf(
     sections,
     sectionsWith,
     projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
+    glossaryStore: createFsGlossaryStore(),
     clock: { now: () => new Date() },
     ids: { next: () => randomUUID() },
     report: (error) => console.error(error),

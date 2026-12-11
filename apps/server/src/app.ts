@@ -1062,6 +1062,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get(GLOSSARY, { config: { action: 'project.work' } }, async (request) =>
     people().glossary(await grantedProject(request)),
   )
+  // The pairs the model proposes wait in line; nothing is applied until somebody approves them.
+  app.post(`${GLOSSARY}/proposals`, { config: { action: 'project.work' } }, (request, reply) =>
+    adviseOn(request, reply, { kind: 'glossary.propose', input: null }),
+  )
   app.put(GLOSSARY, { config: { action: 'project.configure' } }, async (request) => {
     const glossary = parseGlossary(request.body)
     if (glossary === null) throw new DomainError('glossary_invalid')
