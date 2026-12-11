@@ -55,4 +55,14 @@ describe('the texts of Octo on a server', () => {
     expect(errorText('forecast_timesheet_not_set')).not.toMatch(/Indica/)
     expect(errorText('hours_sources_not_set')).toMatch(/server/)
   })
+
+  it('say who brings the timesheets there: the remote reader, not NetSuite read from a computer', () => {
+    sayServerWords()
+
+    const missing = messages.forecast.unreadMonths('2026-10, 2026-12')
+    expect(missing).toMatch(/^Timesheet non completi sul server: 2026-10, 2026-12\./)
+    expect(missing).toMatch(/lettore remoto/)
+    expect(missing).not.toMatch(/NetSuite|qui non c’è riuscito/)
+    expect(messages.forecast.gap.unread_months('PRJ000001', '2026-10')).not.toMatch(/NetSuite/)
+  })
 })

@@ -2521,6 +2521,22 @@ export function sayServerWords(): void {
   engineWords(errors)
   engineWords(progress)
   Object.assign(errors, serverErrors)
+  Object.assign(messages.forecast, serverForecast)
+  Object.assign(messages.forecast.gap, serverGap)
+}
+
+/**
+ * On a server the timesheets come from the remote reader of the company system, month by month:
+ * a month it has not brought whole yet is not a reading that failed here. The month that runs is
+ * always among them, since it is whole only once it is over.
+ */
+const serverForecast = {
+  unreadMonths: (months: string) =>
+    `Timesheet non completi sul server: ${months}. Li pubblica il lettore remoto del sistema aziendale, il mese in corso solo a mese chiuso. I numeri di questa pagina non li contano.`,
+}
+const serverGap = {
+  unread_months: (code: string, months: string) =>
+    `${code}: i timesheet di ${months} non sono ancora completi sul server, costi e avanzamento sono incompleti`,
 }
 
 /** What a server says where the desktop asks for a path: there the server reads by itself. */
