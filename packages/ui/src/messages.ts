@@ -254,6 +254,8 @@ export const messages = {
           ? '1 riunione registrata da leggere'
           : `${count} riunioni registrate da leggere`,
       neverClosed: 'Claude non ha ancora letto le riunioni di questo progetto',
+      nothingToRead: (days: number) =>
+        `Nessuna riunione registrata negli ultimi ${days} giorni da leggere`,
       closedAt: (when: string, model: string | null) =>
         model ? `Riunioni lette il ${when} (${model})` : `Riunioni lette il ${when}`,
       closeDay: 'Chiudi la giornata',

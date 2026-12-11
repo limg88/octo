@@ -5,6 +5,7 @@ import type {
   SessionView,
   TodayView as View,
 } from '@octo/application'
+import { CLOSING_WINDOW_DAYS } from '@octo/application'
 import {
   type BriefPoint,
   type DayMeeting,
@@ -551,6 +552,17 @@ describe('the brief of the open points', () => {
     )
     await waitFor(() => expect(api.evaluateToday).toHaveBeenCalledTimes(1))
     expect(api.closeToday).not.toHaveBeenCalled()
+  })
+
+  it('says there is nothing to read when no meeting of the last days waits, not that none was read', async () => {
+    const nothing = { unread: 0, key: '', at: null, model: null }
+    const { api } = todayApi(view({ points: brief(), closing: nothing }))
+    render(<TodayView api={api} project={aurora} canJudge onOpenSection={() => {}} />)
+    const region = await screen.findByRole('region', { name: text.points.title })
+    await waitFor(() =>
+      expect(region.textContent).toContain(text.points.nothingToRead(CLOSING_WINDOW_DAYS)),
+    )
+    expect(region.textContent).not.toContain(text.points.neverClosed)
   })
 
   it('reads no meeting without Claude, and says what a point waits for in words', async () => {

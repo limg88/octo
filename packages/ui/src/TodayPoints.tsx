@@ -1,4 +1,4 @@
-import type { TodayClosing } from '@octo/application'
+import { CLOSING_WINDOW_DAYS, type TodayClosing } from '@octo/application'
 import type { BriefPoint, OpenPoint, OpenPointChange, PointBrief } from '@octo/domain'
 import { type FormEvent, useState } from 'react'
 import type { OpenPointDraft } from './api.ts'
@@ -222,7 +222,11 @@ export function TodayPoints(props: Props) {
 
   const closingText = [
     ...(closing.unread > 0 ? [text.unread(closing.unread)] : []),
-    closing.at === null ? text.neverClosed : text.closedAt(dateTimeText(closing.at), closing.model),
+    closing.at !== null
+      ? text.closedAt(dateTimeText(closing.at), closing.model)
+      : closing.unread === 0
+        ? text.nothingToRead(CLOSING_WINDOW_DAYS)
+        : text.neverClosed,
   ].join(' · ')
   // The form takes the place of the command that opens it.
   const commands = (
