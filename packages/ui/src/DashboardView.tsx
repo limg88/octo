@@ -178,6 +178,8 @@ export function DashboardView({
       if (!result.ok) return setError(result.code)
       setSettings(result.value)
       if (result.value.exportPath === '') {
+        // Of a shared project the picture is the server's own reading: there is no file to choose.
+        if (!local) return
         const found = await api.dashboardCandidates(project.id)
         if (current && found.ok) setCandidates(found.value)
         return
@@ -197,7 +199,7 @@ export function DashboardView({
       current = false
       request.current += 1
     }
-  }, [api, project.id, loadView])
+  }, [api, project.id, loadView, local])
 
   // A periodic reading may have read the tracker again: the page follows it.
   const shownRange = useRef(range)

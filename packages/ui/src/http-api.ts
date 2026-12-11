@@ -586,6 +586,8 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return told.ok ? { ok: true, value: told.value.reading } : told
     },
     readTrackerHours: (projectId, period) => readNow(projectId, 'hours/readings', period),
+    // The true answer, not a stand-in: on the server the picture of the tracker is its own reading,
+    // and an import leaves the exports out (they repeat, as they were that day, tickets it keeps).
     dashboardCandidates: async () => ({ ok: true, value: { exports: [], histories: [] } }),
     dashboardSettings: (projectId) => get(`${of(projectId)}/dashboard/settings`),
     saveDashboardSettings: (projectId, settings) =>

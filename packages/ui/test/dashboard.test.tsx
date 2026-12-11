@@ -448,6 +448,16 @@ describe('dashboard', () => {
     expect(screen.queryByLabelText(text.exportPath)).toBeNull()
   })
 
+  it('asks no export of the folder on a shared project: the picture is the server’s reading', async () => {
+    const api = fakeApi({
+      dashboardSettings: vi.fn(async () => ok({ ...configured, exportPath: '' })),
+    })
+    render(<DashboardView api={api} project={project} now={now} local={false} />)
+
+    expect(await screen.findByRole('button', { name: /Leggi da/ })).toBeTruthy()
+    expect(api.dashboardCandidates).not.toHaveBeenCalled()
+  })
+
   it('waits for the reading somebody else started on the server, then shows what it read', async () => {
     const reading = vi
       .fn(async () => ok<{ by: string } | null>(null))
