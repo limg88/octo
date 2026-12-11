@@ -17,7 +17,8 @@
 // of the trial first (its mails, meetings and texts; the folder is only read), so that the desk
 // has real data to answer on. What its Jira, Azure DevOps and Confluence feeds read comes
 // with it, so that a credential can be given from «Impostazioni»: giving one reads the real system. Who signs in may set the models on «Modello del server».
-// Usage: node deploy/prove/brainy-galley.ts [--worker] [--fresh] [--import <folder>] [name of the project]
+// Usage: node deploy/prove/brainy-galley.ts [--worker] [--fresh] [--import <folder>] [--originals]
+//        [--entra <tenant>/<client>] [--owner <e-mail>] [name of the project]
 //        OCTO_PORT, OCTO_BRAINY_URL and OCTO_GALLEY_URL change the defaults below.
 import { type ChildProcess, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -29,6 +30,7 @@ import { importFolderInto, reportLines } from '../../apps/server/src/import-fold
 import { projectFolderOf } from '../../apps/server/src/today.ts'
 import { SETTINGS_FOLDER } from '../../packages/domain/src/extracted-document.ts'
 import { SERVER_FEEDS } from '../../packages/domain/src/server-readings.ts'
+import { createS3OriginalStore } from '../../packages/infrastructure/src/storage/s3-originals.ts'
 import { startFakeEntra } from '../../packages/infrastructure/test/support/fake-entra.ts'
 import {
   dropKeptDatabase,
@@ -68,12 +70,47 @@ const args = parseArgs({
     worker: { type: 'boolean', default: false },
     fresh: { type: 'boolean', default: false },
     import: { type: 'string' },
+    originals: { type: 'boolean', default: false },
+    entra: { type: 'string' },
+    owner: { type: 'string', multiple: true, default: [] },
   },
   allowPositionals: true,
 })
 const withWorker = args.values.worker
 const importedFolder = args.values.import
 const projectName = args.positionals[0] ?? 'Prova'
+
+/**
+ * `--originals`: the originals kept in the S3 storage of the tests (`docker compose up test-s3`),
+ * so that «Apri la fonte» gives the file. Only on this computer; the container keeps them in
+ * memory, so they go when it stops.
+ */
+const TEST_S3 = {
+  endpoint: 'http://127.0.0.1:5461',
+  region: 'us-east-1',
+  bucket: 'octo-prova',
+  accessKey: 'octo-test',
+  secretKey: 'octo-test-only',
+}
+const originalsAccess = args.values.originals ? TEST_S3 : null
+
+/**
+ * `--entra <tenant>/<client>`: the sign-in of the organization for real, with a registration
+ * that exposes the API `api://<client>` with the permission `octo.access` and sends a single page
+ * app back to this address. `--owner <e-mail>` makes who signs in an owner of the project.
+ */
+const realEntra = (() => {
+  if (args.values.entra === undefined) return null
+  const [tenant, client] = args.values.entra.split('/')
+  if (!tenant || !client) throw new Error('--entra needs <tenant>/<client>')
+  return {
+    authority: `https://login.microsoftonline.com/${tenant}/v2.0`,
+    tenant,
+    client,
+    audience: client,
+    scope: `api://${client}/octo.access`,
+  }
+})()
 
 const PROVIDER_VARIABLES = [
   'OCTO_LLM_BASE_URL',
@@ -159,12 +196,19 @@ if (!found) {
     owners: [PERSON.email],
   })
 }
+for (const email of args.values.owner ?? []) {
+  await database.db
+    .insertInto('project_owner')
+    .values({ project_id: PROJECT_ID, email })
+    .onConflict((conflict) => conflict.doNothing())
+    .execute()
+}
 if (importedFolder !== undefined) {
-  const report = await importFolderInto(database.db, {
-    project: PROJECT_ID,
-    folder: importedFolder,
-    dryRun: false,
-  })
+  const report = await importFolderInto(
+    database.db,
+    { project: PROJECT_ID, folder: importedFolder, dryRun: false },
+    originalsAccess === null ? null : createS3OriginalStore(originalsAccess),
+  )
   console.log(reportLines(report).slice(0, 5).join('\n'))
   const feeds = await bringFeedSettings(importedFolder, projectFolderOf(dataFolder, PROJECT_ID))
   console.log(`fonti del server configurate dalla cartella: ${feeds.join(', ') || 'nessuna'}`)
@@ -181,6 +225,17 @@ const shared = {
   OCTO_GALLEY_URL: process.env.OCTO_GALLEY_URL ?? DEFAULT_GALLEY,
   OCTO_PUBLIC_URL: origin,
   OCTO_LLM_MONTHLY_CAP_USD: TRIAL_CAP_USD,
+  // The server says in «Oggi» when the worker reads next: both must read the same line.
+  OCTO_READINGS_CRON: NO_SCHEDULED_READINGS,
+  ...(originalsAccess === null
+    ? {}
+    : {
+        OCTO_S3_URL: originalsAccess.endpoint,
+        OCTO_S3_BUCKET: originalsAccess.bucket,
+        OCTO_S3_REGION: originalsAccess.region,
+        OCTO_S3_ACCESS_KEY: originalsAccess.accessKey,
+        OCTO_S3_SECRET_KEY: originalsAccess.secretKey,
+      }),
 }
 const started = (entry: string, env: Record<string, string | undefined>): ChildProcess =>
   spawn(process.execPath, [root(entry)], {
@@ -189,11 +244,11 @@ const started = (entry: string, env: Record<string, string | undefined>): ChildP
   })
 
 const server = started('apps/server/src/main.ts', {
-  OCTO_ENTRA_AUTHORITY: entra.authority,
-  OCTO_ENTRA_TENANT_ID: TENANT,
-  OCTO_API_AUDIENCE: API.audience,
-  OCTO_WEB_CLIENT_ID: WEB_CLIENT,
-  OCTO_WEB_API_SCOPE: API.scope,
+  OCTO_ENTRA_AUTHORITY: realEntra?.authority ?? entra.authority,
+  OCTO_ENTRA_TENANT_ID: realEntra?.tenant ?? TENANT,
+  OCTO_API_AUDIENCE: realEntra?.audience ?? API.audience,
+  OCTO_WEB_CLIENT_ID: realEntra?.client ?? WEB_CLIENT,
+  OCTO_WEB_API_SCOPE: realEntra?.scope ?? API.scope,
   OCTO_WEB_FOLDER: root('apps/web/dist'),
   OCTO_HOST: '127.0.0.1',
   OCTO_PORT: String(port),
@@ -204,7 +259,6 @@ const server = started('apps/server/src/main.ts', {
 const worker = model
   ? started('apps/server/src/worker.ts', {
       ...model.env,
-      OCTO_READINGS_CRON: NO_SCHEDULED_READINGS,
     })
   : null
 const processes = worker ? [server, worker] : [server]
