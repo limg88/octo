@@ -59,6 +59,7 @@ import type { AdviceAsk, SharedAdvice } from './advice.ts'
 import type { WebSignInConfig } from './config.ts'
 import { loggedRequest } from './logging.ts'
 import type { ProjectPeople, TrackerNow } from './readings.ts'
+import { returnPage } from './return-page.ts'
 import type { SectionsOnServer, TodayOnServer } from './today.ts'
 
 type OwnToday = ReturnType<SectionsOnServer>['own']
@@ -205,14 +206,6 @@ const returnSchema = z.object({
   code: z.string().min(1).max(MAX_PATH_CHARS),
   state: z.string().min(1).max(MAX_PATH_CHARS),
 })
-/** What a person reads in the browser when a sign-in to a service comes back. */
-const BACK_TO_WEB = '<p><a href="/">Torna a Octo</a></p>'
-/** The page a service leads back to; with the way back to the web app, when this server serves it. */
-const returnPage = (words: string, web: boolean): string =>
-  `<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Octo</title><body style="font-family:system-ui;margin:3rem"><p>${words}</p>${web ? BACK_TO_WEB : ''}</body></html>`
-const LINK_DONE = 'Collegamento riuscito. Puoi chiudere questa scheda e tornare a Octo.'
-const LINK_FAILED =
-  'Il collegamento non è riuscito. Torna a Octo e riprova da «Impostazioni» del progetto.'
 /** Where the web app writes its places, and the page that opens them. */
 const WEB_PLACES = '/progetti/'
 const WEB_PAGE = 'index.html'
@@ -986,6 +979,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // address of sign-in handed to somebody else links nothing of theirs to who made it.
   const LINK_COOKIE = 'octo-link'
   const LINK_COOKIE_SECONDS = 600
+  /** Between the state and the project in the cookie: a character neither can hold. */
+  const LINK_FROM = '|'
   const cookieOf = (request: FastifyRequest, name: string): string | null => {
     for (const part of (request.headers.cookie ?? '').split(';')) {
       const [key, ...value] = part.trim().split('=')
@@ -1007,7 +1002,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const secure = overTls ? '; Secure' : ''
       void reply.header(
         'set-cookie',
-        `${LINK_COOKIE}-${service}=${encodeURIComponent(state)}; Max-Age=${LINK_COOKIE_SECONDS}; Path=/links; HttpOnly; SameSite=Lax${secure}`,
+        // With the state, the project it started from: the way back leads there.
+        `${LINK_COOKIE}-${service}=${encodeURIComponent(`${state}${LINK_FROM}${(await grantedProject(request)).id}`)}; Max-Age=${LINK_COOKIE_SECONDS}; Path=/links; HttpOnly; SameSite=Lax${secure}`,
       )
       return { url }
     },
@@ -1058,8 +1054,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get('/links/:service/callback', async (request, reply) => {
     const back = returnSchema.safeParse(request.query)
     const service = serviceOf(request)
-    const started = cookieOf(request, `${LINK_COOKIE}-${service}`)
-    const here = back.success && started !== null && decodeURIComponent(started) === back.data.state
+    const kept = cookieOf(request, `${LINK_COOKIE}-${service}`)
+    const [started = null, projectId = null] =
+      kept === null ? [] : decodeURIComponent(kept).split(LINK_FROM)
+    const here = back.success && started !== null && started === back.data.state
     void reply.header('set-cookie', `${LINK_COOKIE}-${service}=; Max-Age=0; Path=/links; HttpOnly`)
     const done =
       back.success && here
@@ -1074,7 +1072,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply
       .status(done ? OK : BAD_REQUEST)
       .type('text/html; charset=utf-8')
-      .send(returnPage(done ? LINK_DONE : LINK_FAILED, deps.webFolder !== null))
+      .send(returnPage({ done, web: deps.webFolder !== null, projectId }))
   })
 
   // The one thing Octo changes in a tracker beside creating tickets: the state of a ticket of the

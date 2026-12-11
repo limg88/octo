@@ -183,7 +183,8 @@ describe('Brainy for a shared project, through the server', () => {
       fetch(`${origin}/links/brainy/callback?code=${sent.code}&state=${state}`, {
         headers: cookie === null ? {} : { cookie },
       })
-    expect(started.cookie).toMatch(/^octo-link-brainy=.+/)
+    // The cookie keeps, with the state, the project the sign-in started from.
+    expect(decodeURIComponent(started.cookie ?? '')).toMatch(/^octo-link-brainy=.+\|aurora/)
 
     // A return with a state nobody was given is refused, and links nobody.
     expect((await back$('altro', started.cookie)).status).toBe(400)
