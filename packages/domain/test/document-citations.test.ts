@@ -7,6 +7,7 @@ import {
   citedSource,
   type DocumentCitation,
   documentSource,
+  openablePath,
   type ReadPassage,
   secondsOf,
   unverifiedCount,
@@ -47,6 +48,34 @@ describe('a citation of a document read through a tool', () => {
       name: 'Contratto Aurora',
       origin: CONTRACT.origin,
     })
+  })
+
+  it('says the file of the project its passage was read from, when it holds: that is what opens', () => {
+    const report: ReadPassage = { ...KICKOFF, path: '_octo/riunioni/2026-12-02_kickoff/report.md' }
+    const held = checkDocumentCitation(
+      cite({ document: 'rec-7', page: undefined, quote: 'Il collaudo parte il 12 gennaio' }),
+      [report],
+    )
+    expect(held).toMatchObject({ status: 'verified', file: report.path })
+    expect(openablePath(held)).toBe(report.path)
+    // One that does not hold opens nothing: its file may be one the run was kept from.
+    const not = checkDocumentCitation(
+      cite({ document: 'rec-7', page: undefined, quote: 'Il collaudo parte il 30 febbraio' }),
+      [report],
+    )
+    expect(not.status).toBe('quote_not_found')
+    expect(openablePath(not)).toBeNull()
+    // A file citation opens its file; a document read outside the project, nothing here.
+    expect(
+      openablePath({
+        n: 1,
+        path: 'wiki/stato.md',
+        quote: '',
+        status: 'verified',
+        modifiedAt: null,
+      }),
+    ).toBe('wiki/stato.md')
+    expect(openablePath(checkDocumentCitation(cite(), [CONTRACT]))).toBeNull()
   })
 
   it('carries the title and the date of the text it was checked on', () => {

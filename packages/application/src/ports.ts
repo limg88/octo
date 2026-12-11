@@ -419,6 +419,11 @@ export interface ProjectTexts {
   ): Promise<{ text: StoredText; passages: TextPassage[] } | null>
   /** The texts of a kind, the most recent first. */
   list(projectId: string, kind: TextKind, filter?: TextFilter): Promise<StoredText[]>
+  /** The texts read from a file of the folder, whole, each with its passages in their order. */
+  ofFile(
+    projectId: string,
+    path: string,
+  ): Promise<Array<{ text: StoredText; passages: TextPassage[] }>>
   /** Forgets the texts read from a file of the folder; how many there were. */
   removeByPath(projectId: string, path: string): Promise<number>
   /** Says who the texts of a file may be shown to; how many there were. */

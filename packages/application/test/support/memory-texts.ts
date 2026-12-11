@@ -67,6 +67,11 @@ export function createMemoryTexts(): ProjectTexts & { all(): Kept[] } {
         .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
         .slice(0, filter?.limit ?? 50)
     },
+    async ofFile(projectId, path) {
+      return ofProject(projectId)
+        .filter(({ text }) => text.path === path)
+        .map(({ text, passages }) => ({ text, passages }))
+    },
     async removeByPath(projectId, path) {
       let removed = 0
       for (const [at, entry] of kept) {

@@ -64,6 +64,7 @@ export function sharedAskOf(
       contentsFolder: (projectId) => contentsFolderOf(dataFolder, projectId),
     }),
     evidence: createFsEvidenceReader(),
+    texts: createPgProjectTexts(db),
     projectFolder,
     clock: { now: () => new Date() },
     ids: { next: () => randomUUID() },

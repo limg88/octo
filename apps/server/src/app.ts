@@ -823,6 +823,24 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     },
   )
 
+  // The file of a source as it was brought in, to keep a copy of: who works on the project may.
+  app.get(
+    `${API}projects/:projectId/sources/original`,
+    { config: { action: 'project.work' } },
+    async (request, reply) => {
+      const { path } = sent(sourceSchema, request.query, 'path_outside_project')
+      const found = await deps.ask.original(pointOf(request).projectId, path)
+      if (found === null) throw new DomainError('evidence_not_found')
+      return reply
+        .header('content-type', 'application/octet-stream')
+        .header(
+          'content-disposition',
+          `attachment; filename*=UTF-8''${encodeURIComponent(found.name)}`,
+        )
+        .send(Buffer.from(found.content))
+    },
+  )
+
   // The feeds the server reads by itself. Each person gives their own credential: it is checked
   // against the system, kept sealed, and never sent back.
   const FEEDS = `${API}projects/:projectId/feeds`

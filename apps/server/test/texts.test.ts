@@ -75,6 +75,29 @@ describe('the texts of the projects in Postgres', () => {
     ])
   })
 
+  it('gives the texts read from a file whole, in their order, to be read by a person', async () => {
+    const texts = createPgProjectTexts(database.db)
+    const report = {
+      ...text(),
+      kind: 'meeting' as const,
+      id: 'm-1',
+      title: 'Avvio',
+      path: 'r/report.md',
+    }
+    const second = { ...PAGE_4, part: 1, text: 'Seconda parte.' }
+    await texts.put('aurora', report, [second, { ...PAGE_4, text: 'Prima parte.' }])
+
+    const [read] = await texts.ofFile('aurora', 'r/report.md')
+    expect(read?.text.title).toBe('Avvio')
+    expect(read?.passages.map((passage) => passage.text)).toEqual([
+      'Prima parte.',
+      'Seconda parte.',
+    ])
+    expect(await texts.ofFile('borea', 'r/report.md')).toEqual([])
+    expect(await texts.ofFile('aurora', 'r/altro.md')).toEqual([])
+    await texts.removeByPath('aurora', 'r/report.md')
+  })
+
   it('gives a reading for the client only what is marked for the client', async () => {
     const texts = createPgProjectTexts(database.db)
     const client = { classes: ['cliente'] as const }

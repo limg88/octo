@@ -5,6 +5,7 @@ import {
   createHttpApi,
   createWebSignIn,
   SERVED_BY_SERVER,
+  saveFile,
   sayServerWords,
   type TabChannel,
   type WebSignInConfig,
@@ -50,6 +51,7 @@ async function start(): Promise<void> {
     fetch: (input, init) => window.fetch(input, init),
     open: (address) => window.open(address, '_blank', 'noopener'),
     kept: window.localStorage,
+    save: saveFile,
   })
   // Here every project is of the server: who evaluates is its model, and the texts say so.
   sayServerWords()

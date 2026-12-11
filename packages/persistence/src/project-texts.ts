@@ -228,6 +228,30 @@ export function createPgProjectTexts(db: OctoDatabase): ProjectTexts {
       return Number(changed.numUpdatedRows)
     },
 
+    async ofFile(projectId, path) {
+      const rows = await db
+        .selectFrom('project_text')
+        .selectAll()
+        .where('project_id', '=', projectId)
+        .where('path', '=', path)
+        .orderBy('kind')
+        .orderBy('id')
+        .execute()
+      const passages = await db
+        .selectFrom('project_passage')
+        .selectAll()
+        .where('project_id', '=', projectId)
+        .where('id', 'in', rows.map((row) => row.id).concat(''))
+        .orderBy('part')
+        .execute()
+      return rows.map((row) => ({
+        text: storedOf(row),
+        passages: passages
+          .filter((passage) => passage.kind === row.kind && passage.id === row.id)
+          .map(passageOf),
+      }))
+    },
+
     async files(projectId) {
       // A file read as more than one text (a report and its transcript) is named by the first.
       const rows = await db

@@ -6,6 +6,7 @@ import {
   type AskRequest,
   createSharedAsk,
   type RunDeps,
+  withRevisions,
 } from '../src/index.ts'
 
 const PAOLA = { id: 'u-paola', name: 'Paola Verdi' }
@@ -13,6 +14,8 @@ const BUDGET = { monthlyCapUsd: 1, reservationUsd: 0.4 }
 const QUOTE = 'La consegna del modulo ordini è fissata al 12 dicembre 2026.'
 const STATE = 'wiki/stato.md'
 const SECRET = '_octo/.riservato/compensi.md'
+const TITLED_TEXT = '_octo/riunioni/2026-12-03_verbale/report.md'
+const KEPT_TEXT = '_octo/riunioni/2026-12-02_avvio/report.md'
 const DRAFT: DraftAnswer = {
   text: 'Il 12 dicembre [1].',
   citations: [{ n: 1, path: STATE, quote: QUOTE }],
@@ -99,7 +102,35 @@ function setup() {
     },
     contents: {
       read: async (_project, sha256) =>
-        sha256 === 'sha-1' ? new TextEncoder().encode('testo di allora') : null,
+        sha256 === 'sha-1'
+          ? new TextEncoder().encode('testo di allora')
+          : sha256 === 'a'.repeat(64)
+            ? new TextEncoder().encode('il file com’è')
+            : null,
+    },
+    texts: {
+      ofFile: async (_project, path) =>
+        path === KEPT_TEXT || path === SECRET
+          ? [
+              {
+                text: { title: 'Avvio della fase due' } as never,
+                passages: [
+                  { part: 0, pages: null, seconds: null, text: 'Prima parte.' },
+                  { part: 1, pages: null, seconds: null, text: 'Seconda parte.' },
+                ],
+              },
+            ]
+          : path === TITLED_TEXT
+            ? [
+                {
+                  text: { title: 'Avvio della fase due' } as never,
+                  passages: [
+                    { part: 0, pages: null, seconds: null, text: '# Verbale' },
+                    { part: 1, pages: null, seconds: null, text: 'Seconda parte.' },
+                  ],
+                },
+              ]
+            : [],
     },
     evidence: {
       read: async (_folder, path): Promise<Evidence> =>
@@ -467,6 +498,18 @@ describe('«Chiedi» on a shared project', () => {
       current: null,
     })
     expect(await ask.source('aurora', 'manca.md', null)).toMatchObject({ text: null })
+    // A text the server keeps with no file beside it is read from what was kept of it.
+    expect(await ask.source('aurora', KEPT_TEXT, null)).toEqual({
+      text: '# Avvio della fase due\n\nPrima parte.\n\nSeconda parte.\n',
+      revision: null,
+      current: null,
+    })
+    // A text that opens with its own heading keeps it, and is given no second one.
+    expect((await ask.source('aurora', TITLED_TEXT, null)).text).toBe(
+      '# Verbale\n\nSeconda parte.\n',
+    )
+    // Never what is not a source, wherever it is kept.
+    expect(await ask.source('aurora', SECRET, null)).toMatchObject({ text: null })
     expect(await ask.source('aurora', STATE, 1)).toEqual({
       text: 'testo di allora',
       revision: 1,
@@ -607,5 +650,58 @@ describe('«Chiedi» on a shared project', () => {
 
     expect(asked.get(id)).toMatchObject({ status: 'done', record: { error: 'agent_cancelled' } })
     expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
+  })
+})
+
+describe('the original of a source of a shared project', () => {
+  const read = (found: { name: string; content: Uint8Array } | null) =>
+    found === null ? null : { name: found.name, text: new TextDecoder().decode(found.content) }
+
+  it('is the file the register holds, by its name, also asked from the text read out of it', async () => {
+    const { ask } = setup()
+    const whole = { name: 'stato.md', text: 'il file com’è' }
+    expect(read(await ask.original('aurora', STATE))).toEqual(whole)
+    expect(read(await ask.original('aurora', `_octo/testo/${STATE}.md`))).toEqual(whole)
+  })
+
+  it('is nothing for a file the register does not hold, or one that is never a source', async () => {
+    const { ask } = setup()
+    expect(await ask.original('aurora', 'wiki/non-esiste.md')).toBeNull()
+    expect(await ask.original('aurora', SECRET)).toBeNull()
+  })
+})
+
+describe('the revision a citation opens at', () => {
+  it('is that of the file a document was read from, as for a file cited by its path', () => {
+    const report = '_octo/riunioni/2026-12-02_kickoff/report.md'
+    const register = [{ id: 'e-9', path: report, sha256: 'c'.repeat(64), size: 1, revision: 2 }]
+    const answer = {
+      text: '',
+      missing: [],
+      markersWithoutCitation: [],
+      citations: [
+        {
+          kind: 'document' as const,
+          n: 1,
+          document: 'rec-7',
+          quote: 'q',
+          status: 'verified' as const,
+          modifiedAt: null,
+          file: report,
+        },
+        // Read outside the project: no file, nothing to open at a revision.
+        {
+          kind: 'document' as const,
+          n: 2,
+          document: 'doc-42',
+          quote: 'q',
+          status: 'verified' as const,
+          modifiedAt: null,
+        },
+      ],
+    }
+    const [inProject, outside] = withRevisions(answer, register).citations
+    expect(inProject).toMatchObject({ evidence: { id: 'e-9', revision: 2 } })
+    expect(outside).not.toHaveProperty('evidence')
   })
 })

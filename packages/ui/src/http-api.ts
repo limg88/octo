@@ -60,6 +60,7 @@ export type ServerApi = Pick<
   | 'onAskState'
   | 'onProgress'
   | 'readEvidence'
+  | 'openEvidence'
   | 'sourceAt'
   | 'deliverableCatalog'
   | 'listDeliverables'
@@ -171,6 +172,8 @@ export type HttpApiDeps = {
   pollMs?: number
   /** Opens an address of a tracker for the person: in a new page of the browser. */
   open?: (address: string) => void
+  /** Hands a file to the person to be saved; absent: nothing can be saved from here. */
+  save?: (name: string, file: Blob) => void
   /** What the browser keeps for this site between openings: the preferences of the app. */
   kept?: Pick<Storage, 'getItem' | 'setItem'>
 }
@@ -260,6 +263,24 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
   }
   const pointAt = (projectId: string, pointId: string): string =>
     `${of(projectId)}/open-points/${encodeURIComponent(pointId)}`
+
+  /** A file the server gives to be saved: its bytes, and its name as the server says it. */
+  async function download(
+    path: string,
+    nameless: string,
+  ): Promise<Result<{ name: string; file: Blob }>> {
+    const response = await send('GET', path)
+    if (!(response instanceof Response)) return response
+    if (!response.ok) {
+      const answer = (await response.json().catch(() => null)) as { error?: unknown } | null
+      return { ok: false, code: isDomainCode(answer?.error) ? answer.error : UNEXPECTED_ERROR }
+    }
+    const named = /filename\*=UTF-8''([^;]+)/.exec(
+      response.headers.get('content-disposition') ?? '',
+    )
+    const name = named?.[1] ? decodeURIComponent(named[1]) : nameless
+    return { ok: true, value: { name, file: await response.blob() } }
+  }
 
   const listening = new Set<(projectId: string, progress: AgentProgress) => void>()
   const SOURCES = (projectId: string, path: string, revision?: number): string =>
@@ -465,6 +486,15 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       listening.add(listener)
       return () => listening.delete(listener)
     },
+    // In a browser a source is not opened with a program of the computer: its file is saved.
+    async openEvidence(projectId, path) {
+      if (!deps.save) return { ok: false, code: 'not_served' }
+      const address = `${of(projectId)}/sources/original?path=${encodeURIComponent(path)}`
+      const found = await download(address, path.slice(path.lastIndexOf('/') + 1))
+      if (!found.ok) return found
+      deps.save(found.value.name, found.value.file)
+      return { ok: true, value: null }
+    },
     async readEvidence(projectId, path) {
       const source = await get<SourcePassage>(SOURCES(projectId, path))
       return source.ok ? { ok: true, value: source.value.text } : source
@@ -487,19 +517,8 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       const path = `${DELIVERABLES(projectId, deliverableId)}/revisions`
       return writtenOf(projectId, await call('POST', path, { request, expected }))
     },
-    async deliverableWord(projectId, deliverableId) {
-      const response = await send('GET', `${DELIVERABLES(projectId, deliverableId)}/word`)
-      if (!(response instanceof Response)) return response
-      if (!response.ok) {
-        const answer = (await response.json().catch(() => null)) as { error?: unknown } | null
-        return { ok: false, code: isDomainCode(answer?.error) ? answer.error : UNEXPECTED_ERROR }
-      }
-      const named = /filename\*=UTF-8''([^;]+)/.exec(
-        response.headers.get('content-disposition') ?? '',
-      )
-      const name = named?.[1] ? decodeURIComponent(named[1]) : WORD_FILE_NAME
-      return { ok: true, value: { name, file: await response.blob() } }
-    },
+    deliverableWord: (projectId, deliverableId) =>
+      download(`${DELIVERABLES(projectId, deliverableId)}/word`, WORD_FILE_NAME),
     async retryDeliverable(projectId, deliverableId) {
       const expected = versionOf(projectId, deliverableId)
       const path = `${DELIVERABLES(projectId, deliverableId)}/retry`

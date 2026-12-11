@@ -8,10 +8,12 @@ import {
   excludedFromRun,
   isUncitablePath,
   mayHaveSpent,
+  openablePath,
   type PassageOrigin,
   type QuestionRecord,
   type RegisteredEvidence,
   type Role,
+  sourcePathOf,
   type UsageBudget,
 } from '@octo/domain'
 import { createAskQuestion } from './ask-question.ts'
@@ -29,6 +31,7 @@ import type {
   EvidenceReader,
   IdGenerator,
   PendingQuestion,
+  ProjectTexts,
   RunQueue,
   RunViews,
   UsageRegister,
@@ -44,6 +47,8 @@ export type SharedAskDeps = {
   acquisitions: Pick<Acquisitions, 'register' | 'revision'>
   contents: Pick<EvidenceContents, 'read'>
   evidence: EvidenceReader
+  /** The texts the server keeps of a project; absent: only its files are read as sources. */
+  texts?: Pick<ProjectTexts, 'ofFile'>
   /** Where the folder of a shared project is on the server. */
   projectFolder: (projectId: string) => string
   clock: Clock
@@ -53,6 +58,9 @@ export type SharedAskDeps = {
   /** How often a run looks whether who asked wants it stopped; for the tests. */
   stopPollMs?: number
 }
+
+/** A file of a project as it was brought in: its name and its bytes. */
+export type SourceOriginal = { name: string; content: Uint8Array }
 
 /** How often a run looks whether who asked wants it stopped. */
 const STOP_POLL_MS = 1_000
@@ -96,6 +104,12 @@ export type SharedAsk = {
    */
   stop(projectId: string, personId: string, id: string): Promise<void>
   source(projectId: string, path: string, revision: number | null): Promise<SourcePassage>
+  /**
+   * The file of a source as the register holds it now, to keep a copy of: asked by its own path
+   * or by that of the text read out of it. Null when the register holds no such file, and for
+   * what is never a source.
+   */
+  original(projectId: string, path: string): Promise<SourceOriginal | null>
   /** Answers a question in line. It never throws for a run that failed: that is its outcome. */
   run(run: { projectId: string; questionId: string }, deps: RunDeps): Promise<void>
   /** Closes with a failure what a worker that stopped left without an outcome. */
@@ -113,7 +127,8 @@ export function withRevisions(answer: CheckedAnswer, register: readonly Register
   return {
     ...answer,
     citations: answer.citations.map((citation) => {
-      const path = citedPath(citation)
+      // A document the run read from a file of the project opens on that file, at its revision.
+      const path = openablePath(citation)
       const evidence = citation.status === 'verified' && path !== null ? known.get(path) : undefined
       return evidence
         ? { ...citation, evidence: { id: evidence.id, revision: evidence.revision } }
@@ -277,6 +292,23 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     return found
   }
 
+  /**
+   * A text the server keeps with no file beside it (read from a service, or brought as a text):
+   * what was kept of it, laid out to be read. Null when there is none, or it is never a source.
+   */
+  async function keptText(projectId: string, path: string): Promise<string | null> {
+    if (isUncitablePath(path) || !deps.texts) return null
+    const kept = await deps.texts.ofFile(projectId, path)
+    if (kept.length === 0) return null
+    return kept
+      .map(({ text, passages }) => {
+        const parts = passages.map((passage) => passage.text.trim())
+        // A text that opens with its own heading is not given a second one.
+        return (parts[0]?.startsWith('#') ? parts : [`# ${text.title}`, ...parts]).join('\n\n')
+      })
+      .join('\n\n')
+      .concat('\n')
+  }
   return {
     async ask(projectId, person, role, input) {
       const question = cleanQuestion(input.question)
@@ -330,7 +362,8 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     async source(projectId, path, revision) {
       if (revision === null) {
         const read = await deps.evidence.read(deps.projectFolder(projectId), path)
-        return { text: read.kind === 'found' ? read.text : null, revision: null, current: null }
+        const text = read.kind === 'found' ? read.text : await keptText(projectId, path)
+        return { text, revision: null, current: null }
       }
       // The same rule as for the file as it is now: what is never a source has no revision to
       // open either, whoever asks.
@@ -343,6 +376,21 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
         revision,
         current: at?.current ?? null,
       }
+    },
+
+    async original(projectId, path) {
+      // A text read out of a document stands for it: who asks for it wants the document.
+      const wanted = [sourcePathOf(path), path].filter(
+        (one): one is string => one !== null && !isUncitablePath(one),
+      )
+      const register = await deps.acquisitions.register(projectId)
+      const held = wanted
+        .map((one) => register.find((evidence) => evidence.path === one))
+        .find((evidence) => evidence !== undefined)
+      if (!held) return null
+      const content = await deps.contents.read(projectId, held.sha256)
+      const name = held.path.slice(held.path.lastIndexOf('/') + 1)
+      return content === null ? null : { name, content }
     },
 
     async run({ projectId, questionId }, run) {

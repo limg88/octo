@@ -2210,6 +2210,7 @@ export const messages = {
     loading: 'Apro la fonte…',
     unreadable: 'Non riesco a leggere questo file dentro Octo: aprilo con il sistema.',
     openWithSystem: 'Apri con il sistema',
+    noOriginal: 'Non sono riuscito ad aprire il file con il sistema.',
     quoteNotFound: 'La frase citata non è in questo testo: te lo mostro dall’inizio.',
     superseded: (read: number, now: number) =>
       `Stai leggendo la revisione ${read}, quella su cui è stata verificata la citazione. Il file è poi cambiato: ora è alla revisione ${now}.`,
@@ -2544,6 +2545,14 @@ export function sayServerWords(): void {
   Object.assign(errors, serverErrors)
   Object.assign(messages.forecast, serverForecast)
   Object.assign(messages.forecast.gap, serverGap)
+  Object.assign(messages.reader, serverReader)
+}
+
+/** In a browser the file of a source is saved, not opened by a program of the computer. */
+const serverReader = {
+  openWithSystem: 'Scarica l’originale',
+  unreadable: 'Non riesco a mostrare qui questo file: scarica l’originale.',
+  noOriginal: 'Di questa fonte il server tiene solo il testo: non c’è un originale da scaricare.',
 }
 
 /**

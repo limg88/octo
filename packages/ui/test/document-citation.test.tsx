@@ -51,6 +51,27 @@ describe('a citation of a document on the server', () => {
     expect(screen.queryByRole('button', { name: text.open })).toBeNull()
   })
 
+  it('opens the file of the project a document was read from, and invites to read its context', () => {
+    const report: CheckedCitation = {
+      kind: 'document',
+      n: 1,
+      document: 'riunione:2026-12-02',
+      name: 'Avvio della fase due',
+      quote: 'la penale è dello 0,5% per settimana',
+      status: 'verified',
+      modifiedAt: '2026-12-02T09:00:00.000Z',
+      file: '_octo/riunioni/2026-12-02_avvio-fase-due/report.md',
+    }
+    const onOpen = vi.fn(async () => ({ ok: true as const, value: null }))
+    render(<CitationPanel citations={[report]} selected={1} onSelect={() => {}} onOpen={onOpen} />)
+
+    expect(screen.getByText(text.foundNote)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: text.open }))
+    expect(onOpen).toHaveBeenCalledWith(report.file, report.quote)
+    // The file is where Octo keeps it, not a place the person knows: its path is not shown.
+    expect(screen.queryByText(text.path)).toBeNull()
+  })
+
   it('says a document that was not read, and offers nothing to open', () => {
     const unread: CheckedCitation = {
       ...verified,

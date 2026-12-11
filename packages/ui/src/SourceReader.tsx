@@ -33,6 +33,8 @@ export function SourceReader({ api, source, onClose }: Props) {
   const [content, setContent] = useState<string | null | undefined>(undefined)
   /** The revision the file is at now, when the one read is an earlier one. */
   const [newer, setNewer] = useState<number | null>(null)
+  /** True when the file itself was asked for and could not be given. */
+  const [noOriginal, setNoOriginal] = useState(false)
   const quoted = useRef<HTMLDivElement>(null)
   const revision = source.revision ?? null
 
@@ -57,6 +59,13 @@ export function SourceReader({ api, source, onClose }: Props) {
     }
   }, [api, source.projectId, source.path, revision])
 
+  /** The file itself, outside the reader: opened by the system, or saved from a browser. */
+  async function original() {
+    setNoOriginal(false)
+    const result = await api.openEvidence(source.projectId, source.path)
+    setNoOriginal(!result.ok)
+  }
+
   const blocks = content ? sourceBlocks(content) : []
   const at = source.quote === null ? -1 : quotedBlock(blocks, source.quote)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the sentence is brought in view when the text arrives.
@@ -67,7 +76,7 @@ export function SourceReader({ api, source, onClose }: Props) {
   return (
     <Dialog title={source.path} wide onClose={onClose}>
       <div className="actions">
-        <button type="button" onClick={() => void api.openEvidence(source.projectId, source.path)}>
+        <button type="button" onClick={() => void original()}>
           {text.openWithSystem}
         </button>
         {content && source.quote !== null && at < 0 && (
@@ -76,6 +85,11 @@ export function SourceReader({ api, source, onClose }: Props) {
           </span>
         )}
       </div>
+      {noOriginal && (
+        <p className="warning" role="alert">
+          {text.noOriginal}
+        </p>
+      )}
       {newer !== null && revision !== null && (
         <p className="hint" role="status">
           {text.superseded(revision, newer)}

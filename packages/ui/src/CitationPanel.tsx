@@ -1,4 +1,10 @@
-import { type CheckedCitation, citedPath, citedSource, isDocumentCitation } from '@octo/domain'
+import {
+  type CheckedCitation,
+  citedPath,
+  citedSource,
+  isDocumentCitation,
+  openablePath,
+} from '@octo/domain'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { citationTitle, documentKindOf, provenanceOf } from './answer-text.ts'
 import type { Result } from './api.ts'
@@ -132,12 +138,14 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
   const verified = citation.status === 'verified'
   const { origin } = citation
   const path = citedPath(citation)
+  /** What «Apri la fonte» opens: the file cited, or the one a document was read from. */
+  const opens = openablePath(citation)
   // Reading the context is asked only where the source can be opened from here.
   const advice = origin
     ? text.readForAnswer(origin.name)
     : !verified
       ? text.notFoundNote
-      : path === null
+      : opens === null
         ? null
         : text.foundNote
   const others = citations
@@ -215,12 +223,12 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
             <button type="button" onClick={() => window.open(origin.url, '_blank', 'noopener')}>
               {text.openIn(origin.name)}
             </button>
-          ) : path === null ? null : (
+          ) : opens === null ? null : (
             <BusyButton
               busy={opening}
               busyLabel={messages.wait.opening}
               disabled={CANNOT_OPEN.has(citation.status)}
-              onClick={() => path !== null && void open(path, citation.quote)}
+              onClick={() => void open(opens, citation.quote)}
             >
               {text.open}
             </BusyButton>
@@ -237,7 +245,7 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
             <button
               type="button"
               className="quiet"
-              onClick={() => path !== null && void open(path, citation.quote)}
+              onClick={() => opens !== null && void open(opens, citation.quote)}
             >
               {messages.wait.retry}
             </button>

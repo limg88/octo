@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { messages } from '../src/messages.ts'
 import { SourceReader } from '../src/SourceReader.tsx'
@@ -58,5 +58,24 @@ describe('a source read at the revision a citation was checked at', () => {
     render(<SourceReader api={api} source={{ ...source, revision: 1 }} onClose={() => undefined} />)
 
     expect(await screen.findByText(messages.reader.unreadable)).toBeTruthy()
+  })
+})
+
+describe('the original of a source, asked from its reader', () => {
+  it('says so when there is none to give, instead of doing nothing', async () => {
+    const api = {
+      ...apiOf(1),
+      openEvidence: vi.fn(async () => ({
+        ok: false as const,
+        code: 'evidence_not_found' as const,
+      })),
+    }
+    render(<SourceReader api={api} source={{ ...source, revision: 1 }} onClose={() => undefined} />)
+    await screen.findByText(/fissata al 12 dicembre 2026/)
+
+    fireEvent.click(screen.getByRole('button', { name: messages.reader.openWithSystem }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(messages.reader.noOriginal)
+    expect(api.openEvidence).toHaveBeenCalledWith('aurora', 'wiki/stato.md')
   })
 })

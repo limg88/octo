@@ -116,19 +116,16 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
     },
   }
 
+  const SIGNED = (person: { email: string }) => ({
+    token: () => entra.accessTokenOf(person.email),
+    start: async () => undefined,
+    complete: async () => null,
+    signOut: () => undefined,
+    adopt: async () => true,
+    onEnded: () => () => undefined,
+  })
   const pageOf = (person: { email: string }) =>
-    createHttpApi({
-      origin,
-      fetch,
-      signIn: {
-        token: () => entra.accessTokenOf(person.email),
-        start: async () => undefined,
-        complete: async () => null,
-        signOut: () => undefined,
-        adopt: async () => true,
-        onEnded: () => () => undefined,
-      },
-    })
+    createHttpApi({ origin, fetch, signIn: SIGNED(person) })
 
   async function publish(id: string, files: Record<string, string>) {
     await ingestion.open('aurora', id, { source: 'import', mode: 'partial' }, true)
@@ -240,6 +237,21 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
       evidence: { revision: 1 },
     })
     expect(steps).toContain(`aurora reading ${STATE}`)
+    // The original of the source is given to who works on the project, to keep a copy of.
+    const saved: Array<{ name: string; file: Blob }> = []
+    const saving = createHttpApi({
+      origin,
+      fetch,
+      signIn: SIGNED(PAOLA),
+      save: (name, file) => void saved.push({ name, file }),
+    })
+    expect(await saving.openEvidence('aurora', STATE)).toEqual({ ok: true, value: null })
+    expect(saved.map((one) => one.name)).toEqual(['stato.md'])
+    expect(await saved[0]?.file.text()).toContain(DELIVERY)
+    expect(await saving.openEvidence('aurora', 'wiki/non-esiste.md')).toEqual({
+      ok: false,
+      code: 'evidence_not_found',
+    })
     // The question is in the history of who asked, and of nobody else.
     expect(await page.listQuestions('aurora')).toMatchObject({ ok: true, value: [result.value] })
     expect(await pageOf(LUCIA).listQuestions('aurora')).toEqual({ ok: true, value: [] })

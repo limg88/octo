@@ -117,7 +117,17 @@ export type CheckedCitation = Citation & {
   origin?: PassageOrigin | undefined
   /** Only on a document the run read: its title, to show in place of its id. */
   name?: string | undefined
+  /** Only on a document the run read from a file of the project, when the quote holds: that file. */
+  file?: string | undefined
 }
+
+/**
+ * The file of the project a citation opens: the one it names, or the one its passage was read
+ * from; null for a document read outside the project, and for a document citation that does not
+ * hold.
+ */
+export const openablePath = (citation: CheckedCitation): string | null =>
+  citedPath(citation) ?? citation.file ?? null
 
 export type CheckedAnswer = {
   text: string
@@ -265,6 +275,7 @@ export function checkDocumentCitation(
   return {
     ...checked('verified'),
     ...(holding.origin ? { origin: holding.origin } : {}),
+    ...(holding.path ? { file: holding.path } : {}),
   }
 }
 
