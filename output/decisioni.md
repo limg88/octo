@@ -87,3 +87,12 @@ Piano: `output/piano-prova-end-to-end-octo-2026-12-11.md` §5.
 52. **Il delegato è mandato a «Evidenze» anche dall'avviso dei deliverable** (commit a parte): senza, D5 restava a metà.
 53. **Dei rilievi R47–R59 fatto solo R51**; gli altri hanno una voce nel piano con il motivo. R49, R53 e R58 li ho trattati come scelte tue e non li ho toccati.
 
+### D12 — la simulazione nel repository (commit `e5b53f3`, `407c0a3`)
+
+54. **Il fornitore finto che risponde sta fra i supporti dei test** (`packages/infrastructure/test/support/fake-provider.ts`), accanto all'accesso finto, e `deploy/sim/provider.ts` lo avvia soltanto. *Perché:* lì ha i suoi test e lo usano sia la simulazione con Docker sia la scena. *Scartata:* tenerlo dentro `deploy/`, dove nessun test lo raggiunge.
+55. **La simulazione dell'installazione ora risponde a «Chiedi»** (prima il fornitore finto rispondeva 503). La guida §20 dice che dietro non c'è un modello. *Scartata:* due fornitori finti, uno muto e uno che risponde.
+56. **La pagina dell'accesso finto elenca tutte le persone; senza pagina (nei test) resta la prima**, o quella chiesta con l'indirizzo. Nessun test esistente cambia.
+57. **Il progetto sintetico è un modulo che scrive i file** (`deploy/prove/aurora.ts`), non una cartella nel repository. *Perché:* la cartella contiene un `CLAUDE.md` di regole finte, che dentro il repository verrebbe letto come regola vera da chi ci lavora con Claude Code.
+58. **La scena riparte da zero a ogni avvio** (database tolto e cartella svuotata alla chiusura), a differenza di `deploy/prove/brainy-galley.ts` che tiene i dati. *Perché:* una prova ripetibile parte dagli stessi dati. *Scartata:* un'opzione per tenerli.
+59. **Cinque persone, come nella prova:** titolare, delegato, responsabile di unità, nessun ruolo, chi gestisce il modello senza progetti. La delega e l'unità la scena le dà all'avvio con le rotte del server, come farebbe la titolare.
+
