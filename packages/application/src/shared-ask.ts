@@ -31,6 +31,7 @@ import type {
   EvidenceContents,
   EvidenceReader,
   IdGenerator,
+  OriginalStore,
   PendingQuestion,
   ProjectTexts,
   RunQueue,
@@ -47,6 +48,8 @@ export type SharedAskDeps = {
   queue: RunQueue
   acquisitions: Pick<Acquisitions, 'register' | 'revision'>
   contents: Pick<EvidenceContents, 'read'>
+  /** The originals an import kept, where the register of the evidence has none; absent: none. */
+  originals?: Pick<OriginalStore, 'get'> | null
   evidence: EvidenceReader
   /** The texts the server keeps of a project; absent: only its files are read as sources. */
   texts?: Pick<ProjectTexts, 'ofFile'>
@@ -370,14 +373,20 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
       const wanted = [sourcePathOf(path), path].filter(
         (one): one is string => one !== null && !isUncitablePath(one),
       )
+      const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
       const register = await deps.acquisitions.register(projectId)
       const held = wanted
         .map((one) => register.find((evidence) => evidence.path === one))
         .find((evidence) => evidence !== undefined)
-      if (!held) return null
-      const content = await deps.contents.read(projectId, held.sha256)
-      const name = held.path.slice(held.path.lastIndexOf('/') + 1)
-      return content === null ? null : { name, content }
+      if (held) {
+        const content = await deps.contents.read(projectId, held.sha256)
+        return content === null ? null : { name: nameOf(held.path), content }
+      }
+      for (const one of wanted) {
+        const content = (await deps.originals?.get(projectId, one)) ?? null
+        if (content !== null) return { name: nameOf(one), content }
+      }
+      return null
     },
 
     async run({ projectId, questionId }, run) {

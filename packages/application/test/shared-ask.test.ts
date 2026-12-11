@@ -22,6 +22,8 @@ const DRAFT: DraftAnswer = {
   missing: [],
 }
 
+const IMPORTED = 'Documenti funzionali/Piano.docx'
+
 function setup() {
   const asked = new Map<string, AskedState>()
   const usage = new Map<string, { reserved: boolean; costUsd: number; model: string | null }>()
@@ -99,6 +101,10 @@ function setup() {
         if (path === SECRET) return { sha256: 'sha-1', current: 1 }
         return path === STATE && revision <= 3 ? { sha256: `sha-${revision}`, current: 3 } : null
       },
+    },
+    originals: {
+      get: async (projectId, id) =>
+        projectId === 'aurora' && id === IMPORTED ? new TextEncoder().encode('il documento') : null,
     },
     contents: {
       read: async (_project, sha256) =>
@@ -662,6 +668,13 @@ describe('the original of a source of a shared project', () => {
     const whole = { name: 'stato.md', text: 'il file com’è' }
     expect(read(await ask.original('aurora', STATE))).toEqual(whole)
     expect(read(await ask.original('aurora', `_octo/testo/${STATE}.md`))).toEqual(whole)
+  })
+
+  it('is the file the import kept in the storage of the originals, when the register has none', async () => {
+    const { ask } = setup()
+    const imported = { name: 'Piano.docx', text: 'il documento' }
+    expect(read(await ask.original('aurora', `_octo/testo/${IMPORTED}.md`))).toEqual(imported)
+    expect(read(await ask.original('aurora', IMPORTED))).toEqual(imported)
   })
 
   it('is nothing for a file the register does not hold, or one that is never a source', async () => {

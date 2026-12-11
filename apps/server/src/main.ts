@@ -92,7 +92,7 @@ const app = buildApp({
   today: (person, shared) => sections(person, shared).today(),
   sections,
   points,
-  ask: sharedAskOf(db, config.dataFolder, config.budget, queue),
+  ask: sharedAskOf(db, config.dataFolder, config.budget, queue, originals),
   deliverables: sharedDeliverablesOf(db, config.dataFolder, config.budget, queue),
   advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections, sectionsWith),
   rules: createPgProjectRules(db),

@@ -6,6 +6,7 @@ import {
   createSharedDeliverables,
   createSharedPoints,
   type MeetingReader,
+  type OriginalStore,
   type RunQueue,
   type SharedAsk,
   type SharedDeliverables,
@@ -53,9 +54,11 @@ export function sharedAskOf(
   dataFolder: string,
   budget: UsageBudget,
   queue: RunQueue,
+  originals: Pick<OriginalStore, 'get'> | null = null,
 ): SharedAsk {
   const projectFolder = (projectId: string) => projectFolderOf(dataFolder, projectId)
   return createSharedAsk({
+    originals,
     asked: createPgAskedQuestions(db),
     usage: createPgUsageRegister(db),
     budget,
