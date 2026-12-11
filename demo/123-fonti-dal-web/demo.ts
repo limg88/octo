@@ -20,6 +20,8 @@ import {
   seedProject,
 } from '../../packages/persistence/test/support/test-database.ts'
 
+/** What the page says on a server whose model nobody has chosen yet. */
+const NO_MODEL = 'Il modello del server non è ancora impostato.'
 const [work] = process.argv.slice(2)
 if (!work) throw new Error('usage: demo.ts <work folder>')
 
@@ -221,7 +223,11 @@ try {
     'il worker ha letto, senza errori',
     ((await fed.json()) as { error: string | null }).error === null,
   )
-  check('nessun errore a schermo', (await page.getByRole('alert').count()) === 0)
+  // The server of this demo has no model: the page says so, and that is not an error of the reading.
+  const errors = (await page.getByRole('alert').allInnerTexts()).filter(
+    (alert) => !alert.startsWith(NO_MODEL),
+  )
+  check('nessun errore a schermo', errors.length === 0, errors.join(' / '))
   await page.screenshot({ path: join(work, '5-oggi-leggi-ora.png'), fullPage: true })
 
   console.log(
