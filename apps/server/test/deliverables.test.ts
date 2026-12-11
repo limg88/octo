@@ -243,7 +243,8 @@ describe('the deliverables of a shared project, written by the worker and approv
 
     // Nothing of the project is classed for the client yet: the writing saw none of it.
     expect(seen[0]).toEqual({ state: false, costs: false, request: null })
-    expect(draft.version).toBe(2)
+    // Put in line, taken by the worker, written: three versions.
+    expect(draft.version).toBe(3)
     expect(draft.value.deliverable).toMatchObject({
       status: 'review',
       models: { write: 'claude-test' },
@@ -372,9 +373,37 @@ describe('the deliverables of a shared project, written by the worker and approv
     )
   })
 
+  it('writes again a writing that failed, and takes away one with no draft to keep', async () => {
+    const all = (await call(PAOLA, 'GET', 'projects/aurora/deliverables')).body as Shared[]
+    const failed = all.find((one) => one.value.deliverable.status === 'failed') as Shared
+    const path = `projects/aurora/deliverables/${failed.id}`
+    expect(failed.value.deliverable.line).toBeUndefined()
+
+    const again = await call(PAOLA, 'POST', `${path}/retry`, { expected: failed.version })
+    expect(again.status).toBe(202)
+    expect(again.body.value.deliverable).toMatchObject({ status: 'writing', line: 'queued' })
+    const failedAgain = await written(failed.id)
+    // Asked again, taken by the worker, broken again: three versions on.
+    expect(failedAgain.value.deliverable.status).toBe('failed')
+    expect(failedAgain.version).toBe(failed.version + 3)
+
+    expect((await call(MARCO, 'DELETE', path)).status).toBe(403)
+    const left = await call(PAOLA, 'DELETE', path)
+    expect(left.status).toBe(200)
+    expect((left.body as Shared[]).map((one) => one.id)).not.toContain(failed.id)
+    expect((await call(PAOLA, 'GET', path)).status).toBe(404)
+    // One with a draft is neither written again from nothing nor taken away.
+    const reviewed = all.find((one) => one.value.deliverable.status !== 'failed') as Shared
+    const kept = `projects/aurora/deliverables/${reviewed.id}`
+    expect((await call(PAOLA, 'DELETE', kept)).body).toEqual({ error: 'deliverable_not_ready' })
+    expect(
+      (await call(PAOLA, 'POST', `${kept}/retry`, { expected: reviewed.version })).body,
+    ).toEqual({ error: 'deliverable_not_ready' })
+  })
+
   it('counts every writing in the register of use, for who asked it', async () => {
     const usage = await database.db.selectFrom('llm_usage').selectAll().execute()
-    expect(usage).toHaveLength(4)
+    expect(usage).toHaveLength(5)
     expect(usage.every((row) => row.purpose === 'deliverable' && row.person_id === PAOLA.id)).toBe(
       true,
     )
@@ -383,9 +412,8 @@ describe('the deliverables of a shared project, written by the worker and approv
   })
 
   it('refuses a writing over the cap of the month, and anything to who has no role', async () => {
-    // Four writings were set aside at 0.4 each: one more fits under 2, the next does not.
+    // Five writings were counted at 0.4 each: under a cap of 2 the next does not fit.
     const one = { kindId: 'stato-avanzamento', inputs: { periodo: 'dicembre 2026' } }
-    expect((await call(PAOLA, 'POST', 'projects/aurora/deliverables', one)).status).toBe(202)
     expect(await call(PAOLA, 'POST', 'projects/aurora/deliverables', one)).toEqual({
       status: 429,
       body: { error: 'usage_cap_reached' },

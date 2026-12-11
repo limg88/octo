@@ -36,6 +36,10 @@ function server() {
         Object.assign(one, { status: 'review', version: one.version + 1 })
       return Response.json(shared(one))
     }
+    if (method === 'DELETE') {
+      kept.delete(one.id)
+      return Response.json([...kept.values()].map(shared))
+    }
     if (body.expected !== one.version) {
       return Response.json({ error: 'conflict', conflict: { id: one.id } }, { status: 409 })
     }
@@ -108,6 +112,31 @@ describe('the deliverables of a shared project, as the interface asks for them',
       value: { status: 'approved' },
     })
     expect(asked.find((one) => one.path.endsWith('/approval'))?.body).toEqual({ expected: 4 })
+  })
+
+  it('asks again a writing that failed saying the version read, and takes one away', async () => {
+    const { api, kept, asked } = server()
+    kept.set('d-1', { id: 'd-1', version: 4, status: 'failed', createdAt: '2026-11-20T09:00:00Z' })
+    await api.listDeliverables('aurora')
+
+    const again = await api.retryDeliverable?.('aurora', 'd-1')
+
+    // Followed like a first writing: what comes back is the draft, not the line.
+    expect(again).toMatchObject({ ok: true, value: { id: 'd-1', status: 'review' } })
+    expect(asked.find((one) => one.path.endsWith('/d-1/retry'))).toMatchObject({
+      method: 'POST',
+      body: { expected: 4 },
+    })
+
+    kept.set('d-9', { id: 'd-9', version: 1, status: 'failed', createdAt: '2026-11-20T09:00:00Z' })
+    expect(await api.removeDeliverable?.('aurora', 'd-9')).toEqual({ ok: true, value: null })
+    expect(kept.has('d-9')).toBe(false)
+    expect(await api.removeDeliverable?.('aurora', 'd-9')).toEqual({
+      ok: false,
+      code: 'deliverable_not_found',
+    })
+    expect(api.serves?.('aurora', 'retryDeliverable')).toBe(true)
+    expect(api.serves?.('aurora', 'removeDeliverable')).toBe(true)
   })
 
   it('fetches the Word file of an approved deliverable with the name the server gives it', async () => {

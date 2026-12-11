@@ -38,6 +38,9 @@ const DRAFT: DeliverableDraft = {
 
 function setup() {
   const records = new Map<string, Versioned<SharedDeliverable>>()
+  const sent: string[] = []
+  const settled: string[] = []
+  const released: string[] = []
   let next = 0
   const deliverables = createSharedDeliverables({
     shipped: { kinds: async () => KINDS } as never,
@@ -46,23 +49,33 @@ function setup() {
       write: async (
         _project: string,
         _kind: string,
-        { id, value }: { id: string; value: SharedDeliverable },
+        { id, value, expected }: { id: string; value: SharedDeliverable; expected: number },
         { author }: { author: typeof PAOLA },
       ) => {
-        const version = (records.get(id)?.version ?? 0) + 1
-        const written = { id, value, version, author, at: '2026-12-04T10:00:00.000Z' }
+        if ((records.get(id)?.version ?? 0) !== expected) return null
+        const written = { id, value, version: expected + 1, author, at: '2026-12-04T10:00:00.000Z' }
         records.set(id, written)
         return written
       },
+      remove: async (_project: string, _kind: string, id: string, expected: number) =>
+        records.get(id)?.version === expected && records.delete(id),
     } as never,
     usage: {
       reserve: async () => true,
-      settle: async () => {},
-      release: async () => {},
+      settle: async (id) => {
+        settled.push(id)
+      },
+      release: async (id) => {
+        released.push(id)
+      },
       spent: async () => 0,
     },
     budget: { monthlyCapUsd: 10, reservationUsd: 0.4 },
-    queue: { send: async () => {} },
+    queue: {
+      send: async ({ questionId }) => {
+        sent.push(questionId)
+      },
+    },
     acquisitions: {
       register: async () => [
         { id: 'e-1', path: STATE, sha256: 'a'.repeat(64), size: 10, revision: 3, class: 'cliente' },
@@ -145,7 +158,28 @@ function setup() {
     await deliverables.run({ projectId: 'aurora', questionId: id }, deps)
     return (await deliverables.get('aurora', id)).value.deliverable
   }
-  return { written, run, drafts, reviews, desks, places, deliverables, closed: () => viewClosed }
+  /** A worker that takes a writing and never ends it, as one that stopped half way. */
+  const taken = async (id: string): Promise<void> => {
+    const never = run({
+      writer: { ...run().writer, draft: () => new Promise<DeliverableDraft>(() => {}) },
+    })
+    void deliverables.run({ projectId: 'aurora', questionId: id }, never)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  return {
+    written,
+    run,
+    taken,
+    drafts,
+    reviews,
+    desks,
+    places,
+    deliverables,
+    sent,
+    settled,
+    released,
+    closed: () => viewClosed,
+  }
 }
 
 describe('a deliverable of a shared project that may ask Brainy and Galley', () => {
@@ -266,9 +300,11 @@ describe('a deliverable of a shared project that may ask Brainy and Galley', () 
       'owner',
       reviewed.id,
       'Più breve.',
-      2,
+      3,
     )
     expect(again.value.deliverable.status).toBe('writing')
+    await made.taken(first.id)
+    await made.taken(reviewed.id)
 
     expect(await made.deliverables.recover(['aurora'])).toBe(2)
 
@@ -284,5 +320,74 @@ describe('a deliverable of a shared project that may ask Brainy and Galley', () 
     expect((await made.deliverables.get('aurora', first.id)).value.deliverable.status).toBe(
       'failed',
     )
+  })
+
+  it('leaves in line at the start of a worker a writing no worker took yet, and writes it', async () => {
+    const made = setup()
+    const { id } = await made.deliverables.start('aurora', PAOLA, 'owner', {
+      kindId: 'sal',
+      inputs: {},
+    })
+    expect((await made.deliverables.get('aurora', id)).value.deliverable.line).toBe('queued')
+
+    expect(await made.deliverables.recover(['aurora'])).toBe(0)
+    await made.taken(id)
+    expect((await made.deliverables.get('aurora', id)).value.deliverable).toMatchObject({
+      status: 'writing',
+      line: 'running',
+    })
+  })
+
+  it('says nothing of the line once a writing has its outcome', async () => {
+    const made = setup()
+    const reviewed = await made.written('sal', made.run())
+    expect(reviewed.status).toBe('review')
+    expect(reviewed.line).toBeUndefined()
+  })
+
+  it('writes again, on request, a deliverable whose writing failed, and only such a one', async () => {
+    const made = setup()
+    const { id } = await made.deliverables.start('aurora', PAOLA, 'owner', {
+      kindId: 'sal',
+      inputs: {},
+    })
+    await made.taken(id)
+    await made.deliverables.recover(['aurora'])
+    const failed = await made.deliverables.get('aurora', id)
+    expect(failed.value.deliverable.status).toBe('failed')
+
+    const again = await made.deliverables.retry('aurora', PAOLA, 'owner', id, failed.version)
+
+    expect(again.value.deliverable).toMatchObject({ status: 'writing', line: 'queued' })
+    expect(again.value.asked.runId).not.toBe(failed.value.asked.runId)
+    expect(made.sent).toEqual([id, id])
+    const written = await made.written('sal', made.run())
+    await expect(
+      made.deliverables.retry('aurora', PAOLA, 'owner', written.id, 3),
+    ).rejects.toMatchObject({ code: 'deliverable_not_ready' })
+  })
+
+  it('takes away a deliverable with no draft, and counts what its run may have spent', async () => {
+    const made = setup()
+    const start = () =>
+      made.deliverables.start('aurora', PAOLA, 'owner', { kindId: 'sal', inputs: {} })
+    // Still in line: nothing was spent, and the share goes back.
+    const queued = await start()
+    await made.deliverables.remove('aurora', queued.id)
+    expect(made.released).toEqual([queued.value.asked.runId])
+    // Taken by a worker nobody hears of: counted as one that reached the model.
+    const running = await start()
+    await made.taken(running.id)
+    await made.deliverables.remove('aurora', running.id)
+    expect(made.settled).toEqual([running.value.asked.runId])
+    expect(await made.deliverables.list('aurora')).toEqual([])
+    await expect(made.deliverables.get('aurora', running.id)).rejects.toMatchObject({
+      code: 'deliverable_not_found',
+    })
+    // One with a draft to review is not taken away.
+    const reviewed = await made.written('sal', made.run())
+    await expect(made.deliverables.remove('aurora', reviewed.id)).rejects.toMatchObject({
+      code: 'deliverable_not_ready',
+    })
   })
 })

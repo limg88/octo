@@ -85,6 +85,17 @@ export function createPgSharedRecords(db: OctoDatabase): SharedRecords {
       })
     },
 
+    async remove(projectId, kind, id, expected) {
+      const gone = await db
+        .deleteFrom('shared_record')
+        .where('project_id', '=', projectId)
+        .where('kind', '=', kind)
+        .where('id', '=', id)
+        .where('version', '=', expected)
+        .executeTakeFirst()
+      return gone.numDeletedRows > 0n
+    },
+
     async note(projectId, kind, entry, by) {
       await remember(db, projectId, kind, entry, by)
     },

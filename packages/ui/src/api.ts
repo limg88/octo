@@ -369,6 +369,13 @@ export type OctoApi = {
    */
   deliverableWord?(projectId: string, deliverableId: string): Promise<Result<NamedFile>>
   /**
+   * On a server: asks again, as it was, a writing that failed, and follows it as a first one.
+   * On the computer a failed writing is asked again from its form.
+   */
+  retryDeliverable?(projectId: string, deliverableId: string): Promise<Result<Deliverable>>
+  /** On a server: takes away a deliverable with no draft to keep, failed or still being written. */
+  removeDeliverable?(projectId: string, deliverableId: string): Promise<Result<null>>
+  /**
    * Opens a source of the project. Inside the app a text is read in Octo, on the sentence quoted
    * when one is given; any other file, or the original on request, goes to the system.
    */

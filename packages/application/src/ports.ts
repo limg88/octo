@@ -1213,6 +1213,11 @@ export interface SharedRecords {
     record: { id: string; value: unknown; expected: number },
     by: { author: Author; at: Date; how: WritingKind; over: Author | null },
   ): Promise<Versioned<unknown> | null>
+  /**
+   * Takes a record away when it is still at `expected`; false when it is not, and then it is
+   * left. Its history stays: what was written is not unsaid.
+   */
+  remove(projectId: string, kind: SharedKind, id: string, expected: number): Promise<boolean>
   /** Adds a line to the history of a record without changing it: a choice that wrote nothing. */
   note(
     projectId: string,

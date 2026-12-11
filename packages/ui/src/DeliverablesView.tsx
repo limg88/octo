@@ -51,7 +51,11 @@ type Props = {
   active?: boolean
   /** Leads to where the evidence is marked for the client, when that is done from here. */
   onOpenEvidence?: () => void
+  /** How often a writing the server keeps is read again while it has no outcome. */
+  rereadMs?: number
 } & ItemAt
+
+const REREAD_MS = 3000
 
 /** Which step on a deliverable is running: the button that started it says so. */
 type Step = 'start' | 'revise' | 'approve'
@@ -84,6 +88,7 @@ export function DeliverablesView({
   onHandoffDone,
   active = true,
   onOpenEvidence,
+  rereadMs = REREAD_MS,
   at,
   onAt,
 }: Props) {
@@ -182,6 +187,33 @@ export function DeliverablesView({
     [project.id],
   )
 
+  // A writing the server keeps goes on whoever looks: asked by another page, or before a reload.
+  // While one has no outcome and nothing is followed from here, the list is read again.
+  const retry = servedFor(api, project.id, 'retryDeliverable') ? api.retryDeliverable : undefined
+  const remove = servedFor(api, project.id, 'removeDeliverable') ? api.removeDeliverable : undefined
+  const waiting = remove !== undefined && !busy && all.some((one) => one.status === 'writing')
+  useEffect(() => {
+    if (!waiting) return
+    const projectId = project.id
+    const timer = setInterval(() => {
+      void api.listDeliverables(projectId).then((result) => {
+        if (live.current === projectId && result.ok) setAll(result.value)
+      })
+    }, rereadMs)
+    return () => clearInterval(timer)
+  }, [waiting, api, project.id, rereadMs])
+
+  async function takeAway(deliverableId: string) {
+    if (!remove) return
+    const projectId = project.id
+    setError(null)
+    const result = await remove(projectId, deliverableId)
+    if (live.current !== projectId) return
+    if (!result.ok) return setError(result.code)
+    setAll((previous) => previous.filter((other) => other.id !== deliverableId))
+    setShown({ view: 'catalog' })
+  }
+
   /** The Word file of an approved deliverable is asked only of who serves it: the server. */
   const word = servedFor(api, project.id, 'deliverableWord') ? api.deliverableWord : undefined
   async function saveWord(deliverableId: string) {
@@ -255,7 +287,7 @@ export function DeliverablesView({
                 onClick={() => setShown({ view: 'one', id: deliverable.id })}
               >
                 <span className="list-row-text">{deliverable.title}</span>
-                <StatusMark status={deliverable.status} />
+                <StatusMark deliverable={deliverable} />
               </button>
             </li>
           ))}
@@ -357,6 +389,8 @@ export function DeliverablesView({
             }
             onApprove={() => void run('approve', () => api.approveDeliverable(project.id, one.id))}
             onWord={word ? () => void saveWord(one.id) : null}
+            onRetry={retry ? () => void run('start', () => retry(project.id, one.id)) : null}
+            onRemove={remove ? () => void takeAway(one.id) : null}
           />
         )}
       </div>
@@ -370,10 +404,17 @@ const CLIENT_EVIDENCE: EvidenceClass = 'cliente'
 const AUDIENCES: ReadonlyArray<DeliverableKind['audience']> = ['client', 'internal']
 
 /** The state of a deliverable as a mark: amber while it waits for the PM, green once approved. */
-function StatusMark({ status }: { status: Deliverable['status'] }) {
+function StatusMark({ deliverable }: { deliverable: Deliverable }) {
+  const { status } = deliverable
   const tone = status === 'review' ? ' status-warning' : status === 'approved' ? ' status-ok' : ''
-  return <span className={`status${tone}`}>{messages.deliverableStatus[status]}</span>
+  return <span className={`status${tone}`}>{statusText(deliverable)}</span>
 }
+
+/** A writing the server has not given to a worker yet is in line, not being written. */
+const statusText = ({ status, line }: Deliverable): string =>
+  status === 'writing' && line === 'queued'
+    ? messages.deliverableQueued
+    : messages.deliverableStatus[status]
 
 function Catalog({
   catalog,
@@ -659,6 +700,8 @@ function Review({
   onRevise,
   onApprove,
   onWord,
+  onRetry,
+  onRemove,
 }: {
   deliverable: Deliverable
   kind: DeliverableKind | undefined
@@ -666,12 +709,20 @@ function Review({
   onOpen: OpenSource
   /** Saves the Word file the server keeps of the approved text; null where there is none to ask. */
   onWord: (() => void) | null
+  /** Asks again a writing that failed; null where a failed writing is asked again from its form. */
+  onRetry: (() => void) | null
+  /** Takes away a deliverable with no draft to keep; null where that is not served. */
+  onRemove: (() => void) | null
   onRevise: (request: string) => void
   onApprove: () => void
 }) {
   const busy = step !== null
   const lastFailed = deliverable.rounds.at(-1)?.error ?? null
   const inReview = deliverable.status === 'review'
+  const failed = deliverable.status === 'failed'
+  // Only what has no draft to lose is taken away: a failed writing, or one with no outcome yet.
+  const removable = onRemove !== null && (failed || deliverable.status === 'writing')
+  const [removing, setRemoving] = useState<string | null>(null)
   // What the PM marked as seen holds for the draft it was marked on: a new draft starts unmarked.
   const round = `${deliverable.id}:${deliverable.rounds.length}`
   const [seen, setSeen] = useState<{ round: string; keys: readonly string[] }>({ round, keys: [] })
@@ -787,7 +838,7 @@ function Review({
       <div>
         <div className="review-head">
           <h3>{deliverable.title}</h3>
-          <StatusMark status={deliverable.status} />
+          <StatusMark deliverable={deliverable} />
         </div>
         <p className="hint">
           {[
@@ -805,11 +856,52 @@ function Review({
           ].join(' · ')}
         </p>
       </div>
-      {deliverable.status === 'failed' && (
+      {failed && (
         <p className="warning" role="alert">
           {messages.deliverableFailed} {lastFailed && errorText(lastFailed)}
         </p>
       )}
+      {deliverable.status === 'writing' && deliverable.line === 'queued' && (
+        <p className="hint" role="status">
+          {messages.deliverableQueuedHint}
+        </p>
+      )}
+      {((failed && onRetry) || removable) &&
+        (removing === deliverable.id ? (
+          <p className="actions" role="alert">
+            <span>{messages.deliverableRemoveConfirm(deliverable.title)}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setRemoving(null)
+                onRemove?.()
+              }}
+            >
+              {messages.deliverableRemoveYes}
+            </button>
+            <button type="button" className="quiet" onClick={() => setRemoving(null)}>
+              {messages.cancel}
+            </button>
+          </p>
+        ) : (
+          <p className="actions">
+            {failed && onRetry && (
+              <button type="button" disabled={busy} onClick={onRetry}>
+                {messages.deliverableRetry}
+              </button>
+            )}
+            {removable && (
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy}
+                onClick={() => setRemoving(deliverable.id)}
+              >
+                {messages.deliverableRemove}
+              </button>
+            )}
+          </p>
+        ))}
       {inReview && lastFailed && (
         <p className="warning" role="alert">
           {messages.deliverableLastChangeFailed} {errorText(lastFailed)}
@@ -1018,9 +1110,9 @@ function registerColumns(titleOf: (kindId: string) => string): DataColumn<Delive
       key: 'status',
       label: status ?? '',
       width: '130px',
-      cell: (deliverable) => <StatusMark status={deliverable.status} />,
-      sort: (deliverable) => messages.deliverableStatus[deliverable.status],
-      text: (deliverable) => messages.deliverableStatus[deliverable.status],
+      cell: (deliverable) => <StatusMark deliverable={deliverable} />,
+      sort: statusText,
+      text: statusText,
     },
     minutes('draft', draft, (deliverable) => costOf(deliverable).draftMinutes),
     minutes('review', review, (deliverable) => costOf(deliverable).reviewMinutes),

@@ -1345,6 +1345,34 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     },
   )
 
+  // A writing that failed is asked again as it was; one with no draft to keep can be taken away.
+  app.post(
+    `${DELIVERABLES}/:deliverableId/retry`,
+    { config: { action: 'project.work' } },
+    async (request, reply) => {
+      const { projectId, deliverableId } = deliverableOf(request)
+      const { expected } = sent(approvalSchema, request.body, INVALID_DELIVERABLE)
+      const queued = await deps.deliverables.retry(
+        projectId,
+        authorOf(request),
+        roleOf(request),
+        deliverableId,
+        expected,
+      )
+      return reply.status(ACCEPTED).send(queued)
+    },
+  )
+
+  app.delete(
+    `${DELIVERABLES}/:deliverableId`,
+    { config: { action: 'project.work' } },
+    async (request) => {
+      const { projectId, deliverableId } = deliverableOf(request)
+      await deps.deliverables.remove(projectId, deliverableId)
+      return deps.deliverables.list(projectId)
+    },
+  )
+
   app.get(
     `${DELIVERABLES}/:deliverableId/word`,
     { config: { action: 'project.work' } },

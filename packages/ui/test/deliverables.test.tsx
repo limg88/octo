@@ -376,6 +376,84 @@ describe('DeliverablesView', () => {
     expect(screen.queryByRole('button', { name: messages.deliverableWord })).toBeNull()
   })
 
+  it('offers to write again or take away a writing that failed, where the server keeps it', async () => {
+    const failed: Deliverable = {
+      ...review,
+      id: 'd-failed',
+      title: 'Verbale rotto',
+      status: 'failed',
+      draft: null,
+      redTeam: null,
+    }
+    const retry = vi.fn(async () => ok(review))
+    const remove = vi.fn(async () => ok(null))
+    const open = async (kept: boolean) => {
+      cleanup()
+      const { api } = fakeApi({ listDeliverables: vi.fn(async () => ok([failed])) })
+      const served = kept
+        ? ({ ...api, retryDeliverable: retry, removeDeliverable: remove } as OctoApi)
+        : api
+      render(<DeliverablesView api={served} project={project} />)
+      fireEvent.click(await screen.findByRole('button', { name: /Verbale rotto/ }))
+      await screen.findByText(new RegExp(messages.deliverableFailed))
+    }
+    await open(true)
+    fireEvent.click(screen.getByRole('button', { name: messages.deliverableRetry }))
+    await waitFor(() => expect(retry).toHaveBeenCalledWith('p-1', 'd-failed'))
+    // What comes back takes its place: here, a draft to review.
+    await screen.findByRole('button', { name: messages.deliverableApprove })
+
+    // Taking away asks first, and can be left.
+    await open(true)
+    fireEvent.click(screen.getByRole('button', { name: messages.deliverableRemove }))
+    fireEvent.click(screen.getByRole('button', { name: messages.cancel }))
+    expect(remove).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: messages.deliverableRemove }))
+    fireEvent.click(screen.getByRole('button', { name: messages.deliverableRemoveYes }))
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('p-1', 'd-failed'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Verbale rotto/ })).toBeNull())
+
+    // On a computer neither is served: the folder of the project is where a file is removed.
+    await open(false)
+    expect(screen.queryByRole('button', { name: messages.deliverableRetry })).toBeNull()
+    expect(screen.queryByRole('button', { name: messages.deliverableRemove })).toBeNull()
+  })
+
+  it('says a writing kept by the server is in line, and reads it again until its outcome', async () => {
+    const queued: Deliverable = {
+      ...review,
+      status: 'writing',
+      line: 'queued',
+      draft: null,
+      redTeam: null,
+    }
+    const list = vi
+      .fn(async () => ok([review]))
+      .mockResolvedValueOnce(ok([queued]))
+      .mockResolvedValueOnce(ok([{ ...queued, line: 'running' }]))
+    const { api } = fakeApi({ listDeliverables: list })
+    const served = { ...api, removeDeliverable: vi.fn(async () => ok(null)) } as OctoApi
+    render(<DeliverablesView api={served} project={project} rereadMs={5} />)
+
+    expect(await screen.findByText(messages.deliverableQueued)).toBeTruthy()
+    // Nobody reloads: the page asks the server again, and shows where the writing is.
+    expect(await screen.findByText(messages.deliverableStatus.writing)).toBeTruthy()
+    expect(await screen.findByText(messages.deliverableStatus.review)).toBeTruthy()
+    const asked = list.mock.calls.length
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    // With its outcome there is nothing left to ask.
+    expect(list.mock.calls.length).toBe(asked)
+  })
+
+  it('does not ask again for a writing on a computer, which tells the page itself', async () => {
+    const list = vi.fn(async () => ok([{ ...review, status: 'writing' as const, draft: null }]))
+    const { api } = fakeApi({ listDeliverables: list })
+    render(<DeliverablesView api={api} project={project} rereadMs={5} />)
+    await screen.findByText(messages.deliverableStatus.writing)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+
   it('says in the past what the reading asked to correct, once the PM approved', async () => {
     const approvedAnyway: Deliverable = { ...approved, redTeam: review.redTeam }
     const { api } = fakeApi({ listDeliverables: vi.fn(async () => ok([approvedAnyway])) })

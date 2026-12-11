@@ -118,6 +118,11 @@ export type Deliverable = {
   consultations?: Consultation[]
   /** The services of the project who asked the draft had not linked: it was written without. */
   unlinked?: LinkedService[]
+  /**
+   * Where a writing asked of a server is: in line until a worker takes it, running after.
+   * Absent on a computer, and once the writing has its outcome.
+   */
+  line?: 'queued' | 'running'
 }
 
 /** Where Octo keeps the deliverables of a project. */

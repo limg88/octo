@@ -1811,6 +1811,13 @@ export const messages = {
   deliverableFiles: 'File pronti',
   deliverableWord: 'Scarica il Word',
   deliverableFailed: 'La scrittura non è riuscita.',
+  deliverableQueued: 'In coda',
+  deliverableQueuedHint:
+    'In coda: il server non ha ancora preso la scrittura. Parte da sola appena un worker è libero.',
+  deliverableRetry: 'Riprova',
+  deliverableRemove: 'Togli',
+  deliverableRemoveConfirm: (title: string) => `Togliere «${title}»? Non si può annullare.`,
+  deliverableRemoveYes: 'Sì, togli',
   deliverableLastChangeFailed: 'L’ultima modifica non è riuscita: la bozza è rimasta com’era.',
   deliverableRounds: (rounds: number) => (rounds === 1 ? '1 giro' : `${rounds} giri`),
   deliverableSourcesNote:

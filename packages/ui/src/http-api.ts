@@ -65,6 +65,8 @@ export type ServerApi = Pick<
   | 'reviseDeliverable'
   | 'approveDeliverable'
   | 'deliverableWord'
+  | 'retryDeliverable'
+  | 'removeDeliverable'
   | 'deliverableInstructions'
   | 'projectIndicators'
   | 'projectSheets'
@@ -483,6 +485,15 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       )
       const name = named?.[1] ? decodeURIComponent(named[1]) : WORD_FILE_NAME
       return { ok: true, value: { name, file: await response.blob() } }
+    },
+    async retryDeliverable(projectId, deliverableId) {
+      const expected = versionOf(projectId, deliverableId)
+      const path = `${DELIVERABLES(projectId, deliverableId)}/retry`
+      return writtenOf(projectId, await call('POST', path, { expected }))
+    },
+    async removeDeliverable(projectId, deliverableId) {
+      const left = await call('DELETE', DELIVERABLES(projectId, deliverableId))
+      return left.ok ? { ok: true, value: null } : left
     },
     async approveDeliverable(projectId, deliverableId) {
       const expected = versionOf(projectId, deliverableId)
