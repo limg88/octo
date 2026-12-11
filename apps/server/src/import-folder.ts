@@ -86,7 +86,7 @@ export function reportLines(report: ImportReport): string[] {
       : [`Nuovi ${report.added}, cambiati ${report.changed}, invariati ${report.unchanged}.`]),
     `Originali nell'archivio: ${report.originals}.`,
     `Regole del progetto: ${report.rules === 'imported' ? 'importate' : 'nessuna'}.`,
-    `Scartati ${report.skipped.length}:`,
+    report.skipped.length === 0 ? 'Scartati: nessuno.' : `Scartati ${report.skipped.length}:`,
     ...report.skipped.map(({ path, reason }) => `  ${path} (${reason})`),
   ]
 }
