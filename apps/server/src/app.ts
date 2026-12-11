@@ -909,8 +909,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     { config: { action: 'project.work' } },
     async (request) => {
       if (!deps.requested) throw new DomainError('not_served')
-      const { projectId, readingId } = request.params as { projectId: string; readingId: string }
-      return deps.requested.state(projectId, readingId)
+      // The project is the one the policy granted, as for the readings asked beside this.
+      const { id } = await grantedProject(request)
+      const { readingId } = request.params as { readingId: string }
+      return deps.requested.state(id, readingId)
     },
   )
   app.post(
