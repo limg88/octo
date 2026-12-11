@@ -409,6 +409,11 @@ describe('Brainy and Galley for a shared project', () => {
     const [collection] = await linked.choices(ANNA, { kind: 'galley' })
     expect(collection?.id).toBe(galley.collectionId)
     await linked.saveGalley(shared, ANNA, { collectionId: galley.collectionId })
+    // The name is the one Galley gives, kept with the choice: the page names what is read.
+    expect((await linked.view(shared, ANNA.id)).galley).toEqual({
+      collectionId: galley.collectionId,
+      name: collection?.name,
+    })
     const offer = galley.put({
       path: 'Contratto/Offerta.pdf',
       pages: [

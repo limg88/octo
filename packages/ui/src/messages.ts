@@ -2110,6 +2110,16 @@ export const messages = {
       refresh: 'Aggiorna',
       readNow: 'Leggi ora',
       reading: 'Leggo…',
+      readDone: (read: Array<{ service: string; written: number; unchanged: number }>) =>
+        read.length === 0
+          ? 'Niente da leggere: nessuna fonte è impostata con un accesso collegato.'
+          : `Letto ora. ${read
+              .map(({ service, written, unchanged }) =>
+                service === 'galley'
+                  ? `Documenti: ${written} ${written === 1 ? 'nuovo o cambiato' : 'nuovi o cambiati'}, ${unchanged} ${unchanged === 1 ? 'invariato' : 'invariati'}`
+                  : `Riunioni: ${written} ${written === 1 ? 'nuova o cambiata' : 'nuove o cambiate'}, ${unchanged} ${unchanged === 1 ? 'invariata' : 'invariate'}`,
+              )
+              .join(' · ')}.`,
       brainy: 'Riunioni del progetto in Brainy',
       brainyHint:
         'Entra nel progetto solo ciò che sta nella collection dello spazio del cliente e ha questa opzione di «Project». Chi partecipa a una riunione non la fa mai entrare.',
@@ -2149,7 +2159,10 @@ export const messages = {
       sortMoved: (count: number) => `Spostate: ${count}.`,
       galley: 'Documenti del progetto in Galley',
       galleyNone: 'Questo progetto non legge ancora documenti da Galley.',
-      galleyNow: 'Legge i documenti di una collection di Galley.',
+      galleyNow: (collection: string | undefined) =>
+        collection
+          ? `Legge i documenti della collection «${collection}» di Galley.`
+          : 'Legge i documenti di una collection di Galley.',
       galleyCollection: 'Collection di Galley',
     },
     delegations: 'Deleghe',

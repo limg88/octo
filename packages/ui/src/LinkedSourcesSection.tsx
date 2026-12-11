@@ -16,6 +16,7 @@ const sources = messages.serverSources
 const text = sources.linked
 
 type Props = { api: OctoApi; project: Project }
+type ReadNow = { service: string; written: number; unchanged: number }
 type Lists = Partial<Record<LinkedChoiceAsk['kind'], SourceChoice[]>>
 type Draft = {
   workspaceId: string
@@ -78,6 +79,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
   const [waiting, setWaiting] = useState(false)
   const [reading, setReading] = useState(false)
   const [setting, setSetting] = useState<'brainy' | 'galley' | null>(null)
+  const [read, setRead] = useState<ReadNow[] | null>(null)
   const [lists, setLists] = useState<Lists>({})
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [galleyId, setGalleyId] = useState('')
@@ -118,7 +120,19 @@ export function LinkedSourcesSection({ api, project }: Props) {
 
   async function readNow() {
     setReading(true)
-    taken(await api.readLinkedSources?.(project.id), setView)
+    setRead(null)
+    const before = new Map(view?.services.map(({ service, last }) => [service, last?.at]))
+    taken(await api.readLinkedSources?.(project.id), (next) => {
+      setView(next)
+      // What this reading did: a source it did not read keeps its older reading, and is not counted.
+      setRead(
+        next.services.flatMap(({ service, last }) =>
+          last !== null && last.error === null && last.at !== before.get(service)
+            ? [{ service, written: last.written, unchanged: last.unchanged }]
+            : [],
+        ),
+      )
+    })
     setReading(false)
   }
 
@@ -247,6 +261,11 @@ export function LinkedSourcesSection({ api, project }: Props) {
               {reading ? text.reading : text.readNow}
             </button>
           </div>
+          {read && (
+            <p className="hint" role="status">
+              {text.readDone(read)}
+            </p>
+          )}
 
           <h4>{text.brainy}</h4>
           <p className="hint">
@@ -415,7 +434,7 @@ export function LinkedSourcesSection({ api, project }: Props) {
           )}
 
           <h4>{text.galley}</h4>
-          <p className="hint">{view.galley ? text.galleyNow : text.galleyNone}</p>
+          <p className="hint">{view.galley ? text.galleyNow(view.galley.name) : text.galleyNone}</p>
           {setting === 'galley' ? (
             <form className="source-form" onSubmit={(event) => void saveGalley(event)}>
               <Choice

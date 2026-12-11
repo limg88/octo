@@ -384,10 +384,10 @@ export function createLinkedSources(deps: LinkedSourcesDeps): LinkedSources {
       const galley = cleanGalleySource(config)
       serviceOf('galley')
       const mine = await access.galley(person, (source) => source.collections())
-      if (!mine.some(({ id }) => id.toLowerCase() === galley.collectionId)) {
-        throw new DomainError('source_config_invalid', 'collectionId')
-      }
-      await save(shared, { galley })
+      const chosen = mine.find(({ id }) => id.toLowerCase() === galley.collectionId)
+      if (!chosen) throw new DomainError('source_config_invalid', 'collectionId')
+      // Its name is the one Galley gives, never one sent with the choice.
+      await save(shared, { galley: cleanGalleySource({ ...galley, name: chosen.name }) })
     },
 
     async createSpace(shared, person, space) {

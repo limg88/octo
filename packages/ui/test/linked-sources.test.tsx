@@ -95,7 +95,10 @@ describe('Brainy and Galley in the sources of a shared project', () => {
   })
 
   it('says beside the command that Brainy made no space, and keeps what was written', async () => {
-    const createClientSpace = vi.fn(async () => ({ ok: false as const, code: 'space_refused' as const }))
+    const createClientSpace = vi.fn(async () => ({
+      ok: false as const,
+      code: 'space_refused' as const,
+    }))
     render(<LinkedSourcesSection api={setup(view(), { createClientSpace })} project={aurora} />)
 
     fireEvent.click(await screen.findByText(text.configure))
@@ -112,6 +115,42 @@ describe('Brainy and Galley in the sources of a shared project', () => {
     // Inside the form, where the person is looking: not above the list of the services.
     expect(said.closest('form')).not.toBeNull()
     expect((screen.getByLabelText(text.group) as HTMLInputElement).value).toBe('Nessuno')
+  })
+
+  it('names the collection of Galley it reads, and says how much a reading brought', async () => {
+    const at = '2026-12-11T09:00:00Z'
+    const by = { id: 'u-1', name: 'Paola Verdi' }
+    const read = (feed: 'brainy' | 'galley', written: number, unchanged: number) => ({
+      feed,
+      at,
+      outcome: 'read' as const,
+      written,
+      unchanged,
+      by,
+      error: null,
+    })
+    const before = view({ galley: { collectionId: COLLECTION, name: 'Aurora · documenti' } })
+    const after: LinkedSourcesView = {
+      ...before,
+      services: [
+        { service: 'brainy', available: true, mine: true, holders: [], last: read('brainy', 2, 1) },
+        { service: 'galley', available: true, mine: true, holders: [], last: read('galley', 1, 0) },
+      ],
+    }
+    const readLinkedSources = vi.fn(async () => ok(after))
+    render(<LinkedSourcesSection api={setup(before, { readLinkedSources })} project={aurora} />)
+
+    expect(await screen.findByText(text.galleyNow('Aurora · documenti'))).toBeTruthy()
+    fireEvent.click(screen.getByText(text.readNow))
+
+    const said = await screen.findByText(
+      text.readDone([
+        { service: 'brainy', written: 2, unchanged: 1 },
+        { service: 'galley', written: 1, unchanged: 0 },
+      ]),
+    )
+    expect(said.textContent).toContain('Riunioni: 2 nuove o cambiate, 1 invariata')
+    expect(said.textContent).toContain('Documenti: 1 nuovo o cambiato, 0 invariati')
   })
 
   it('asks Octo for a new space only with a title and a group', async () => {

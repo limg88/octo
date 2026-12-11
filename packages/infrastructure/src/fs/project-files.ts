@@ -54,7 +54,7 @@ const brainySchema = z.object({
   since: z.string().nullable().default(null),
 })
 
-const galleySchema = z.object({ collectionId: z.string() })
+const galleySchema = z.object({ collectionId: z.string(), name: z.string().optional() })
 
 const feedBase = { since: z.string(), targetFolder: z.string() }
 const adoSchema = z.object({

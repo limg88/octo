@@ -25,7 +25,11 @@ export type BrainySourceConfig = {
 }
 
 /** How the documents reach a project: from its collection in Galley. */
-export type GalleySourceConfig = { collectionId: string }
+export type GalleySourceConfig = {
+  collectionId: string
+  /** The name Galley gave the collection when it was chosen: what the page calls it. */
+  name?: string | undefined
+}
 
 /** Where Octo keeps the meetings of a project, one folder each. */
 export const MEETINGS_FOLDER = `${OCTO_FOLDER}/riunioni`
@@ -165,10 +169,13 @@ export function cleanBrainySource(config: BrainySourceConfig): BrainySourceConfi
   }
 }
 
+const MAX_COLLECTION_NAME_CHARS = 200
+
 export function cleanGalleySource(config: GalleySourceConfig): GalleySourceConfig {
   const collectionId = config.collectionId.trim().toLowerCase()
   if (!UUID.test(collectionId)) throw new DomainError('source_config_invalid', 'collectionId')
-  return { collectionId }
+  const name = (config.name ?? '').trim().slice(0, MAX_COLLECTION_NAME_CHARS)
+  return name === '' ? { collectionId } : { collectionId, name }
 }
 
 /** Whether a meeting is from before the first day taken. */
