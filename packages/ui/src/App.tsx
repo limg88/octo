@@ -23,7 +23,14 @@ import { AddProjectDialog, ManageProjectsDialog } from './ProjectDialogs.tsx'
 import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
 import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
-import { type Addresses, memoryAddresses, placeOf, placePath, placeTitle } from './place.ts'
+import {
+  type Addresses,
+  leadsNowhere,
+  memoryAddresses,
+  placeOf,
+  placePath,
+  placeTitle,
+} from './place.ts'
 import { SECTION_PANEL_ID, SectionNav, tabId } from './SectionNav.tsx'
 import { ServerSettings, type ServerSettingsPart } from './ServerSettings.tsx'
 import { ServerSheetView } from './ServerSheetView.tsx'
@@ -33,6 +40,7 @@ import {
   KEPT_SECTIONS,
   listedSection,
   SECTION_LABELS,
+  SECTIONS,
   SERVED_ON_DESKTOP,
   type Section,
   type Served,
@@ -162,6 +170,8 @@ export function App({
   const personId = session?.identity?.id ?? null
   // What was being written in this tab is of who wrote it: another person starts with nothing.
   if (personId !== null) draftsOf(personId)
+  /** True when the address named a page that is not there, or not of who is signed in. */
+  const [misplaced, setMisplaced] = useState(false)
   /** True when the sign-in ended while the person was working: the sign-in page says so. */
   const [ended, setEnded] = useState(false)
   // A sign-in the server no longer takes closes the pages: they would explain it wrongly.
@@ -188,6 +198,10 @@ export function App({
   /** What a project offers to who looks at it from here. */
   const servedOf = (project: Project): Served =>
     project.shared ? servedByServerAs(project.role) : served
+
+  /** The sections an address may name for a project: each one offered, under any of its names. */
+  const offeredTo = (project: Project): Section[] =>
+    SECTIONS.filter((name) => servedOf(project).sections.includes(listedSection(name)))
 
   /** Opens a section of a project on what an address names; a section not offered is left out. */
   function goTo(project: Project, section: Section | null, item: string | null) {
@@ -220,6 +234,7 @@ export function App({
       const asked = placeOf(addresses.path())
       const named = result.value.find((project) => project.id === asked?.projectId)
       setSelectedId((named ?? result.value[0])?.id ?? null)
+      setMisplaced(leadsNowhere(asked, named ? offeredTo(named) : null))
       if (named && asked) goTo(named, asked.section, asked.item)
       setPlaced(true)
     })
@@ -292,6 +307,10 @@ export function App({
     const result = await api.signOut()
     if (!result.ok) return setError(result.code)
     forgetDrafts()
+    // Neither the address nor the tab say where who signed out was: the next person starts clean.
+    addresses.go(placePath({ projectId: null, section: 'today', item: null }), 'replace')
+    addresses.title(placeTitle(null, null))
+    setMisplaced(false)
     setProjects([])
     setSelectedId(null)
     setOverview(false)
@@ -465,6 +484,7 @@ export function App({
       addresses.onBack((asked) => {
         const place = placeOf(asked)
         const named = projects.find((project) => project.id === place?.projectId)
+        setMisplaced(leadsNowhere(place, named ? offeredTo(named) : null))
         if (!named || !place) return
         setOverview(false)
         setSelectedId(named.id)
@@ -670,6 +690,12 @@ export function App({
           <div className="notice-bar notice-bar-warning">
             <p role="alert">{errorText(error)}</p>
             <CloseButton onClose={() => setError(null)} />
+          </div>
+        )}
+        {misplaced && (
+          <div className="notice-bar notice-bar-warning">
+            <p role="status">{messages.placeMissing}</p>
+            <CloseButton onClose={() => setMisplaced(false)} />
           </div>
         )}
         {backupNotes.length > 0 && (

@@ -625,6 +625,8 @@ export const messages = {
     removed: (name: string) => `«${name}» non è più in elenco. La cartella è rimasta dov’è.`,
     undo: 'Rimettilo in elenco',
   },
+  /** An address that names a page that is not there, or a project of somebody else: one answer. */
+  placeMissing: 'Questa pagina non c’è o non è tua: ti ho portato alla prima che puoi vedere.',
   noProjectTitle: 'Nessun progetto',
   noSharedProjectBody:
     'Non hai un ruolo su nessun progetto condiviso. Un progetto compare qui quando ne sei project manager in NetSuite o quando ricevi una delega.',

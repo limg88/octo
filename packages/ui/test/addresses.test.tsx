@@ -129,6 +129,39 @@ describe('the address of where the person is', () => {
     const bar = fakeAddresses('/progetti/p-1/altrove')
     render(<App api={api} addresses={bar.addresses} />)
     await waitFor(() => expect(bar.addresses.path()).toBe('/progetti/p-1/oggi'))
+    expect(screen.getByText(messages.placeMissing)).toBeTruthy()
+  })
+
+  it('says the same of a project that is not theirs, without telling whether it exists', async () => {
+    const { api } = fakeApi()
+    const bar = fakeAddresses('/progetti/di-un-altro/chiedi')
+    render(<App api={api} addresses={bar.addresses} />)
+    await waitFor(() => expect(bar.addresses.path()).toBe('/progetti/p-1/oggi'))
+    expect(screen.getByText(messages.placeMissing)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: messages.close }))
+    expect(screen.queryByText(messages.placeMissing)).toBeNull()
+  })
+
+  it('says nothing of an address that names a project and no section, nor of one that is there', async () => {
+    const { api } = fakeApi()
+    const bar = fakeAddresses('/progetti/p-1')
+    render(<App api={api} addresses={bar.addresses} />)
+    await waitFor(() => expect(bar.addresses.path()).toBe('/progetti/p-1/oggi'))
+    expect(screen.queryByText(messages.placeMissing)).toBeNull()
+  })
+
+  it('leaves neither the address nor the title of who signed out', async () => {
+    const { api } = fakeApi()
+    const bar = fakeAddresses('/progetti/p-1/chiedi')
+    render(<App api={api} addresses={bar.addresses} />)
+    await screen.findByRole('heading', { name: 'Aurora' })
+    expect(bar.title()).toBe('Chiedi · Aurora · Octo')
+
+    fireEvent.click(screen.getByRole('button', { name: messages.session.signOut }))
+    expect(await screen.findByRole('button', { name: messages.session.signIn })).toBeTruthy()
+    expect(bar.addresses.path()).toBe('/')
+    expect(bar.title()).toBe('Octo')
   })
 
   it('goes back to the sign-in when the server no longer takes it, and says why', async () => {

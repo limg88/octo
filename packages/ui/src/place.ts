@@ -8,7 +8,13 @@ import type { Section } from './sections.ts'
  */
 export type Place = { projectId: string | null; section: Section; item: string | null }
 /** A place as an address says it: the section may be missing, or not one Octo knows. */
-export type AskedPlace = { projectId: string; section: Section | null; item: string | null }
+export type AskedPlace = {
+  projectId: string
+  section: Section | null
+  item: string | null
+  /** True when the address names a section, and it is not one Octo knows. */
+  unknown: boolean
+}
 
 const PROJECTS = 'progetti'
 const SECTION_WORDS: Readonly<Record<Section, string>> = {
@@ -52,7 +58,21 @@ export function placeOf(path: string): AskedPlace | null {
   if (root !== PROJECTS || project == null || parts.map(decoded).includes(null)) return null
   const section = word == null ? null : (SECTION_OF_WORD.get(word) ?? null)
   const item = section !== null && rest.length > 0 ? rest.join('/') : null
-  return { projectId: project, section, item }
+  return { projectId: project, section, item, unknown: word != null && section === null }
+}
+
+/**
+ * Whether an address leads to nothing this person may see: a project that is not among theirs,
+ * a section that is not there, or one their role is not offered. One answer for all of them, so
+ * that an address tells nobody whether a project exists.
+ */
+export function leadsNowhere(
+  asked: AskedPlace | null,
+  offered: readonly Section[] | null,
+): boolean {
+  if (asked === null) return false
+  if (offered === null || asked.unknown) return true
+  return asked.section !== null && !offered.includes(asked.section)
 }
 
 /** What the tab of the browser says: the section, the project, Octo. */

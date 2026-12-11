@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { memoryAddresses, placeOf, placePath, placeTitle } from '../src/place.ts'
+import { leadsNowhere, memoryAddresses, placeOf, placePath, placeTitle } from '../src/place.ts'
 
 describe('the address of a place of Octo', () => {
   it('names the project, the section and what is open in it', () => {
@@ -18,15 +18,17 @@ describe('the address of a place of Octo', () => {
       { projectId: 'prova', section: 'sheet', item: 'ore' },
       { projectId: 'prova', section: 'today', item: null },
     ] as const) {
-      expect(placeOf(placePath(place))).toEqual(place)
+      expect(placeOf(placePath(place))).toEqual({ ...place, unknown: false })
     }
   })
 
   it('reads a project with no section as its first page, and anything else as no place', () => {
-    expect(placeOf('/progetti/p-1')).toEqual({ projectId: 'p-1', section: null, item: null })
-    expect(placeOf('/progetti/p-1/')).toEqual({ projectId: 'p-1', section: null, item: null })
+    const first = { projectId: 'p-1', section: null, item: null }
+    expect(placeOf('/progetti/p-1')).toEqual({ ...first, unknown: false })
+    expect(placeOf('/progetti/p-1/')).toEqual({ ...first, unknown: false })
     expect(placeOf('/')).toBeNull()
-    expect(placeOf('/progetti/p-1/altro')).toEqual({ projectId: 'p-1', section: null, item: null })
+    // A section Octo does not know is the first page too, and is said to be unknown.
+    expect(placeOf('/progetti/p-1/altro')).toEqual({ ...first, unknown: true })
     expect(placeOf('/progetti/%E0%A4%A/chiedi')).toBeNull()
     expect(placeOf('/altrove/p-1/chiedi')).toBeNull()
   })
@@ -46,5 +48,15 @@ describe('the addresses kept in memory, where there is no address bar', () => {
     addresses.title('x')
     const stop = addresses.onBack(() => undefined)
     stop()
+  })
+
+  it('says an address leads nowhere for a project not theirs, a section unknown or not offered', () => {
+    const offered = ['today', 'ask'] as const
+    expect(leadsNowhere(placeOf('/progetti/p-1/chiedi'), null)).toBe(true)
+    expect(leadsNowhere(placeOf('/progetti/p-1/altro'), offered)).toBe(true)
+    expect(leadsNowhere(placeOf('/progetti/p-1/cruscotto'), offered)).toBe(true)
+    expect(leadsNowhere(placeOf('/progetti/p-1/chiedi'), offered)).toBe(false)
+    expect(leadsNowhere(placeOf('/progetti/p-1'), offered)).toBe(false)
+    expect(leadsNowhere(placeOf('/'), null)).toBe(false)
   })
 })
