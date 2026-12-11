@@ -272,6 +272,29 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: messages.addProject })).toBeNull()
   })
 
+  it('leads a delegate too from a deliverable for the client to «Evidenze»', async () => {
+    const shared = { ...aurora, folder: '', shared: true, role: 'delegate' as const }
+    const kind = {
+      id: 'nota',
+      title: 'Nota al cliente',
+      summary: 'Una nota.',
+      audience: 'client' as const,
+      fields: [],
+      instructions: '',
+      checklist: [],
+    }
+    const { api } = fakeApi({
+      listProjects: async () => ok([shared]),
+      deliverableCatalog: vi.fn(async () => ok([kind])),
+      evidenceClasses: vi.fn(async () => ok([])),
+    })
+    render(<App api={api} served={SERVED_BY_SERVER} />)
+    fireEvent.click(await screen.findByRole('tab', { name: messages.deliverablesTab }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nota al cliente/ }))
+    fireEvent.click(await screen.findByRole('button', { name: messages.clientEvidence.open }))
+    expect(await screen.findByRole('heading', { name: messages.serverEvidence.title })).toBeTruthy()
+  })
+
   it('leads who manages the model and has no project to the model of the server, and nobody else', async () => {
     const engine = { settings: null, editable: true, models: ['claude/sonnet'], reachable: true }
     const { api } = fakeApi({

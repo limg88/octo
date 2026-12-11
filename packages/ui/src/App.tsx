@@ -32,7 +32,7 @@ import {
   placeTitle,
 } from './place.ts'
 import { SECTION_PANEL_ID, SectionNav, tabId } from './SectionNav.tsx'
-import { ServerSettings, type ServerSettingsPart } from './ServerSettings.tsx'
+import { configures, ServerSettings, type ServerSettingsPart } from './ServerSettings.tsx'
 import { ServerSheetView } from './ServerSheetView.tsx'
 import { SignIn } from './SignIn.tsx'
 import { type SourceAsked, SourceReader } from './SourceReader.tsx'
@@ -579,7 +579,7 @@ export function App({
           active={active}
           handoff={handoff}
           onHandoffDone={() => setHandoff(null)}
-          {...(project.shared && project.role === 'owner'
+          {...(project.shared && configures(project)
             ? { onOpenEvidence: () => goTo(project, 'sources', EVIDENCE_PART) }
             : {})}
           {...itemOf(project, 'deliverables')}

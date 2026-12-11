@@ -45,7 +45,7 @@ type Props = ItemAt & {
 }
 
 /** Who may configure the project, as the server has it: who owns it and who was delegated. */
-const configures = (project: Project): boolean =>
+export const configures = (project: Project): boolean =>
   project.role === 'owner' || project.role === 'delegate'
 
 /** The parts a person is offered: what their role may see, and what this server answers. */
