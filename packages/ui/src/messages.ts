@@ -616,7 +616,7 @@ export const messages = {
     intro:
       'Il progetto nasce sul server e ne sei il titolare finché il sistema aziendale non dice chi gestisce i suoi codici.',
     name: 'Nome del progetto',
-    codes: 'Codici di commessa (facoltativi)',
+    codes: 'Codici di commessa',
     codesPlaceholder: 'Per esempio: PRJ000101, PRJ000102',
     archive: 'Cartella del progetto (archivio .zip, facoltativo)',
     archiveHint:

@@ -77,7 +77,8 @@ export function NewSharedProjectDialog({ error, onClose, onCreate }: NewSharedPr
   const [codes, setCodes] = useState('')
   const [archive, setArchive] = useState<File | null>(null)
   const text = messages.newSharedProject
-  const ready = name.trim() !== ''
+  // The server asks at least one code: without it nobody could ever be its owner.
+  const ready = name.trim() !== '' && codesOf(codes).length > 0
   return (
     <Dialog title={text.title} error={error} onClose={onClose}>
       <form

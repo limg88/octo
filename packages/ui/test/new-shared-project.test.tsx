@@ -16,6 +16,8 @@ describe('a project made from a page of the server', () => {
     expect((create as HTMLButtonElement).disabled).toBe(true)
 
     fireEvent.change(screen.getByLabelText(text.name), { target: { value: ' Cirro ' } })
+    // Without a code the company system could never say whose the project is.
+    expect((create as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(screen.getByLabelText(text.codes), {
       target: { value: 'PRJ000909, PRJ000910 ,' },
     })
