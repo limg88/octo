@@ -18,6 +18,8 @@ import {
   createFsEvidenceContents,
   createFsProjectFiles,
   createS3OriginalStore,
+  createWorkerTextExtractor,
+  EXTRACT_WORKER_URL,
 } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
@@ -104,6 +106,7 @@ const app = buildApp({
     })(config.engine.computes),
   importArchive: archiveImporter(db, config.dataFolder, originals),
   uploads: uploadKeeper(db, config.dataFolder, originals),
+  extractor: createWorkerTextExtractor(EXTRACT_WORKER_URL),
   engine: createEngineSettings({
     store: createPgEngineSettings(db),
     catalog: config.engine.provider === null ? null : createChatClient(config.engine.provider),

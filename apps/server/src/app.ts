@@ -6,7 +6,9 @@ import {
   type AuditEvent,
   type Caller,
   type Company,
+  createDocumentUpload,
   createMailUpload,
+  createMeetingUpload,
   type EngineSettingsCase,
   failedOverviewOf,
   type ImportReport,
@@ -31,6 +33,7 @@ import {
   type SharedProjects,
   type SharedProjectView,
   sharedProjectsOf,
+  type TextExtractor,
   type TicketChanges,
   type TicketLedger,
   type UploadKeeper,
@@ -107,6 +110,8 @@ export type AppDeps = {
   importArchive?: (projectId: string, archive: Uint8Array) => Promise<ImportReport>
   /** Keeps files sent from a page with the texts of a project; absent or null: not served. */
   uploads?: UploadKeeper | null
+  /** Reads the text of a document sent from a page, apart from the server; absent: not served. */
+  extractor?: Pick<TextExtractor, 'extract'> | null
   /** Who administers the server; absent: nobody, and what only they may do is refused. */
   admins?: ServerAdmins
   /** Whether the model of the server answers, and calculates; absent: not served. */
@@ -267,6 +272,13 @@ const newProjectSchema = z.object({
   codes: projectCodesSchema,
 })
 const codesSchema = z.object({ codes: projectCodesSchema })
+const documentNameSchema = z.object({ name: z.string().min(1).max(MAX_PATH_CHARS) })
+const meetingSchema = z.object({
+  title: z.string().max(MAX_PATH_CHARS),
+  day: z.string().max(MAX_STATE_CHARS),
+  kind: z.enum(['report', 'transcript']),
+  text: z.string(),
+})
 const origins = z.array(z.enum(TICKET_ORIGINS)).length(TICKET_ORIGINS.length)
 const precedenceSchema = z.object({
   title: origins,
@@ -442,6 +454,7 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = {
   usage_cap_reached: TOO_MANY,
   notification_sender_unknown: FORBIDDEN,
   project_code_taken: CONFLICT,
+  upload_exists: CONFLICT,
   question_not_found: NOT_FOUND,
   deliverable_not_found: NOT_FOUND,
   evidence_not_found: NOT_FOUND,
@@ -1779,6 +1792,39 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         keep,
       })
       return upload(id, new Uint8Array(request.body))
+    },
+  )
+
+  // Documents and meetings of a project sent from a page, for who works on it: the server has no
+  // folder of a computer to read them from. They are kept with the texts, as the import does.
+  const keepOf = (): UploadKeeper => {
+    if (!deps.uploads) throw new DomainError('not_served')
+    return deps.uploads
+  }
+  app.post(
+    `${PROJECT}/documents`,
+    { config: { action: 'project.work' }, bodyLimit: MAX_PART_BYTES },
+    async (request) => {
+      const { name } = sent(documentNameSchema, request.query, 'document_invalid')
+      if (!Buffer.isBuffer(request.body)) throw new DomainError('document_invalid')
+      const { id } = await grantedProject(request)
+      const extractor = deps.extractor
+      if (!extractor) throw new DomainError('not_served')
+      const upload = createDocumentUpload({
+        extract: (bytes, fileName) => extractor.extract(bytes, fileName),
+        keep: keepOf(),
+        clock: { now: () => new Date() },
+      })
+      return upload(id, name, new Uint8Array(request.body))
+    },
+  )
+  app.post(
+    `${PROJECT}/meetings`,
+    { config: { action: 'project.work' }, bodyLimit: MAX_PART_BYTES },
+    async (request) => {
+      const meeting = sent(meetingSchema, request.body, 'meeting_invalid')
+      const { id } = await grantedProject(request)
+      return createMeetingUpload({ keep: keepOf() })(id, meeting)
     },
   )
 

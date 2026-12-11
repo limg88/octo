@@ -13,7 +13,11 @@ import {
   type SharedPoints,
   type TicketLedger,
 } from '@octo/application'
-import { createAccessTokenVerifier } from '@octo/infrastructure'
+import {
+  createAccessTokenVerifier,
+  createWorkerTextExtractor,
+  EXTRACT_WORKER_URL,
+} from '@octo/infrastructure'
 import {
   createPgAuditLog,
   createPgCompanyRecords,
@@ -140,6 +144,7 @@ describe('a project made and brought in from a page', () => {
       importArchive: archiveImporter(database.db, dataFolder, null),
       serverKept: createPgKeptDocuments(database.db, ''),
       uploads: uploadKeeper(database.db, dataFolder, null),
+      extractor: createWorkerTextExtractor(EXTRACT_WORKER_URL),
     })
     await app.listen({ host: '127.0.0.1', port: 0 })
     origin = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
@@ -216,6 +221,9 @@ describe('a project made and brought in from a page', () => {
       status: 200,
       body: { taken: true, subject: 'Avanzamento Strato', reason: null },
     })
+    // The same mail again, or one made to fall on its file, replaces nothing.
+    const twice = await send(PAOLA, eml('Avanzamento Strato', 'Carla <carla@cliente.example>'))
+    expect(twice).toEqual({ status: 409, body: { error: 'upload_exists' } })
     const left = await send(PAOLA, eml('Offerta Strato', 'spam@example.test'))
     expect(left.body).toMatchObject({ taken: false, reason: 'not_wanted' })
     expect((await send(PAOLA, new TextEncoder().encode('non una mail'))).body).toEqual({
@@ -225,6 +233,59 @@ describe('a project made and brought in from a page', () => {
     expect(mails.map((mail) => mail.title)).toEqual(['Avanzamento Strato'])
     // Who is not on the project sends nothing to it.
     expect((await send(LUCIA, eml('Strato', 'carla@cliente.example'))).status).toBe(403)
+  })
+
+  it('takes documents and meetings sent from a page, and keeps them with its texts', async () => {
+    const made = await call(PAOLA, 'POST', 'projects', { name: 'Brina', codes: ['PRJ000916'] })
+    const id: string = made.body.id
+    const docx = zipSync({
+      'word/document.xml': strToU8(
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Il collaudo è a gennaio.</w:t></w:r></w:p></w:body></w:document>',
+      ),
+    })
+    const sendDocument = (name: string, bytes: Uint8Array) =>
+      fetch(`${origin}/api/projects/${id}/documents?name=${encodeURIComponent(name)}`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${entra.accessTokenOf(PAOLA.email)}`,
+          'content-type': 'application/octet-stream',
+        },
+        body: bytes,
+      }).then(async (response) => ({ status: response.status, body: await response.json() }))
+
+    expect(await sendDocument('Verbale di collaudo.docx', docx)).toEqual({
+      status: 200,
+      body: { name: 'Verbale di collaudo.docx', warnings: [] },
+    })
+    expect((await sendDocument('foto.png', strToU8('png'))).body).toEqual({
+      error: 'document_invalid',
+    })
+    const documents = await createPgProjectTexts(database.db).list(id, 'document')
+    expect(documents.map((document) => document.path)).toEqual([
+      '_octo/testo/documenti/Verbale di collaudo.docx.md',
+    ])
+
+    // What is sent from a page only adds: a text already there is never replaced from a page.
+    expect(await sendDocument('Verbale di collaudo.docx', docx)).toEqual({
+      status: 409,
+      body: { error: 'upload_exists' },
+    })
+    const sentMeeting = {
+      title: 'Avanzamento',
+      day: '2026-12-10',
+      kind: 'transcript',
+      text: 'Carla: confermato.',
+    }
+    const meeting = await call(PAOLA, 'POST', `projects/${id}/meetings`, sentMeeting)
+    expect(meeting.body).toEqual({ folder: '2026-12-10_avanzamento' })
+    const again = await call(PAOLA, 'POST', `projects/${id}/meetings`, {
+      ...sentMeeting,
+      text: 'Altro',
+    })
+    expect(again.body).toEqual({ error: 'upload_exists' })
+    expect((await call(PAOLA, 'POST', `projects/${id}/meetings`, { title: 'x' })).status).toBe(400)
+    const transcripts = await createPgProjectTexts(database.db).list(id, 'transcript')
+    expect(transcripts.map((text) => text.title)).toEqual(['Avanzamento'])
   })
 
   it('is archived and brought back by its owner alone, and stays listed as archived', async () => {

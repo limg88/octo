@@ -13,7 +13,7 @@ import {
   type OriginalStore,
   type UploadKeeper,
 } from '@octo/application'
-import { EVIDENCE_CLASSES, type EvidenceClass } from '@octo/domain'
+import { DomainError, EVIDENCE_CLASSES, type EvidenceClass } from '@octo/domain'
 import { createFsProjectFiles, createS3OriginalStore, unpackArchive } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
@@ -105,12 +105,25 @@ export function archiveImporter(
  * Keeps files sent from a page with the texts of a project: placed in a folder of their own where
  * the desktop app writes them, then brought in as the import of a folder does.
  */
+const MARKDOWN = '.md'
+
 export function uploadKeeper(
   db: OctoDatabase,
   dataFolder: string,
   originals: OriginalStore | null,
 ): UploadKeeper {
   return async (projectId, files) => {
+    // A page only adds: a text the project has is never replaced from a page, whoever sends it.
+    const texts = files.map((file) => file.path).filter((path) => path.endsWith(MARKDOWN))
+    if (texts.length > 0) {
+      const there = await db
+        .selectFrom('project_text')
+        .select('path')
+        .where('project_id', '=', projectId)
+        .where('path', 'in', texts)
+        .executeTakeFirst()
+      if (there) throw new DomainError('upload_exists')
+    }
     const parent = join(dataFolder, UNPACKED_FOLDER)
     await mkdir(parent, { recursive: true })
     const folder = await mkdtemp(join(parent, 'upload-'))

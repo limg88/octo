@@ -2549,6 +2549,11 @@ const errors: Record<ErrorCode, string> = {
     'Il file non è un archivio .zip leggibile, o contiene percorsi fuori dalla cartella del progetto.',
   archive_too_large: 'L’archivio, una volta aperto, è troppo grande per il server.',
   mail_invalid: 'Il file non è una mail leggibile: serve un messaggio salvato come .eml.',
+  document_invalid:
+    'Il file non si legge: servono un PDF o un file Word, PowerPoint o Excel non protetto da password.',
+  meeting_invalid: 'Alla riunione servono un titolo, un giorno e un testo.',
+  upload_exists:
+    'Il progetto ha già questo testo: da una pagina si aggiunge soltanto, non si sostituisce ciò che c’è.',
   ticket_change_invalid:
     'Questo ticket non può passare a quello stato: controlla la chiave e gli stati che il tracker ammette.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',
