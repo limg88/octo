@@ -43,12 +43,12 @@ emit({
 const WORDS_QUOTED = 60
 
 /** What the author of a mail of the memory wrote: the first line after its header and title. */
-function firstLineOf(path) {
+function firstLineOf(path, most = WORDS_QUOTED) {
   try {
     const lines = readFileSync(join(process.cwd(), path), 'utf8').split('\n')
     const body = lines.slice(lines.indexOf('---', 1) + 1)
     const line = body.find((candidate) => candidate.trim() !== '' && !candidate.startsWith('#'))
-    return (line ?? '').trim().slice(0, WORDS_QUOTED).trim()
+    return (line ?? '').trim().slice(0, most).trim()
   } catch {
     return ''
   }
@@ -56,16 +56,45 @@ function firstLineOf(path) {
 
 /**
  * Whom the first line of a mail asks: the whole group, another person named before a comma, or
- * the Project Manager.
+ * the Project Manager when it names them or writes to them alone. A mail to many that names
+ * nobody is in doubt, and in doubt it is not the Project Manager's.
  */
-function addresseeOf(line, pmName) {
+function addresseeOf(line, pmName, to) {
   if (/\b(a tutti|tutti|all|team)\b/i.test(line))
     return { addressee: 'everyone', addresseeName: null }
   const named = /^(?:ciao |buongiorno |gentile )?([A-ZÀ-Ý][a-zà-ÿ]+),/.exec(line)?.[1]
   const own = (pmName ?? '').split(/\s+/).some((part) => part !== '' && part === named)
   if (named && !own) return { addressee: 'someone_else', addresseeName: named }
-  return { addressee: 'me', addresseeName: null }
+  const alone = (to.match(/@/g) ?? []).length <= 1
+  return { addressee: own || alone ? 'me' : 'everyone', addresseeName: null }
 }
+
+/** An answer that gives what was asked, as far as a fake can tell: not one that only promises. */
+const GIVES = /\b(in allegato|ecco|fatto|risolto)\b/i
+
+/** The answer of a colleague that gives what a conversation asked: the latest one that does. */
+function resolvedBy(thread) {
+  const answer = [...thread]
+    .reverse()
+    .find((mail) => mail.team && GIVES.test(firstLineOf(mail.path)))
+  return answer ? { id: answer.id, quote: firstLineOf(answer.path) } : null
+}
+
+const MONTHS = [
+  'gennaio',
+  'febbraio',
+  'marzo',
+  'aprile',
+  'maggio',
+  'giugno',
+  'luglio',
+  'agosto',
+  'settembre',
+  'ottobre',
+  'novembre',
+  'dicembre',
+]
+const ASKED_BY = new RegExp(`entro (?:[a-zì]+ )?(\\d{1,2}) (${MONTHS.join('|')})`, 'i')
 
 /** A mail that only thanks, confirms or informs asks nothing of who reads it. */
 const ASKS_NOTHING = /\b(grazie|per conoscenza|vi informo|confermo che|ricevuto)\b/i
@@ -115,6 +144,7 @@ if (args.join(' ').includes('You read the mail a Project Manager is written to')
         const money = /budget|ordine|fattur/i.test(mail.subject)
         const quote = firstLineOf(mail.path)
         const asksAction = !ASKS_NOTHING.test(quote)
+        const whom = addresseeOf(quote, pm?.name ?? null, mail.to ?? '')
         return {
           id: mail.id,
           importance: !asksAction ? 'bassa' : money ? 'alta' : 'media',
@@ -122,15 +152,65 @@ if (args.join(' ').includes('You read the mail a Project Manager is written to')
             ? 'Ringrazia o informa: non chiede nulla.'
             : money
               ? 'Riguarda il budget del progetto: va confermato al cliente.'
-              : 'Chiede una risposta, ma nulla si ferma nel frattempo.',
+              : whom.addressee === 'me'
+                ? 'Chiede una risposta, ma nulla si ferma nel frattempo.'
+                : 'Non è chiaro che chieda qualcosa a te: nel dubbio non è tua.',
           quote,
           deadline: null,
-          ...addresseeOf(quote, pm?.name ?? null),
+          ...whom,
           asksAction,
+          resolvedBy: resolvedBy(mail.thread ?? []),
         }
       }),
     },
   })
+  process.exit(0)
+}
+
+// A run on the mail of the PM that waits: the day asked by is the one the first line names.
+if (args.join(' ').includes('You say, of each, the day it asks an answer by')) {
+  const { mails } = JSON.parse(question)
+  emit({
+    type: 'result',
+    is_error: false,
+    structured_output: {
+      mails: mails.map((mail) => {
+        const found = ASKED_BY.exec(firstLineOf(mail.path, Number.POSITIVE_INFINITY))
+        if (!found) return { id: mail.id, replyBy: null, quote: '' }
+        const month = String(MONTHS.indexOf(found[2].toLowerCase()) + 1).padStart(2, '0')
+        return {
+          id: mail.id,
+          replyBy: `${mail.date.slice(0, 4)}-${month}-${found[1].padStart(2, '0')}`,
+          quote: found[0],
+        }
+      }),
+    },
+  })
+  process.exit(0)
+}
+
+// A run on the mail of the colleagues: a mail that gives something closes the open point whose
+// title it names by its first word.
+if (args.join(' ').includes('keeps a register of the open points')) {
+  const { points, mails } = JSON.parse(question)
+  const verdicts = []
+  for (const point of points) {
+    const word = point.title.split(/\s+/)[0].toLowerCase()
+    const mail = mails.find((candidate) => {
+      const line = firstLineOf(candidate.path)
+      return GIVES.test(line) && line.toLowerCase().includes(word)
+    })
+    if (mail) {
+      verdicts.push({
+        id: point.id,
+        outcome: 'resolved',
+        said: `Chiuso da una mail di ${mail.from.replace(/\s*<.*$/, '')}.`,
+        path: mail.path,
+        quote: firstLineOf(mail.path),
+      })
+    }
+  }
+  emit({ type: 'result', is_error: false, structured_output: { verdicts } })
   process.exit(0)
 }
 

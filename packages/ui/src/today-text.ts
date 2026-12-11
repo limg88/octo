@@ -118,13 +118,9 @@ const REPLY_WHY: Readonly<Record<MailReplyWhy, string>> = {
   chosen: 'Hai detto tu che tocca a te.',
 }
 
-/** Why a mail the PM is written to is only followed. */
-function followWhy(facts: Extract<TodayFacts, { kind: 'mail_follow' }>): string {
+/** Why a mail the PM is written to is only followed, and so is off the page. */
+export function followWhy(facts: Extract<TodayFacts, { kind: 'mail_follow' }>): string {
   switch (facts.why) {
-    case 'answered_by_own':
-      return facts.who
-        ? `Ha già risposto ${personOf(facts.who)}.`
-        : 'Ha già risposto uno dei nostri.'
     case 'someone_else':
       return facts.who ? `Rivolta a ${facts.who}.` : 'Rivolta a un’altra persona.'
     case 'everyone':
@@ -170,7 +166,9 @@ export function signalText(item: TodayItem): SignalText {
     case 'mail_waiting':
       return {
         title: `Aspetti una risposta da ${personOf(facts.to)} · «${facts.subject}»`,
-        detail: `Hai scritto ${facts.days} giorni fa e nessuno ha risposto.`,
+        detail: facts.replyBy
+          ? `Avevi chiesto una risposta entro il ${shortDayText(facts.replyBy)} e nessuno ha risposto.`
+          : `Hai scritto ${facts.days} giorni fa e nessuno ha risposto.`,
       }
     case 'hours': {
       const parts = [...facts.people.map(personLine), ...hoursNotes(facts)]

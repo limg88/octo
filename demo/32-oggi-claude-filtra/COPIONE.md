@@ -1,5 +1,7 @@
 # Demo 32 — Claude filtra il rumore della posta e spiega «Adesso»
 
+> Dal 01/12/2026 (demo 136) le mail «Da seguire» non stanno più in pagina: sono fra le «Messe da parte» come «Non tocca a te». Dove un passo le cerca in «Da tenere d'occhio», guardale lì.
+
 Durata: 5 minuti. Incremento C di `docs/oggi-revisione.md`.
 
 ## Prerequisiti

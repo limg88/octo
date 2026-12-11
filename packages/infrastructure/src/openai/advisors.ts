@@ -22,7 +22,10 @@ import {
   judgementsSchema,
   MAX_MAILS_PER_RUN,
   MAX_RISKS_PER_RUN,
+  MAX_SENT_PER_RUN,
+  mailPointsSchema,
   placesSchema,
+  replyBySchema,
   risksSchema,
   summarySchema,
 } from '../claude/today-judge.ts'
@@ -37,9 +40,11 @@ import {
   DESK_DAY_CLOSING_PROMPT,
   DESK_GLOSSARY_PROMPT,
   DESK_MAIL_JUDGE_PROMPT,
+  DESK_MAIL_POINTS_PROMPT,
   DESK_MEETING_PLACE_PROMPT,
   DESK_MEETING_PREP_PROMPT,
   DESK_NOW_SUMMARY_PROMPT,
+  DESK_REPLY_BY_PROMPT,
   DESK_RISK_JUDGE_PROMPT,
   DESK_TRACKER_COMMENT_PROMPT,
   DESK_TRACKER_REMINDER_PROMPT,
@@ -102,6 +107,46 @@ export function createOpenAiTodayJudge(deps: OpenAiEngineDeps): TodayJudge {
       return result.mails.filter((judged) =>
         quotedFrom(documents.get(judged.id) ?? null, judged.quote, register),
       )
+    },
+
+    async replyBy(request) {
+      const mails = request.mails.slice(0, MAX_SENT_PER_RUN)
+      if (mails.length === 0) return []
+      const { result, register } = await runOnDesk(deps, {
+        ...runOf(request),
+        task: 'ask',
+        systemPrompt: () => DESK_REPLY_BY_PROMPT,
+        input: told({ mails }),
+        schema: replyBySchema,
+      })
+      const documents = new Map(mails.map((mail) => [mail.id, documentIdOfPath(mail.path)]))
+      // A day named in words no tool gave is no day: the mail is said to name none.
+      return result.mails
+        .filter((said) => documents.has(said.id))
+        .map((said) =>
+          said.replyBy !== null && quotedFrom(documents.get(said.id) ?? null, said.quote, register)
+            ? said
+            : { id: said.id, replyBy: null, quote: '' },
+        )
+    },
+
+    async pointsInMail(request) {
+      if (request.points.length === 0 || request.mails.length === 0) return []
+      const { result, register } = await runOnDesk(deps, {
+        ...runOf(request),
+        task: 'ask',
+        systemPrompt: prompt(DESK_MAIL_POINTS_PROMPT),
+        input: told({ day: request.day, points: request.points, mails: request.mails }),
+        schema: mailPointsSchema,
+      })
+      const cited = citedOnDesk(result.verdicts, register)
+      const found = new Set(cited.map((verdict) => verdict.id))
+      // A point read closed on words no tool gave keeps its verdict without a file: the code of
+      // the page finds no mail for it, and the point waits for the PM instead of being closed.
+      const unfound = result.verdicts.filter(
+        (verdict) => verdict.outcome === 'resolved' && !found.has(verdict.id),
+      )
+      return [...cited, ...unfound]
     },
 
     async risks(request) {

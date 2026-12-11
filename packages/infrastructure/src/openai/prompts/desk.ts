@@ -8,8 +8,10 @@ import { GLOSSARY_PROMPT } from '../../claude/glossary-advisor.ts'
 import { DAY_CLOSING_PROMPT, MEETING_PREP_PROMPT } from '../../claude/meeting-reader.ts'
 import {
   MAIL_JUDGE_PROMPT,
+  MAIL_POINTS_PROMPT,
   MEETING_PLACE_PROMPT,
   NOW_SUMMARY_PROMPT,
+  REPLY_BY_PROMPT,
   RISK_JUDGE_PROMPT,
 } from '../../claude/today-judge.ts'
 import { TRACKER_COMMENT_PROMPT, TRACKER_REMINDER_PROMPT } from '../../claude/tracker-advisor.ts'
@@ -30,6 +32,22 @@ const ON_DESK: ReadonlyArray<readonly [RegExp, string]> = [
       'The project is the current folder. Each mail of the list you are given is a file of the project: read it, and read what else in the project you need to',
     ),
     'Each mail of the list is given with the id of its text: read it with read_mail, and search the project with the tools for what else you need to',
+  ],
+  [
+    phrase(
+      'The project is the current folder. Each mail of the list you are given is a file of the project, with its',
+    ),
+    'Each mail of the list is a text of the project, read with read_mail by the id given as "path", and comes with its',
+  ],
+  [
+    phrase('The project is the current folder. Read the file of every mail.'),
+    'Read the text of every mail with read_mail, each named by the id given as "path".',
+  ],
+  [
+    phrase(
+      '- "path": the file of the mail where it is said, relative to the project folder, exactly as given in "mails".',
+    ),
+    '- "path": the id of the text of the mail where it is said, exactly as given in "mails".',
   ],
   [
     /The\s+project\s+is\s+the\s+current\s+folder:\s+read\s+as\s+many\s+files\s+as\s+you\s+need\.\s+If\s+it\s+has\s+an\s+index\s+or\s+a\s+manifest(\s+\([^)]*\))?,\s+read\s+it\s+first\./,
@@ -114,6 +132,8 @@ export function onDesk(prompt: string): string {
 }
 
 export const DESK_MAIL_JUDGE_PROMPT = onDesk(MAIL_JUDGE_PROMPT)
+export const DESK_REPLY_BY_PROMPT = onDesk(REPLY_BY_PROMPT)
+export const DESK_MAIL_POINTS_PROMPT = onDesk(MAIL_POINTS_PROMPT)
 export const DESK_RISK_JUDGE_PROMPT = onDesk(RISK_JUDGE_PROMPT)
 export const DESK_NOW_SUMMARY_PROMPT = onDesk(NOW_SUMMARY_PROMPT)
 /** Whose a meeting is is judged on its title and its people alone: nothing is read. */

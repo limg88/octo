@@ -65,6 +65,7 @@ import type {
   RiskRegister,
   Role,
   RunReach,
+  SentJudgement,
   ServerReading,
   SharedProject,
   SharedReading,
@@ -79,6 +80,7 @@ import type {
   StoredText,
   TextKind,
   TextPassage,
+  ThreadMail,
   TicketChange,
   TicketEvent,
   TodayFacts,
@@ -865,8 +867,13 @@ export type TodayEvaluation = {
   /** When Claude last judged; null when never. */
   at: string | null
   model: string | null
-  /** By the id of the mail. A mail judged once is not judged again. */
+  /**
+   * By the id of the mail. A mail judged is judged again only when a mail arrives in its
+   * conversation after what Claude was given.
+   */
   mails: Record<string, MailJudgement>
+  /** What Claude read in the mail of the PM that waits for an answer, by the id of the mail. */
+  sent: Record<string, SentJudgement>
   /** Why what came first mattered when Claude was last asked, a sentence for a signal. */
   summary: NowSentence[]
   /** What Claude said to bring to the meetings of the day it was last asked on. */
@@ -888,6 +895,7 @@ export const NO_EVALUATION: TodayEvaluation = {
   at: null,
   model: null,
   mails: {},
+  sent: {},
   summary: [],
   prep: [],
 }
@@ -940,7 +948,24 @@ export type MailToJudge = {
   to: string
   /** How many mails of the same conversation wait: this is the last of them. */
   mails: number
+  /** The other mails of the conversation, the oldest first, each with whether a colleague wrote it. */
+  thread: readonly ThreadMail[]
 }
+
+/** A mail of the PM that waits for an answer, as Claude is told it. */
+export type SentMailToJudge = {
+  id: string
+  path: string
+  subject: string
+  to: string
+  date: string
+}
+
+/** The day a mail of the PM asks an answer by, as Claude read it; the quote is checked by the code. */
+export type ProposedReplyBy = { id: string; replyBy: string | null; quote: string }
+
+/** A mail of a colleague as Claude is told it, to look in it for what closes an open point. */
+export type MailToRead = { id: string; path: string; from: string; subject: string; date: string }
 
 /** Who the mail is judged for: Claude tells whether a mail asks something of this person. */
 export type JudgedFor = { name: string | null; addresses: readonly string[] }
@@ -957,6 +982,11 @@ export type ProposedJudgement = {
   addresseeName?: string | null
   /** Whether the PM has something to do about the mail; absent when the judge does not say. */
   asksAction?: boolean
+  /**
+   * The mail of the conversation in which a colleague gave what was asked, with the words of it
+   * that say so; null or absent when Claude read none. The code checks who wrote it and the words.
+   */
+  resolvedBy?: { id: string; quote: string } | null
 }
 
 /** A signal that comes first, as Claude is told it: the rule that chose it and its facts. */
@@ -1000,6 +1030,24 @@ export interface TodayJudge {
   summary(
     request: JudgeRequest & { day: string; items: readonly NowToExplain[] },
   ): Promise<ProposedSentence[]>
+  /**
+   * The day each mail of the PM asks an answer by, with the words that name it. Without it the
+   * rule of the code tells when a mail of the PM waits.
+   */
+  replyBy?(
+    request: JudgeRequest & { mails: readonly SentMailToJudge[] },
+  ): Promise<ProposedReplyBy[]>
+  /**
+   * What the mail of colleagues says of the open points: closed, or talked about. Claude never
+   * drops a point; without it no mail closes one.
+   */
+  pointsInMail?(
+    request: JudgeRequest & {
+      day: string
+      points: readonly PointToCheck[]
+      mails: readonly MailToRead[]
+    },
+  ): Promise<ProposedVerdict[]>
   /**
    * Whether each meeting the rule of Octo leaves in doubt is of the project, with the sentence
    * that says why. Without it nothing is asked and the meetings wait for the PM.

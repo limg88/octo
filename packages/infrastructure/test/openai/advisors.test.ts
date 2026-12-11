@@ -130,6 +130,7 @@ describe('«Oggi», meetings, tracker and glossary on the server engine', () => 
       addressee: 'me',
       addresseeName: null,
       asksAction: true,
+      resolvedBy: null,
     })
     const { deps, sent } = await engineWith(
       [
@@ -144,8 +145,15 @@ describe('«Oggi», meetings, tracker and glossary on the server engine', () => 
       'Mai stime.',
     )
     const mails = [
-      { id: 'm1', path: 'posta/2026-12-01-rossi.md', subject: 'SAL', to: 'pm', mails: 1 },
-      { id: 'm2', path: 'posta/altro.md', subject: 'Altro', to: 'pm', mails: 1 },
+      {
+        id: 'm1',
+        path: 'posta/2026-12-01-rossi.md',
+        subject: 'SAL',
+        to: 'pm',
+        mails: 1,
+        thread: [],
+      },
+      { id: 'm2', path: 'posta/altro.md', subject: 'Altro', to: 'pm', mails: 1, thread: [] },
     ]
     const result = await createOpenAiTodayJudge(deps).mails({ ...BASE, mails })
     expect(result.map((mail) => mail.id)).toEqual(['m1'])
@@ -153,6 +161,88 @@ describe('«Oggi», meetings, tracker and glossary on the server engine', () => 
     expect(first?.messages?.[0]?.content).toContain('read_mail')
     expect(first?.messages?.[0]?.content).toContain('Mai stime.')
     expect(first?.messages?.[1]?.content).toContain('mail:posta/2026-12-01-rossi.md')
+  })
+
+  it('reads the day a mail of the PM asks an answer by, only in words the run read', async () => {
+    const { deps, sent } = await engineWith([
+      reading,
+      callsTool(FINAL_ANSWER_TOOL, {
+        mails: [
+          { id: 'm1', replyBy: '2026-12-05', quote: 'entro venerdì 5 dicembre' },
+          { id: 'm2', replyBy: '2026-12-05', quote: 'una frase che nessuno ha scritto' },
+          { id: 'm3', replyBy: null, quote: '' },
+          { id: 'mai-chiesta', replyBy: '2026-12-05', quote: 'entro venerdì 5 dicembre' },
+        ],
+      }),
+    ])
+    const mail = (id: string, path: string) => ({
+      id,
+      path,
+      subject: 'SAL',
+      to: 'carla@cliente.example',
+      date: '2026-12-01T09:00:00.000Z',
+    })
+    const judge = createOpenAiTodayJudge(deps)
+    expect(
+      await judge.replyBy?.({
+        ...BASE,
+        mails: [
+          mail('m1', 'posta/2026-12-01-rossi.md'),
+          mail('m2', 'posta/2026-12-01-rossi.md'),
+          mail('m3', 'posta/2026-12-01-rossi.md'),
+        ],
+      }),
+    ).toEqual([
+      { id: 'm1', replyBy: '2026-12-05', quote: 'entro venerdì 5 dicembre' },
+      // Words no tool gave: the mail names no day, and is not asked about again.
+      { id: 'm2', replyBy: null, quote: '' },
+      { id: 'm3', replyBy: null, quote: '' },
+    ])
+    expect(sent()[0]?.messages?.[1]?.content).toContain('mail:posta/2026-12-01-rossi.md')
+    expect(await judge.replyBy?.({ ...BASE, mails: [] })).toEqual([])
+  })
+
+  it('reads in the mail of colleagues what closes an open point, with the file it was read from', async () => {
+    const verdict = (id: string, path: string, quote: string, outcome = 'resolved') => ({
+      id,
+      outcome,
+      said: 'Rossi ha mandato il SAL.',
+      path,
+      quote,
+    })
+    const { deps, sent } = await engineWith([
+      reading,
+      callsTool(FINAL_ANSWER_TOOL, {
+        verdicts: [
+          verdict('p1', MAIL.document, 'il SAL firmato entro venerdì'),
+          verdict('p2', MAIL.document, 'parole che non ci sono'),
+          verdict('p3', MAIL.document, 'parole che non ci sono', 'open'),
+        ],
+      }),
+    ])
+    const judge = createOpenAiTodayJudge(deps)
+    const asked = {
+      ...BASE,
+      day: '2026-12-04',
+      points: [{ id: 'p1', title: 'SAL firmato', owner: '', due: null }],
+      mails: [
+        {
+          id: 'm1',
+          path: 'posta/2026-12-01-rossi.md',
+          from: 'Rossi <rossi@example.test>',
+          subject: 'SAL',
+          date: '2026-12-01T09:00:00.000Z',
+        },
+      ],
+    }
+    expect(await judge.pointsInMail?.(asked)).toEqual([
+      verdict('p1', 'posta/2026-12-01-rossi.md', 'il SAL firmato entro venerdì'),
+      // Read closed on words no tool gave: kept without a file, so the point waits for the PM.
+      verdict('p2', MAIL.document, 'parole che non ci sono'),
+    ])
+    expect(sent()[0]?.messages?.[1]?.content).toContain('mail:posta/2026-12-01-rossi.md')
+    expect(await judge.pointsInMail?.({ ...asked, points: [] })).toEqual([])
+    expect(await judge.pointsInMail?.({ ...asked, mails: [] })).toEqual([])
   })
 
   it('gives risks and sentences with the file they were read from, and drops the others', async () => {

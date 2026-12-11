@@ -5,6 +5,7 @@ import {
   type HistoryEntry,
   type HoursPersonFact,
   isToDo,
+  type MailJudgement,
   type MailTurn,
   meetingKey,
   type OpenPoint,
@@ -16,7 +17,6 @@ import {
   type TodayMark,
   type TodayTarget,
   TRACKER_SOURCE_NAMES,
-  touchesPm,
   type WeekEntry,
   type WeekView,
 } from '@octo/domain'
@@ -50,6 +50,7 @@ import {
   ageText,
   asOfText,
   dayText,
+  followWhy,
   hoursNotes,
   hoursText,
   nowText,
@@ -285,9 +286,9 @@ export function TodayView({
   )
 
   /**
-   * Reads the page again. Claude is asked by the page itself once a day for a project, the first
-   * time a mail it has not weighed waits there: at the opening, or after a reading brought it.
-   * Later in the day it is asked again only when a recorded meeting it has not read came in.
+   * Reads the page again. Claude is asked by the page itself once a day for a project, and again
+   * in the day each time a mail it has not weighed waits there: at the opening, or after a
+   * reading brought it. A recorded meeting it has not read asks it again too.
    */
   const load = useCallback(async () => {
     const projectId = project.id
@@ -297,7 +298,7 @@ export function TodayView({
     show(result.value)
     void askNextReading()
     if (!canJudge || !autoJudge || busy.current) return
-    const mark = `${projectId}:${result.value.day}`
+    const mark = `${projectId}:${result.value.day}:${result.value.evaluationKey}`
     if (result.value.evaluationDue && asked.current !== mark) {
       asked.current = mark
       // The evaluation of the day reads the recorded meetings too.
@@ -568,19 +569,20 @@ export function TodayView({
       !inWeek.has(item.key) &&
       item.facts.kind !== 'risk',
   )
-  // Only what touches the PM is in view: the mail of others is counted, and a click away.
-  const watch = watched.filter(touchesPm)
-  const watchOthers = watched.filter((item) => !touchesPm(item))
   const groups = TODAY_GROUPS.map((group) => ({
     group,
     count: toDo.filter((item) => GROUP_OF[item.facts.kind] === group).length,
   })).filter((entry) => entry.count > 0)
-  const byClaude = view.hiddenItems.filter((hidden) => hidden.state === 'claude').length
+  // What was read in a mail, and the mail that is only followed, are counted apart from what
+  // the PM put away themselves.
+  const byClaude = view.hiddenItems.filter(
+    (hidden) => hidden.state === 'claude' || hidden.state === 'resolved',
+  ).length
+  const followed = view.hiddenItems.filter((hidden) => hidden.state === 'followed').length
   const selected = shown.find((item) => item.key === selectedKey) ?? null
   const watchActions = {
     marks: view.marks,
     onOpen: open,
-    onMine: (item: TodayItem) => void mailTurn(item.key, 'mine'),
     onMute: (item: TodayItem) =>
       void decide({ key: item.key, title: signalText(item).title }, 'muted'),
   }
@@ -862,15 +864,9 @@ export function TodayView({
         <section className="today-part" aria-label={text.watch}>
           <h4 className="today-title">
             {text.watch}
-            <span className="today-count">{watch.length}</span>
+            <span className="today-count">{watched.length}</span>
           </h4>
-          {watch.length > 0 && <WatchList label={text.watch} items={watch} {...watchActions} />}
-          {watchOthers.length > 0 && (
-            <details className="today-aside">
-              <summary>{text.watchOthers(watchOthers.length)}</summary>
-              <WatchList label={text.watchOthersList} items={watchOthers} {...watchActions} />
-            </details>
-          )}
+          <WatchList label={text.watch} items={watched} {...watchActions} />
         </section>
       )}
 
@@ -916,7 +912,7 @@ export function TodayView({
               aria-expanded={showHidden}
               onClick={() => setShowHidden(!showHidden)}
             >
-              {text.hiddenButton(view.hiddenItems.length - byClaude, byClaude)}
+              {text.hiddenButton(view.hiddenItems.length - byClaude - followed, byClaude, followed)}
             </button>
           </div>
           {showHidden && (
@@ -1030,8 +1026,6 @@ function WatchList(props: {
   items: TodayItem[]
   marks: View['marks']
   onOpen: (item: TodayItem) => void
-  /** Takes up a conversation that is followed: the PM says it is theirs. */
-  onMine: (item: TodayItem) => void
   onMute: (item: TodayItem) => void
 }) {
   return (
@@ -1046,17 +1040,6 @@ function WatchList(props: {
               <strong>{words.title}</strong>
               {words.detail !== '' && <span className="hint"> · {words.detail}</span>}
             </span>
-            {item.facts.kind === 'mail_follow' && (
-              <button
-                type="button"
-                className="quiet"
-                title={text.mineHint}
-                aria-label={`${text.mine}: ${words.title}`}
-                onClick={() => props.onMine(item)}
-              >
-                {text.mine}
-              </button>
-            )}
             <button type="button" className="quiet" onClick={() => props.onOpen(item)}>
               {text.open[item.target]}
             </button>
@@ -1125,19 +1108,36 @@ function HiddenList(props: {
   onMine: (item: TodayItem) => void
   onUnmute: (kind: TodayKind) => void
 }) {
-  /** Why Claude keeps a mail away, in its words and those of the mail. */
+  /** The states of a mail that is away without the PM having said so: taken back as theirs. */
+  const notByPm = (hidden: HiddenItem): boolean =>
+    hidden.state === 'claude' || hidden.state === 'resolved' || hidden.state === 'followed'
+  const judgementOf = (hidden: HiddenItem): MailJudgement | null =>
+    hidden.item.facts.kind === 'mail_reply' || hidden.item.facts.kind === 'mail_follow'
+      ? hidden.item.facts.judgement
+      : null
+  /**
+   * Why a mail is away when the PM did not say so: Claude's words and those of the mail, the
+   * words of the answer of a colleague, or why it is only followed.
+   */
   const whyOf = (hidden: HiddenItem): string | null => {
-    const facts = hidden.item.facts
-    const judged =
-      hidden.state === 'claude' && (facts.kind === 'mail_reply' || facts.kind === 'mail_follow')
-        ? facts.judgement
-        : null
-    return judged ? text.hiddenWhy(judged.reason, judged.quote) : null
+    const judged = judgementOf(hidden)
+    if (hidden.state === 'claude' && judged) return text.hiddenWhy(judged.reason, judged.quote)
+    if (hidden.state === 'resolved' && judged?.resolution) {
+      return text.hiddenResolvedWhy(judged.resolution.quote)
+    }
+    return hidden.state === 'followed' && hidden.item.facts.kind === 'mail_follow'
+      ? followWhy(hidden.item.facts)
+      : null
   }
-  const stateText = (hidden: HiddenItem): string =>
-    hidden.state === 'later'
-      ? text.hiddenStates.later(hidden.until ? shortDayText(hidden.until) : null)
-      : text.hiddenStates[hidden.state]
+  const stateText = (hidden: HiddenItem): string => {
+    if (hidden.state === 'later') {
+      return text.hiddenStates.later(hidden.until ? shortDayText(hidden.until) : null)
+    }
+    if (hidden.state === 'resolved') {
+      return text.hiddenStates.resolved(personOf(judgementOf(hidden)?.resolution?.by ?? ''))
+    }
+    return text.hiddenStates[hidden.state]
+  }
   const columns: DataColumn<HiddenItem>[] = [
     {
       key: 'what',
@@ -1181,9 +1181,9 @@ function HiddenList(props: {
           type="button"
           className="quiet"
           aria-label={`${text.restore}: ${signalText(hidden.item).title}`}
-          title={hidden.state === 'claude' ? text.restoreMailHint : undefined}
+          title={notByPm(hidden) ? text.restoreMailHint : undefined}
           onClick={() =>
-            hidden.state === 'claude' ? props.onMine(hidden.item) : props.onRestore(hidden.item)
+            notByPm(hidden) ? props.onMine(hidden.item) : props.onRestore(hidden.item)
           }
         >
           {text.restore}
@@ -1318,7 +1318,9 @@ function SignalDetail(props: DetailProps) {
               ? text.returned.later
               : returned.why === 'still'
                 ? text.returned.still(shortDayText(returned.since))
-                : text.returned.worse(returned.was, returned.now)}
+                : returned.why === 'new_mail'
+                  ? text.returned.newMail
+                  : text.returned.worse(returned.was, returned.now)}
           </p>
         )}
         {facts.kind === 'mail_reply' && (

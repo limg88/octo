@@ -231,6 +231,7 @@ export const messages = {
         pm: 'da te',
         claude: 'da quanto detto in riunione',
         signal: 'da solo: il dato è cambiato',
+        mail: 'da una mail di un collega',
       },
       more: (count: number) => (count === 1 ? 'Mostra l’altro' : `Mostra gli altri ${count}`),
       fewer: 'Mostra meno',
@@ -360,20 +361,17 @@ export const messages = {
     nothingElse: 'Nient’altro da fare oggi.',
     toDoCount: (shown: number, all: number) => (shown === all ? `${all}` : `${shown} di ${all}`),
     watch: 'Da tenere d’occhio',
-    watchOthers: (count: number) =>
-      count === 1
-        ? '1 conversazione che non tocca a te'
-        : `${count} conversazioni che non toccano a te`,
-    watchOthersList: 'Conversazioni che non toccano a te',
     mutedNone: 'Nessuno: mostro ogni tipo di segnalazione.',
     nothing: 'Oggi Octo non ha nulla da segnalarti.',
     nothingToDo: 'Niente da fare oggi.',
     more: (count: number) => (count === 1 ? 'Mostra l’altra' : `Mostra le altre ${count}`),
     fewer: 'Mostra solo le prime',
-    hiddenButton: (count: number, byClaude = 0) =>
-      byClaude === 0
-        ? `Messe da parte: ${count}`
-        : `Messe da parte: ${count} · da Claude: ${byClaude}`,
+    hiddenButton: (count: number, byClaude = 0, followed = 0) =>
+      [
+        `Messe da parte: ${count}`,
+        ...(byClaude === 0 ? [] : [`da Claude: ${byClaude}`]),
+        ...(followed === 0 ? [] : [`non toccano a te: ${followed}`]),
+      ].join(' · '),
     hiddenTitle: 'Segnalazioni messe da parte',
     hiddenNone: 'Nessuna segnalazione messa da parte.',
     hiddenWhat: 'Che cosa',
@@ -385,8 +383,11 @@ export const messages = {
       later: (day: string | null) => (day ? `Rimandato al ${day}` : 'Rimandato'),
       muted: 'Messo da parte',
       claude: 'Claude: non chiede un’azione',
+      resolved: (by: string) => (by === '' ? 'Risolto da un collega' : `Risolto da ${by}`),
+      followed: 'Non tocca a te',
     },
     hiddenWhy: (reason: string, quote: string) => `${reason} «${quote}»`,
+    hiddenResolvedWhy: (quote: string) => `Nella risposta: «${quote}»`,
     restoreMailHint: 'La mail torna fra quelle a cui rispondere, e Claude non la toglie più.',
     restore: 'Ripristina',
     resolvedToday: (count: number, kinds: string) => `Risolti da soli oggi: ${count} (${kinds}).`,
@@ -395,7 +396,8 @@ export const messages = {
     mute: 'Non mi interessa',
     noAnswerNeeded: 'Non serve risposta',
     notMine: 'Non tocca a me',
-    notMineHint: 'La conversazione passa fra quelle da seguire, anche per le prossime mail.',
+    notMineHint:
+      'La conversazione passa fra quelle messe da parte, anche per le prossime mail: da lì la riprendi.',
     mine: 'Tocca a me',
     mineHint: 'La mail torna fra quelle a cui rispondere.',
     laterTomorrow: 'A domani',
@@ -414,6 +416,7 @@ export const messages = {
     returned: {
       later: 'L’avevi rimandata a oggi.',
       still: (since: string) => `Segnata come fatta il ${since}, ma è ancora aperta.`,
+      newMail: 'L’avevi segnata come fatta: nella conversazione è arrivata una mail nuova.',
       worse: (was: number, now: number) =>
         `È peggiorata da quando l’hai messa da parte: era ${was}, ora ${now}.`,
     },
@@ -451,11 +454,11 @@ export const messages = {
       unverified: 'frase non trovata nella mail',
       deadline: (day: string) => `chiede una risposta entro il ${day}`,
       filterToo:
-        'Una mail che secondo Claude non chiede nulla, con la frase trovata nella mail, sta fra le messe da parte con il motivo: «Ripristina» la riporta fra quelle a cui rispondere. Sotto «Adesso» Claude scrive perché quelle voci contano oggi: le sceglie Octo con una regola, Claude le spiega, e una frase senza fonte controllata non viene mostrata.',
+        'Una mail che secondo Claude non chiede nulla, o a cui un collega ha già risposto con quanto richiesto, sta fra le messe da parte con il motivo e la frase trovata nella mail: senza la frase non si toglie nulla. «Ripristina» la riporta fra quelle a cui rispondere. Sotto «Adesso» Claude scrive perché quelle voci contano oggi: le sceglie Octo con una regola, Claude le spiega, e una frase senza fonte controllata non viene mostrata.',
       risksToo:
         'Con la valutazione delle mail, una volta a settimana, Claude propone anche i rischi del progetto: li trovi nel registro dei rischi.',
       explain:
-        'Che una mail aspetti lo calcola Octo. Se sei l’unico destinatario tocca a te; per le altre Claude legge a chi è rivolta la richiesta e quanto pesa: è un giudizio, con la frase su cui si fonda. Ciò che non tocca a te sta in «Da tenere d’occhio», una riga per conversazione.',
+        'Che una mail aspetti lo calcola Octo. Se sei l’unico destinatario tocca a te; per le altre Claude legge a chi è rivolta la richiesta e quanto pesa: è un giudizio, con la frase su cui si fonda. Nel dubbio una mail non è tua: ciò che non tocca a te non sta in pagina né nel conteggio, lo trovi fra le messe da parte con il motivo, una riga per conversazione.',
     },
     kinds: {
       source: 'Fonti',

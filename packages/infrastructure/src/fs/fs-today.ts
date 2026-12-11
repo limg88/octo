@@ -52,6 +52,7 @@ const settingsSchema = z.object({
         at: z.string(),
         until: z.string().nullable().default(null),
         weight: z.number().default(0),
+        seen: z.string().optional(),
       }),
     )
     .default([]),
@@ -92,7 +93,23 @@ const evaluationSchema = z.object({
         addressee: z.enum(MAIL_ADDRESSEES).optional(),
         addresseeName: z.string().nullable().optional(),
         asksAction: z.boolean().optional(),
+        resolution: z
+          .object({ by: z.string(), path: z.string(), quote: z.string(), verified: z.boolean() })
+          .nullable()
+          .optional(),
+        seenUntil: z.string().optional(),
         judgedAt: z.string().optional(),
+      }),
+    )
+    .default({}),
+  sent: z
+    .record(
+      z.string(),
+      z.object({
+        replyBy: z.string().nullable().default(null),
+        quote: z.string(),
+        quoteVerified: z.boolean(),
+        judgedAt: z.string(),
       }),
     )
     .default({}),
@@ -184,6 +201,7 @@ const pointsSchema = z.object({
     )
     .default([]),
   readMeetings: z.array(z.string()).default([]),
+  readMails: z.array(z.string()).default([]),
   closedDay: z.string().nullable().default(null),
   closedAt: z.string().nullable().default(null),
   closedBy: z.string().nullable().default(null),

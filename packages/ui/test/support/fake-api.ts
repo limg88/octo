@@ -154,6 +154,7 @@ export const emptyToday: TodayView = {
   freshness: [],
   evaluation: { at: null, model: null },
   evaluationDue: false,
+  evaluationKey: '',
   toAssign: [],
   ownAddresses: ['pm@example.test'],
   addedAddresses: [],
