@@ -208,7 +208,7 @@ describe('Brainy and Galley for a shared project', () => {
       since: null,
     }
     await expect(linked.createSpace(shared, ANNA, space)).rejects.toMatchObject({
-      code: 'feed_failed',
+      code: 'space_refused',
     })
     expect(brainy.spaces).toEqual([])
     expect((await linked.view(shared, ANNA.id)).brainy).toBeNull()
