@@ -387,18 +387,30 @@ describe('the deliverables of a shared project, written by the worker and approv
     expect(failedAgain.value.deliverable.status).toBe('failed')
     expect(failedAgain.version).toBe(failed.version + 3)
 
-    expect((await call(MARCO, 'DELETE', path)).status).toBe(403)
-    const left = await call(PAOLA, 'DELETE', path)
+    const read = { expected: failedAgain.version }
+    expect((await call(MARCO, 'DELETE', path, read)).status).toBe(403)
+    // Who read an older version is shown the one there is, and nothing is taken away.
+    expect((await call(LUCIA, 'DELETE', path, { expected: failed.version })).status).toBe(409)
+    const left = await call(LUCIA, 'DELETE', path, read)
     expect(left.status).toBe(200)
     expect((left.body as Shared[]).map((one) => one.id)).not.toContain(failed.id)
     expect((await call(PAOLA, 'GET', path)).status).toBe(404)
+    // The record is gone; who took it away stays in its history.
+    const last = await database.db
+      .selectFrom('shared_record_history')
+      .select(['how', 'author_name', 'version'])
+      .where('id', '=', failed.id)
+      .orderBy('entry', 'desc')
+      .executeTakeFirstOrThrow()
+    expect(last).toEqual({ how: 'removed', author_name: LUCIA.name, version: failedAgain.version })
     // One with a draft is neither written again from nothing nor taken away.
     const reviewed = all.find((one) => one.value.deliverable.status !== 'failed') as Shared
     const kept = `projects/aurora/deliverables/${reviewed.id}`
-    expect((await call(PAOLA, 'DELETE', kept)).body).toEqual({ error: 'deliverable_not_ready' })
-    expect(
-      (await call(PAOLA, 'POST', `${kept}/retry`, { expected: reviewed.version })).body,
-    ).toEqual({ error: 'deliverable_not_ready' })
+    const at = { expected: reviewed.version }
+    expect((await call(PAOLA, 'DELETE', kept, at)).body).toEqual({ error: 'deliverable_not_ready' })
+    expect((await call(PAOLA, 'POST', `${kept}/retry`, at)).body).toEqual({
+      error: 'deliverable_not_ready',
+    })
   })
 
   it('counts every writing in the register of use, for who asked it', async () => {

@@ -39,7 +39,7 @@ function setup() {
       history.push({ ...next, how: by.how, over: by.over })
       return next
     },
-    remove: async (_projectId, kind, id, expected) =>
+    remove: async (_projectId, kind, { id, expected }) =>
       of(kind).get(id)?.version === expected && of(kind).delete(id),
     note: async (_projectId, _kind, entry, by) => {
       history.push({

@@ -492,7 +492,8 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return writtenOf(projectId, await call('POST', path, { expected }))
     },
     async removeDeliverable(projectId, deliverableId) {
-      const left = await call('DELETE', DELIVERABLES(projectId, deliverableId))
+      const expected = versionOf(projectId, deliverableId)
+      const left = await call('DELETE', DELIVERABLES(projectId, deliverableId), { expected })
       return left.ok ? { ok: true, value: null } : left
     },
     async approveDeliverable(projectId, deliverableId) {

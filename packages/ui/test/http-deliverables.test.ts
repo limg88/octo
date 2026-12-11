@@ -36,7 +36,7 @@ function server() {
         Object.assign(one, { status: 'review', version: one.version + 1 })
       return Response.json(shared(one))
     }
-    if (method === 'DELETE') {
+    if (method === 'DELETE' && body.expected === one.version) {
       kept.delete(one.id)
       return Response.json([...kept.values()].map(shared))
     }
@@ -128,8 +128,11 @@ describe('the deliverables of a shared project, as the interface asks for them',
       body: { expected: 4 },
     })
 
-    kept.set('d-9', { id: 'd-9', version: 1, status: 'failed', createdAt: '2026-11-20T09:00:00Z' })
+    kept.set('d-9', { id: 'd-9', version: 7, status: 'failed', createdAt: '2026-11-20T09:00:00Z' })
+    await api.listDeliverables('aurora')
     expect(await api.removeDeliverable?.('aurora', 'd-9')).toEqual({ ok: true, value: null })
+    // The version the page read goes with it: an older reading takes nothing away.
+    expect(asked.find((one) => one.method === 'DELETE')).toMatchObject({ body: { expected: 7 } })
     expect(kept.has('d-9')).toBe(false)
     expect(await api.removeDeliverable?.('aurora', 'd-9')).toEqual({
       ok: false,

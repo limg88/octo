@@ -1215,9 +1215,14 @@ export interface SharedRecords {
   ): Promise<Versioned<unknown> | null>
   /**
    * Takes a record away when it is still at `expected`; false when it is not, and then it is
-   * left. Its history stays: what was written is not unsaid.
+   * left. Its history stays, and ends with who took it away and what it was.
    */
-  remove(projectId: string, kind: SharedKind, id: string, expected: number): Promise<boolean>
+  remove(
+    projectId: string,
+    kind: SharedKind,
+    record: { id: string; expected: number },
+    by: { author: Author; at: Date },
+  ): Promise<boolean>
   /** Adds a line to the history of a record without changing it: a choice that wrote nothing. */
   note(
     projectId: string,

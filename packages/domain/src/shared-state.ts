@@ -17,8 +17,9 @@ export type Versioned<T> = {
 /**
  * How a version came to be: written on the version its author had read, or chosen by a person
  * who was shown two versions. `chose_theirs` writes nothing new: it records the choice.
+ * `removed` is the last line of a record taken away: who did it, and what it was.
  */
-export const WRITING_KINDS = ['written', 'chose_mine', 'chose_theirs'] as const
+export const WRITING_KINDS = ['written', 'chose_mine', 'chose_theirs', 'removed'] as const
 export type WritingKind = (typeof WRITING_KINDS)[number]
 
 /** A line of the history of a record: who wrote or chose, and over whose version. */

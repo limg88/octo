@@ -720,8 +720,12 @@ function Review({
   const lastFailed = deliverable.rounds.at(-1)?.error ?? null
   const inReview = deliverable.status === 'review'
   const failed = deliverable.status === 'failed'
-  // Only what has no draft to lose is taken away: a failed writing, or one with no outcome yet.
-  const removable = onRemove !== null && (failed || deliverable.status === 'writing')
+  // Only what has no draft to lose is taken away: a failed writing, or a first one with no
+  // outcome yet. A change being written still has the draft it started from.
+  const removable =
+    onRemove !== null &&
+    deliverable.written === null &&
+    (failed || deliverable.status === 'writing')
   const [removing, setRemoving] = useState<string | null>(null)
   // What the PM marked as seen holds for the draft it was marked on: a new draft starts unmarked.
   const round = `${deliverable.id}:${deliverable.rounds.length}`

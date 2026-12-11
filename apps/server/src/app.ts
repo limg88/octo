@@ -1368,7 +1368,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     { config: { action: 'project.work' } },
     async (request) => {
       const { projectId, deliverableId } = deliverableOf(request)
-      await deps.deliverables.remove(projectId, deliverableId)
+      const { expected } = sent(approvalSchema, request.body, INVALID_DELIVERABLE)
+      await deps.deliverables.remove(projectId, authorOf(request), deliverableId, expected)
       return deps.deliverables.list(projectId)
     },
   )

@@ -121,10 +121,11 @@ export type SharedDeliverables = {
     expected: number,
   ): Promise<Versioned<SharedDeliverable>>
   /**
-   * Takes away a deliverable that has no draft to keep: one that failed, or one still being
-   * written (its run is counted as recover counts it). `deliverable_not_ready` for any other.
+   * Takes away, as who asks and at the version they read, a deliverable that has no draft to
+   * keep: one that failed with none, or a first writing with no outcome yet (its run is counted
+   * as recover counts it). `deliverable_not_ready` for any other: a draft is never lost this way.
    */
-  remove(projectId: string, id: string): Promise<void>
+  remove(projectId: string, person: Author, id: string, expected: number): Promise<void>
   /** The approved text as a Word file. `deliverable_not_ready` before the approval. */
   word(projectId: string, id: string): Promise<{ name: string; bytes: Uint8Array }>
   /** Who each file of the project may be shown to: the evidence of the register and the texts. */
@@ -399,13 +400,21 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
       }
     },
 
-    async remove(projectId, id) {
+    async remove(projectId, person, id, expected) {
       const read = await get(projectId, id)
-      const { status, line } = read.value.deliverable
-      if (status !== 'failed' && status !== 'writing') throw new DomainError(NOT_REVIEWABLE)
-      if (!(await deps.records.remove(projectId, KIND, id, read.version))) {
-        throw new ConflictError({ id, theirs: await get(projectId, id), mine: read.value })
-      }
+      const { status, line, written: drafted } = read.value.deliverable
+      // A change being written still has the draft it started from: that one is not taken away.
+      const draftless = (status === 'failed' || status === 'writing') && drafted === null
+      if (!draftless) throw new DomainError(NOT_REVIEWABLE)
+      const conflict: Conflict<SharedDeliverable> = { id, theirs: read, mine: read.value }
+      if (read.version !== expected) throw new ConflictError(conflict)
+      const gone = await deps.records.remove(
+        projectId,
+        KIND,
+        { id, expected },
+        { author: person, at: now() },
+      )
+      if (!gone) throw new ConflictError({ ...conflict, theirs: await get(projectId, id) })
       if (status !== 'writing') return
       // Never taken: nothing was spent. Taken: nobody knows how far the run went.
       if (line === 'queued') await deps.usage.release(read.value.asked.runId)

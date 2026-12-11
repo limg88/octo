@@ -383,6 +383,7 @@ describe('DeliverablesView', () => {
       title: 'Verbale rotto',
       status: 'failed',
       draft: null,
+      written: null,
       redTeam: null,
     }
     const retry = vi.fn(async () => ok(review))
@@ -412,6 +413,25 @@ describe('DeliverablesView', () => {
     fireEvent.click(screen.getByRole('button', { name: messages.deliverableRemoveYes }))
     await waitFor(() => expect(remove).toHaveBeenCalledWith('p-1', 'd-failed'))
     await waitFor(() => expect(screen.queryByRole('button', { name: /Verbale rotto/ })).toBeNull())
+
+    // A change being written still has its draft: that one is not offered to be taken away.
+    cleanup()
+    const changing: Deliverable = {
+      ...review,
+      status: 'writing',
+      line: 'running',
+      written: { text: 'La bozza di prima.', citations: [], missing: [] },
+    }
+    const { api: withDraft } = fakeApi({ listDeliverables: vi.fn(async () => ok([changing])) })
+    render(
+      <DeliverablesView
+        api={{ ...withDraft, removeDeliverable: remove } as OctoApi}
+        project={project}
+      />,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /Collaudo/ }))
+    await screen.findAllByText(messages.deliverableStatus.writing)
+    expect(screen.queryByRole('button', { name: messages.deliverableRemove })).toBeNull()
 
     // On a computer neither is served: the folder of the project is where a file is removed.
     await open(false)

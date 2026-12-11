@@ -189,6 +189,7 @@ export const messages = {
             `${who} ha tenuto la propria versione al posto di quella di ${over}`,
           chose_theirs: (who: string, over: string) =>
             `${who} ha tenuto la versione di ${over} al posto della propria`,
+          removed: (who: string) => `${who} ha tolto`,
         },
       },
       others: (count: number) =>

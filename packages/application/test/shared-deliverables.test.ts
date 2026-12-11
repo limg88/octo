@@ -41,6 +41,7 @@ function setup() {
   const sent: string[] = []
   const settled: string[] = []
   const released: string[] = []
+  const removed: Array<{ id: string; by: string }> = []
   let next = 0
   const deliverables = createSharedDeliverables({
     shipped: { kinds: async () => KINDS } as never,
@@ -57,8 +58,16 @@ function setup() {
         records.set(id, written)
         return written
       },
-      remove: async (_project: string, _kind: string, id: string, expected: number) =>
-        records.get(id)?.version === expected && records.delete(id),
+      remove: async (
+        _project: string,
+        _kind: string,
+        { id, expected }: { id: string; expected: number },
+        { author }: { author: typeof PAOLA },
+      ) => {
+        if (records.get(id)?.version !== expected) return false
+        removed.push({ id, by: author.name })
+        return records.delete(id)
+      },
     } as never,
     usage: {
       reserve: async () => true,
@@ -178,6 +187,7 @@ function setup() {
     sent,
     settled,
     released,
+    removed,
     closed: () => viewClosed,
   }
 }
@@ -367,27 +377,53 @@ describe('a deliverable of a shared project that may ask Brainy and Galley', () 
     ).rejects.toMatchObject({ code: 'deliverable_not_ready' })
   })
 
-  it('takes away a deliverable with no draft, and counts what its run may have spent', async () => {
+  it('takes away a deliverable with no draft, as who asks and at the version they read', async () => {
     const made = setup()
+    const LUCIA = { id: 'u-lucia', name: 'Lucia Bruno' }
     const start = () =>
       made.deliverables.start('aurora', PAOLA, 'owner', { kindId: 'sal', inputs: {} })
     // Still in line: nothing was spent, and the share goes back.
     const queued = await start()
-    await made.deliverables.remove('aurora', queued.id)
+    await made.deliverables.remove('aurora', LUCIA, queued.id, queued.version)
     expect(made.released).toEqual([queued.value.asked.runId])
+    expect(made.removed).toEqual([{ id: queued.id, by: 'Lucia Bruno' }])
     // Taken by a worker nobody hears of: counted as one that reached the model.
     const running = await start()
     await made.taken(running.id)
-    await made.deliverables.remove('aurora', running.id)
+    // The page that read it in line is shown where it is now, and nothing is taken away.
+    await expect(
+      made.deliverables.remove('aurora', PAOLA, running.id, running.version),
+    ).rejects.toMatchObject({ code: 'conflict' })
+    await made.deliverables.remove('aurora', PAOLA, running.id, running.version + 1)
     expect(made.settled).toEqual([running.value.asked.runId])
     expect(await made.deliverables.list('aurora')).toEqual([])
     await expect(made.deliverables.get('aurora', running.id)).rejects.toMatchObject({
       code: 'deliverable_not_found',
     })
-    // One with a draft to review is not taken away.
+  })
+
+  it('never takes away a deliverable that has a draft, even while a change of it is written', async () => {
+    const made = setup()
     const reviewed = await made.written('sal', made.run())
-    await expect(made.deliverables.remove('aurora', reviewed.id)).rejects.toMatchObject({
+    await expect(made.deliverables.remove('aurora', PAOLA, reviewed.id, 3)).rejects.toMatchObject({
       code: 'deliverable_not_ready',
     })
+    const changing = await made.deliverables.revise(
+      'aurora',
+      PAOLA,
+      'owner',
+      reviewed.id,
+      'Più breve.',
+      3,
+    )
+    await expect(
+      made.deliverables.remove('aurora', PAOLA, reviewed.id, changing.version),
+    ).rejects.toMatchObject({ code: 'deliverable_not_ready' })
+    // Nor one whose change failed: the draft that was reviewed is still there.
+    await made.taken(reviewed.id)
+    await made.deliverables.recover(['aurora'])
+    const kept = await made.deliverables.get('aurora', reviewed.id)
+    expect(kept.value.deliverable.status).toBe('review')
+    expect(made.removed).toEqual([])
   })
 })
