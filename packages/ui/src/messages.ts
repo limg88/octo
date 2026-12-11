@@ -628,6 +628,10 @@ export const messages = {
   noProjectTitle: 'Nessun progetto',
   noSharedProjectBody:
     'Non hai un ruolo su nessun progetto condiviso. Un progetto compare qui quando ne sei project manager in NetSuite o quando ricevi una delega.',
+  /** For who manages the model of the server and has no project to reach its page through. */
+  noProjectEngineHint:
+    'Gestisci il modello di questo server: puoi sceglierlo da qui, anche senza progetti.',
+  noProjectEngine: 'Apri «Modello del server»',
   noProjectBody:
     'Un progetto è una cartella del tuo computer. Aggiungine una per fare domande su ciò che contiene.',
   projectShortcut: 'Con ⌘ o Ctrl e un numero passi al progetto in quella posizione.',

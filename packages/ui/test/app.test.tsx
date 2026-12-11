@@ -272,6 +272,28 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: messages.addProject })).toBeNull()
   })
 
+  it('leads who manages the model and has no project to the model of the server, and nobody else', async () => {
+    const engine = { settings: null, editable: true, models: ['claude/sonnet'], reachable: true }
+    const { api } = fakeApi({
+      listProjects: async () => ok([]),
+      engineSettings: vi.fn(async () => ok(engine)),
+    })
+    render(<App api={api} served={SERVED_BY_SERVER} />)
+    fireEvent.click(await screen.findByRole('button', { name: messages.noProjectEngine }))
+    expect(await screen.findByRole('heading', { name: messages.serverEngine.title })).toBeTruthy()
+    expect(screen.queryByText(messages.noSharedProjectBody)).toBeNull()
+    cleanup()
+
+    const other = fakeApi({
+      listProjects: async () => ok([]),
+      engineSettings: vi.fn(async () => ok({ ...engine, editable: false })),
+    })
+    render(<App api={other.api} served={SERVED_BY_SERVER} />)
+    expect(await screen.findByText(messages.noSharedProjectBody)).toBeTruthy()
+    await waitFor(() => expect(other.api.engineSettings).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: messages.noProjectEngine })).toBeNull()
+  })
+
   it('offers a project of the server, beside those of the computer, only what the server serves', async () => {
     const shared = { ...boreale, id: 'server:boreale', folder: '', shared: true }
     const { api } = fakeApi({ listProjects: async () => ok([aurora, shared]) })

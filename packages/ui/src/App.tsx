@@ -17,6 +17,7 @@ import { DeliverablesView } from './DeliverablesView.tsx'
 import { draftsOf, forgetDrafts } from './kept-draft.ts'
 import { Logo } from './Logo.tsx'
 import { errorText, messages } from './messages.ts'
+import { NoProjectEngine } from './NoProjectEngine.tsx'
 import { type SystemNotify, systemNotify } from './notify.ts'
 import { AddProjectDialog, ManageProjectsDialog } from './ProjectDialogs.tsx'
 import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
@@ -758,17 +759,22 @@ export function App({
           </div>
         ) : (
           !overview && (
-            <div className="notice">
-              <h2>{messages.noProjectTitle}</h2>
-              <p>{served.local ? messages.noProjectBody : messages.noSharedProjectBody}</p>
-              {served.local && (
-                <div className="actions">
-                  <button type="button" className="primary" onClick={() => openDialog('add')}>
-                    {messages.addProject}
-                  </button>
+            <NoProjectEngine api={api}>
+              {(engineLink) => (
+                <div className="notice">
+                  <h2>{messages.noProjectTitle}</h2>
+                  <p>{served.local ? messages.noProjectBody : messages.noSharedProjectBody}</p>
+                  {served.local && (
+                    <div className="actions">
+                      <button type="button" className="primary" onClick={() => openDialog('add')}>
+                        {messages.addProject}
+                      </button>
+                    </div>
+                  )}
+                  {engineLink}
                 </div>
               )}
-            </div>
+            </NoProjectEngine>
           )
         )}
       </main>
