@@ -1,7 +1,13 @@
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type Identity, NO_OPEN_POINTS, NO_SOURCES, type SharedProject } from '@octo/domain'
+import {
+  type Identity,
+  NO_OPEN_POINTS,
+  NO_SOURCES,
+  type SharedProject,
+  textOfFile,
+} from '@octo/domain'
 import { createFsSourceSettings } from '@octo/infrastructure'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -84,6 +90,64 @@ describe('the page of the day composed on the server', () => {
     expect((await sections(other, AURORA).today()).notify).toBe(before.notify)
     // Nothing of it is written in the folder of the project.
     expect(await readdir(projectFolderOf(dataFolder, AURORA.id))).toEqual([])
+  })
+
+  it('fills the day of a project brought in from what the database keeps: its folder is empty', async () => {
+    const brought: SharedProject = { id: 'importato', name: 'Importato', codes: [] }
+    const waiting = textOfFile(
+      '_octo/posta/2026-11/2026-11-20_0930_data.md',
+      [
+        '---',
+        'tipo: "email"',
+        'oggetto: "Data del collaudo?"',
+        'da: "Carla Bianchi <carla@cliente.example>"',
+        'a: "Paola Verdi <pm@example.test>"',
+        'cc: ""',
+        'data: "2026-11-20T09:30:00.000Z"',
+        'id: "<m-1@cliente.example>"',
+        '---',
+        '',
+        '# Data del collaudo?',
+        '',
+        'Riesci a confermare la data del collaudo?',
+      ].join('\n'),
+    )
+    const report = textOfFile(
+      '_octo/riunioni/2026-11-20_sal/report.md',
+      '# SAL\n\nDeciso il rinvio.',
+    )
+    if (waiting.kind !== 'text' || report.kind !== 'text') throw new Error('not texts')
+    const kept = [waiting, report].map(({ text, passages }) => ({
+      text: { ...text, class: 'interna' as const, url: null, revision: 1 },
+      passages,
+    }))
+    const sections = createSectionsOnServer(
+      dataFolder,
+      () => new Date('2026-11-21T09:00:00Z'),
+      async () => NO_OPEN_POINTS,
+      undefined,
+      undefined,
+      {
+        points: {
+          view: async () => ({ register: NO_OPEN_POINTS, versions: {} }) as never,
+          close: async () => {
+            throw new Error('nothing is closed by looking')
+          },
+        },
+      },
+      undefined,
+      {
+        list: async (_project, kind) =>
+          kept.filter((one) => one.text.kind === kind).map((one) => one.text),
+        ofFile: async (_project, path) => kept.filter((one) => one.text.path === path),
+      },
+    )
+
+    const view = await sections(PAOLA, brought).today()
+
+    expect(view.items.map((item) => item.key)).toEqual(['mail:<m-1@cliente.example>'])
+    // The meeting recorded the day before waits for the closing of the day.
+    expect(view.closing.unread).toBe(1)
   })
 
   it('asks a credential for a feed only when nobody gave the server one', async () => {

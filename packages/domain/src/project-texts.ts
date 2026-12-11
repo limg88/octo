@@ -1,6 +1,6 @@
 import { EXTRACTED_TEXT_FOLDER, OCTO_FOLDER } from './extracted-document.ts'
 import { PAGE_SOURCE_KINDS, PULL_SOURCE_KINDS } from './feed.ts'
-import { parseMailDocument } from './mail/document.ts'
+import { parseMailDocument, type StoredMail } from './mail/document.ts'
 import { MEETING_REPORT_FILE, MEETING_TRANSCRIPT_FILE, MEETINGS_FOLDER } from './meetings/model.ts'
 import { isUncitablePath } from './question.ts'
 import type { EvidenceClass } from './run-reach.ts'
@@ -172,6 +172,58 @@ function deliveryOf(path: string, content: string): FileText | null {
   }
 }
 
+const ASKS = { yes: 'yes', no: 'no' } as const
+
+/** What the page of the day needs of a mail beside who wrote it and when, as words of its text. */
+function mailThreadMeta(mail: StoredMail): Record<string, string> {
+  return {
+    asks: mail.asks ? ASKS.yes : ASKS.no,
+    ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo } : {}),
+    ...(mail.references.length ? { references: mail.references.join(' ') } : {}),
+    ...(mail.invite ? { invite: mail.invite } : {}),
+    ...(mail.meeting ? { meeting: JSON.stringify(mail.meeting) } : {}),
+  }
+}
+
+/** The meeting of an invitation as it was kept; null when what is there is not one. */
+function keptMeeting(kept: string | undefined): StoredMail['meeting'] {
+  if (kept === undefined) return null
+  try {
+    const meeting = JSON.parse(kept) as StoredMail['meeting']
+    return meeting && typeof meeting.uid === 'string' && !Number.isNaN(Date.parse(meeting.start))
+      ? meeting
+      : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The mail a text of the server holds, as its file would be read back. Null for a text that is
+ * no mail, and for one kept before the server held what the page of the day needs of a mail: it
+ * comes back when the project is brought in again.
+ */
+export function storedMailOf(text: Omit<ProjectText, 'class' | 'url'>): StoredMail | null {
+  const { meta } = text
+  if (text.kind !== 'mail' || text.at === null || !meta.messageId || meta.asks === undefined) {
+    return null
+  }
+  return {
+    id: meta.messageId,
+    path: text.path,
+    subject: text.title,
+    from: meta.from ?? '',
+    to: meta.to ?? '',
+    cc: meta.cc ?? '',
+    date: text.at,
+    inReplyTo: meta.inReplyTo ?? null,
+    references: (meta.references ?? '').split(' ').filter((entry) => entry !== ''),
+    invite: meta.invite ?? null,
+    meeting: keptMeeting(meta.meeting),
+    asks: meta.asks === ASKS.yes,
+  }
+}
+
 const nameOf = (path: string): string => path.split('/').at(-1) ?? path
 const titleOf = (text: string, fallback: string): string =>
   /^#\s+(.+)$/m.exec(text)?.[1]?.trim() || fallback
@@ -244,6 +296,7 @@ export function textOfFile(path: string, content: string): FileText {
           to: mail.to,
           messageId: mail.id,
           ...(mail.cc ? { cc: mail.cc } : {}),
+          ...mailThreadMeta(mail),
         },
       },
       passages: chunkText(content.replace(FRONT_MATTER, '')),

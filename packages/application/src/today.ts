@@ -129,6 +129,11 @@ export type TodayDeps = {
   points?: Pick<OpenPoints, 'settle'>
   /** With the closing of the day, the recorded meetings close points and open new ones. */
   closing?: DayClosing
+  /**
+   * The mails of some months (`YYYY-MM`) where the project keeps them outside its folder: on a
+   * server, in the database. Absent: they are the files of the folder the mail is written to.
+   */
+  mails?: (project: Project, months: string[]) => Promise<StoredMail[]>
   files: Pick<ProjectFiles, 'under' | 'readText'>
   store: TodayStore
   judge: TodayJudge
@@ -354,11 +359,11 @@ export function createToday(deps: TodayDeps): Today {
     return found
   }
 
-  /** The mail of the project of this month and of the one before: older mail waits for nobody. */
-  async function recentMail(project: Project, today: string): Promise<StoredMail[]> {
+  /** The mails of some months, from where they are kept if the project has such a place, else from its folder. */
+  async function mailsOf(project: Project, months: string[]): Promise<StoredMail[]> {
+    if (deps.mails) return deps.mails(project, months)
     const folder = (await deps.sources.mail(project)).config?.targetFolder
     if (!folder) return []
-    const months = [previousMonth(today), monthOf(today)]
     const mails: StoredMail[] = []
     for (const month of months) {
       for (const path of await deps.files.under(project.folder, `${folder}/${month}`)) {
@@ -370,24 +375,22 @@ export function createToday(deps: TodayDeps): Today {
     return mails
   }
 
+  /** The mail of the project of this month and of the one before: older mail waits for nobody. */
+  const recentMail = (project: Project, today: string): Promise<StoredMail[]> =>
+    mailsOf(project, [previousMonth(today), monthOf(today)])
+
   /**
    * The invitations older than the mail that can still wait for somebody: a meeting that repeats
    * is invited once, months before the day it is held.
    */
   async function olderInvites(project: Project, today: string): Promise<StoredMail[]> {
-    const folder = (await deps.sources.mail(project)).config?.targetFolder
-    if (!folder) return []
-    const invites: StoredMail[] = []
+    const months: string[] = []
     let month = previousMonth(today)
     for (let back = 2; back <= INVITE_MONTHS; back += 1) {
       month = previousMonth(`${month}-01`)
-      for (const path of await deps.files.under(project.folder, `${folder}/${month}`)) {
-        const content = await deps.files.readText(project.folder, path)
-        const mail = content === null ? null : parseMailDocument(path, content)
-        if (mail?.meeting) invites.push(mail)
-      }
+      months.push(month)
     }
-    return invites
+    return (await mailsOf(project, months)).filter((mail) => mail.meeting)
   }
 
   /** The files of a recorded meeting that are there, the shortest first. */

@@ -1,7 +1,7 @@
 // «Oggi» of a shared project, composed on the server for the person who asks: the same use case
 // the desktop app runs, on the folder the server holds. What the server does not do yet (Claude,
 // the readings of the sources, the deliverables) is left out here and comes with its increment.
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import {
   type CompanyRecords,
   createDashboard,
@@ -17,10 +17,15 @@ import {
   createTeam,
   createToday,
   type Dashboard,
+  evidenceWithKept,
   type ForecastDeps,
   type Forecasts,
+  filesWithKept,
   type Hours,
   importedMeetings,
+  type KeptTexts,
+  keptMails,
+  keptMeetings,
   type MailArchive,
   type MeetingReader,
   type ProjectSheets,
@@ -32,6 +37,7 @@ import {
   type Today,
   type TodayJudge,
   type TodayView,
+  withKeptMeetings,
 } from '@octo/application'
 import {
   DomainError,
@@ -197,11 +203,26 @@ export function createSectionsOnServer(
    * the feed is read, and asks nobody for a credential the server already holds.
    */
   held?: (projectId: string, feed: string) => Promise<boolean>,
+  /**
+   * The texts the database keeps of a project: a project brought in has its mails and meetings
+   * there and not in its folder, and the page of the day is filled from them.
+   */
+  texts?: KeptTexts,
 ): SectionsOnServer {
   const clock = { now }
-  const files = createFsProjectFiles()
   const writer = createFsMemoryWriter()
-  const evidence = createFsEvidenceReader()
+  /** The project a folder under the data folder is of; null for any other folder. */
+  const projectIdOf = (folder: string): string | null => {
+    const [parent, name, ...deeper] = relative(dataFolder, folder).split(sep)
+    return parent === PROJECTS_FOLDER && name && deeper.length === 0
+      ? decodeURIComponent(name)
+      : null
+  }
+  const inFolder = createFsProjectFiles()
+  const files = texts ? filesWithKept(inFolder, texts, projectIdOf) : inFolder
+  const evidence = texts
+    ? evidenceWithKept(createFsEvidenceReader(), texts, projectIdOf)
+    : createFsEvidenceReader()
   const team = createTeam({ store: createFsTeamStore(), writer })
   const sheets = createXlsxModel()
   const hoursSettings = createFsHoursSettings()
@@ -355,7 +376,14 @@ export function createSectionsOnServer(
               return next
             },
           },
-          meetings: { imported: (of) => importedMeetings(files, of) },
+          meetings: {
+            imported: async (of) => {
+              const recorded = await importedMeetings(files, of)
+              return texts
+                ? withKeptMeetings(recorded, await keptMeetings(texts, shared.id))
+                : recorded
+            },
+          },
           files,
           reader: closing.reader ?? { closing: notAsked },
           evidence,
@@ -380,6 +408,7 @@ export function createSectionsOnServer(
       risks: { register: risks.register, propose: risks.register },
       files,
       store: createJsonTodayStore(personFolder, projectOf),
+      ...(texts ? { mails: (_of, months) => keptMails(texts, shared.id, months) } : {}),
       judge,
       evidence,
       clock,

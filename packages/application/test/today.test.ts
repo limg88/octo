@@ -11,6 +11,7 @@ import {
   NO_TODAY_SETTINGS,
   type OpenPointRegister,
   type Project,
+  parseMailDocument,
   type Reconciliation,
   type RiskRegister,
   type SignInSetup,
@@ -573,6 +574,32 @@ describe('the page of the day', () => {
     // A mail waits that Claude has not weighed, and nothing was judged today.
     expect(view.evaluationDue).toBe(true)
     expect(view.evaluation).toEqual({ at: null, model: null })
+  })
+
+  it('takes the mail from where it is kept when the project has no folder of mail', async () => {
+    const asked: string[][] = []
+    const kept = Object.entries(FILES).flatMap(([path, content]) => {
+      const mail = parseMailDocument(path, content)
+      return mail ? [mail] : []
+    })
+    const { today } = setup({
+      // No mail is set up, and no file is there: as on a server the project was brought into.
+      sources: { mail: async () => ({ config: null }) as never },
+      files: { under: async () => [], readText: async () => null },
+      mails: async (_project, months) => {
+        asked.push(months)
+        return kept.filter((mail) => months.includes(mail.date.slice(0, 7)))
+      },
+    })
+    const view = await today.view(project)
+    expect(view.items.map((item) => item.key)).toEqual([
+      'meeting:uid-1:2026-11-16T14:00:00.000Z',
+      'mail:budget',
+    ])
+    // This month and the one before for the mail; the older ones for the invitations alone.
+    expect(asked[0]).toEqual(['2026-10', '2026-11'])
+    expect(asked[1]?.[0]).toBe('2026-09')
+    expect(asked[1]).not.toContain('2026-10')
   })
 
   it('does not say never read of the tracker the cruscotto read, though its feed never ran', async () => {

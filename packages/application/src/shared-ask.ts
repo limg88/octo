@@ -17,6 +17,7 @@ import {
   type UsageBudget,
 } from '@octo/domain'
 import { createAskQuestion } from './ask-question.ts'
+import { keptTextOf } from './kept-texts.ts'
 import type {
   Acquisitions,
   AgentProgress,
@@ -292,23 +293,9 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     return found
   }
 
-  /**
-   * A text the server keeps with no file beside it (read from a service, or brought as a text):
-   * what was kept of it, laid out to be read. Null when there is none, or it is never a source.
-   */
-  async function keptText(projectId: string, path: string): Promise<string | null> {
-    if (isUncitablePath(path) || !deps.texts) return null
-    const kept = await deps.texts.ofFile(projectId, path)
-    if (kept.length === 0) return null
-    return kept
-      .map(({ text, passages }) => {
-        const parts = passages.map((passage) => passage.text.trim())
-        // A text that opens with its own heading is not given a second one.
-        return (parts[0]?.startsWith('#') ? parts : [`# ${text.title}`, ...parts]).join('\n\n')
-      })
-      .join('\n\n')
-      .concat('\n')
-  }
+  const keptText = async (projectId: string, path: string): Promise<string | null> =>
+    deps.texts ? keptTextOf(deps.texts, projectId, path) : null
+
   return {
     async ask(projectId, person, role, input) {
       const question = cleanQuestion(input.question)

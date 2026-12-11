@@ -148,6 +148,7 @@ export function sectionsOf(db: OctoDatabase, dataFolder: string) {
       judge,
       { points, ...(reader ? { reader } : {}) },
       createPgCredentialHeld(db),
+      createPgProjectTexts(db),
     )
   return { points, sections: sectionsWith(), sectionsWith }
 }

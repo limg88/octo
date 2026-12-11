@@ -5,6 +5,8 @@ import {
   MAX_PASSAGE_CHARS,
   MEETINGS_FOLDER,
   pagedPassages,
+  parseMailDocument,
+  storedMailOf,
   textOfFile,
   UNCITABLE_FOLDERS,
 } from '../src/index.ts'
@@ -41,6 +43,54 @@ people: [{"displayName":"Anna Bianchi","email":"anna@example.test"}]
 
 - state: Design
 `
+
+const INVITE = `---
+tipo: "email"
+oggetto: "SAL di dicembre?"
+da: "Marco Neri <marco@cliente.example>"
+a: "Paola Verdi <pm@example.test>"
+cc: "Carla Bianchi <carla@cliente.example>"
+data: "2026-12-03T11:05:00.000Z"
+id: "<m-2@cliente.example>"
+risponde-a: "<m-1@cliente.example>"
+riferimenti: "<m-0@cliente.example> <m-1@cliente.example>"
+invito: "REQUEST"
+riunione: "SAL di dicembre"
+riunione-id: "uid-7"
+riunione-inizio: "2026-12-15T09:00:00.000Z"
+riunione-fine: "2026-12-15T10:00:00.000Z"
+riunione-luogo: "Bari"
+riunione-ripete: "FREQ=MONTHLY"
+riunione-partecipanti: "Paola Verdi <pm@example.test>; Marco Neri <marco@cliente.example>"
+---
+
+# SAL di dicembre?
+
+Riesci a confermare la data?
+`
+
+describe('a mail kept as a text of the server', () => {
+  it('is read back as the mail its file held: what the page of the day needs of it', () => {
+    for (const [path, content] of [
+      ['posta/2026-12/2026-12-03_1105_sal.md', INVITE],
+      ['posta/2026-11/2026-11-20_0930_penali.md', MAIL],
+    ] as const) {
+      const found = textOfFile(path, content)
+      if (found.kind !== 'text') throw new Error('not a text')
+      expect(storedMailOf(found.text)).toEqual(parseMailDocument(path, content))
+    }
+  })
+
+  it('is no mail when the text is of another kind, or was kept before these fields were', () => {
+    const report = textOfFile(`${MEETINGS_FOLDER}/2026-12-02_avvio/report.md`, '# Avvio')
+    if (report.kind !== 'text') throw new Error('not a text')
+    expect(storedMailOf(report.text)).toBeNull()
+    const old = textOfFile('posta/2026-11/2026-11-20_0930_penali.md', MAIL)
+    if (old.kind !== 'text') throw new Error('not a text')
+    const { asks: _asks, ...before } = old.text.meta
+    expect(storedMailOf({ ...old.text, meta: before })).toBeNull()
+  })
+})
 
 describe('the texts of a project, from the files of its folder', () => {
   it('reads a mail with its sender and its day', () => {
