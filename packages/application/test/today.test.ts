@@ -575,6 +575,37 @@ describe('the page of the day', () => {
     expect(view.evaluation).toEqual({ at: null, model: null })
   })
 
+  it('does not say never read of the tracker the cruscotto read, though its feed never ran', async () => {
+    const { today } = setup({
+      dashboard: {
+        settings: async () => DEFAULT_DASHBOARD_SETTINGS,
+        view: async () =>
+          ({
+            tracker: 'jira',
+            exportedAt: NOW.toISOString(),
+            age: 'fresh',
+            bugs: { open: [] },
+            requirements: [],
+          }) as never,
+      },
+      feeds: {
+        view: async (_project, feed) => ({
+          feed,
+          config: feed === 'jira' ? ({ targetFolder: 'Fonti/Jira' } as never) : null,
+          suggestedFolder: '',
+          hasSecret: true,
+          state: { cursor: null, lastRun: null },
+          ...READ_HERE,
+        }),
+      },
+    })
+    const view = await today.view(project)
+    expect(view.items.filter((item) => item.facts.kind === 'source')).toEqual([])
+    // Nor is it the least recent source of the page: the reading of the tracker stands for it.
+    expect(view.freshness.filter((entry) => entry.readAt === null)).toEqual([])
+    expect(view.freshness.map((entry) => entry.source)).toContain('Tracker (Jira)')
+  })
+
   it('gathers what every section computes, and survives a section that cannot be read', async () => {
     const reconciliation = {
       rows: [

@@ -26,11 +26,20 @@ export type SourceReading = {
   hasSecret: boolean
 }
 
-/** A source set up for the project that failed, was never read, or was not read for a day. */
-export function sourceItems(readings: readonly SourceReading[], now: Date): TodayItem[] {
+/**
+ * A source set up for the project that failed, was never read, or was not read for a day.
+ * `readAsTracker` names the sources the tracker of the project was read from: what they say is
+ * on the page already, so one of them whose own reading never ran is not called never read.
+ */
+export function sourceItems(
+  readings: readonly SourceReading[],
+  now: Date,
+  readAsTracker: ReadonlySet<string> = new Set(),
+): TodayItem[] {
   const items: TodayItem[] = []
   for (const { source, state, hasSecret } of readings) {
     const run = state.lastRun
+    if (hasSecret && run === null && readAsTracker.has(source)) continue
     const error: DomainErrorCode | null = run?.error ?? null
     const reason = !hasSecret
       ? 'no_secret'

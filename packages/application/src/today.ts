@@ -498,17 +498,21 @@ export function createToday(deps: TodayDeps): Today {
     const lastDay = sprintEnd(sprint, team)
 
     const openRisks: Risk[] = []
+    /** The sources the tracker of the project was read from, by the name they have here. */
+    const readAsTracker = new Set<string>()
+    const fromTracker = attempt(async () => {
+      const { settings: dashboard, view } = await tracker(project, now)
+      freshness.push({ source: trackerSourceName(view.tracker), readAt: view.exportedAt })
+      if (view.tracker && view.exportedAt !== null) readAsTracker.add(feedLabel(view.tracker))
+      return [
+        ...trackerAgeItems(view.exportedAt, view.age, now),
+        ...bugItems(view.bugs.open, dashboard.stuckDays, view.exportedAt),
+        ...requirementItems(view.requirements, view.exportedAt, sprintEnding),
+      ]
+    }, unread(TRACKER_KINDS))
     const groups = await Promise.all([
-      Promise.resolve(sourceItems(sources, now)),
-      attempt(async () => {
-        const { settings: dashboard, view } = await tracker(project, now)
-        freshness.push({ source: trackerSourceName(view.tracker), readAt: view.exportedAt })
-        return [
-          ...trackerAgeItems(view.exportedAt, view.age, now),
-          ...bugItems(view.bugs.open, dashboard.stuckDays, view.exportedAt),
-          ...requirementItems(view.requirements, view.exportedAt, sprintEnding),
-        ]
-      }, unread(TRACKER_KINDS)),
+      fromTracker.then(() => sourceItems(sources, now, readAsTracker)),
+      fromTracker,
       attempt(async () => {
         const view = await deps.hours.view(project, monthPeriod(lastMonth))
         return hoursItems(lastMonth, view.reconciliation, today)
@@ -608,7 +612,10 @@ export function createToday(deps: TodayDeps): Today {
       },
       openRisks,
       sprintEnd: lastDay !== null && lastDay > today ? lastDay : null,
-      freshness,
+      // A source the tracker was read from is not shown as never read: that reading stands for it.
+      freshness: freshness.filter(
+        (entry) => entry.readAt !== null || !readAsTracker.has(entry.source),
+      ),
       own,
     }
   }
