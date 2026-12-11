@@ -173,6 +173,20 @@ describe('the signals computed from the sections', () => {
     expect(items[0]?.facts).toMatchObject({ days: 3 })
   })
 
+  it('does not call never read a source the tracker of the project already read', () => {
+    const never = { cursor: null, lastRun: null }
+    const items = sourceItems(
+      [
+        { source: 'Jira', state: never, hasSecret: true },
+        { source: 'Confluence', state: never, hasSecret: true },
+      ],
+      NOW,
+      // The cruscotto read Jira: its issues are in what follows, whatever the feed did.
+      new Set(['Jira']),
+    )
+    expect(items.map((entry) => entry.key)).toEqual(['source:Confluence'])
+  })
+
   it('says the export of the tracker only when it is old enough to doubt its numbers', () => {
     expect(trackerAgeItems('2026-11-11T09:00:00Z', 'stale', NOW)[0]?.facts).toEqual({
       kind: 'tracker_old',

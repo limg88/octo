@@ -1,0 +1,22 @@
+{
+  "name": "@octo/persistence",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@octo/application": "workspace:*",
+    "@octo/domain": "workspace:*",
+    "kysely": "0.28.19",
+    "pg": "8.23.1",
+    "pg-boss": "12.38.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

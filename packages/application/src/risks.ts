@@ -91,7 +91,10 @@ export function createRisks(deps: RisksDeps): Risks {
           }
         }),
       )
-      const next = withCandidates(register, checked, deps.clock.now().toISOString(), model)
+      // Claude takes its time: the candidates are added to the register as it is now, so what a
+      // person changed meanwhile is kept.
+      const current = await deps.store.load(project.folder)
+      const next = withCandidates(current, checked, deps.clock.now().toISOString(), model)
       await deps.store.save(project.folder, next)
       return next
     },

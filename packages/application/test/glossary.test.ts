@@ -45,6 +45,29 @@ describe('the glossary of a project, kept and proposed', () => {
     expect(await glossary.entries(project)).toEqual([{ heard: 'sal', right: 'SAL' }])
   })
 
+  it('loses nothing the PM approved while the model was proposing', async () => {
+    let kept: Glossary = NO_GLOSSARY
+    const store = {
+      load: async () => kept,
+      save: async (_folder: string, next: Glossary) => {
+        kept = next
+      },
+    }
+    const glossary = createGlossary({
+      store,
+      advisor: {
+        // While the model thinks, the PM approves a pair from another page.
+        async propose() {
+          kept = { entries: [{ heard: 'sal', right: 'SAL' }], proposed: [] }
+          return [{ heard: 'aurora uan', right: 'Aurora ONE' }]
+        },
+      },
+    })
+    const after = await glossary.propose(project)
+    expect(after.entries).toEqual([{ heard: 'sal', right: 'SAL' }])
+    expect(after.proposed).toEqual([{ heard: 'aurora uan', right: 'Aurora ONE' }])
+  })
+
   it('proposes nothing where nobody reads the project', async () => {
     const { glossary } = setup(false)
     expect(await glossary.propose(project)).toEqual(NO_GLOSSARY)

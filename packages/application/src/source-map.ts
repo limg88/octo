@@ -51,9 +51,9 @@ export function createSourceMap(deps: SourceMapDeps): SourceMap {
     const meetings = await deps.meetings.view(project)
     if (meetings.config) {
       live.push({
-        system: 'Meetings recorded with Verbale',
+        system: 'Meetings from Brainy',
         path: MEETINGS_FOLDER,
-        what: 'one folder per meeting: transcript.md (cite it by passage), notes.md, _meta.md with date, duration and participants',
+        what: 'one folder per meeting: report.md (the report, with decisions and actions: cite it by sentence), _meta.md with date, duration, participants and its page in Brainy',
         readAt: readAt(meetings.state),
       })
     }

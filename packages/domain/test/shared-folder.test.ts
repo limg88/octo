@@ -146,29 +146,25 @@ describe('what of a source is of the project and what is of who reads it', () =>
     expect(scopeWithoutAccount('jira', '[1]')).toBeNull()
   })
 
-  it('keeps the account and the folder of Verbale of each person apart from the folder', () => {
+  it('keeps the account of each person apart from the folder', () => {
     const first: SourcesConfig = {
       ...NO_SOURCES,
       jira,
-      meetings: { root: '~/Documents/Verbale', since: null },
     }
     // The first to link a source: the folder takes the whole configuration.
     const linked = splitSources(first, NO_SOURCES)
     expect(linked.shared).toEqual(first)
     expect(linked.personal).toEqual({
       feeds: { jira: { email: 'giovanni@example.test' } },
-      meetings: { root: '~/Documents/Verbale' },
     })
 
     // The second saves her own account and a wider perimeter: only the perimeter changes there.
     const hers: SourcesConfig = {
       ...first,
       jira: { ...jira, email: 'giovanna@example.test', projects: ['AUR', 'BOR'] },
-      meetings: { root: 'C:/Verbale', since: '2026-11-01' },
     }
     const saved = splitSources(hers, linked.shared)
     expect(saved.shared.jira).toEqual({ ...jira, projects: ['AUR', 'BOR'] })
-    expect(saved.shared.meetings).toEqual({ root: '~/Documents/Verbale', since: '2026-11-01' })
     expect(saved.personal.feeds?.jira).toEqual({ email: 'giovanna@example.test' })
 
     // Each reads the folder with what is theirs; who kept nothing reads what the folder names.

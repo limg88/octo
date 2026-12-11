@@ -1,5 +1,6 @@
 import type { DeliverableWriter, DraftRequest } from '@octo/application'
 import {
+  citedSource,
   type DeckOutline,
   type DeliverableDraft,
   type DeliverableKind,
@@ -12,7 +13,13 @@ import {
 } from '@octo/domain'
 import { z } from 'zod'
 import { draftAnswerSchema, liveSourcesPrompt, MEMORY_PROMPT } from './ask-prompt.ts'
-import { type ClaudeCliConfig, projectRules, runStructured } from './structured-run.ts'
+import {
+  type ClaudeCliConfig,
+  deskGrant,
+  projectRules,
+  READ_ONLY_GRANT,
+  runStructured,
+} from './structured-run.ts'
 
 /** The most a sentence of the critical reading may be long: past this the answer is refused. */
 export const MAX_FINDING_SENTENCE = 220
@@ -21,7 +28,7 @@ export const FINDING_WORDS = 12
 /** The findings shown at most, the most serious first: five things to put right, not a list. */
 export const MAX_FINDINGS = 5
 
-const redTeamSchema = z.object({
+export const redTeamSchema = z.object({
   verdict: z.enum(RED_TEAM_VERDICTS),
   findings: z.array(
     z.object({
@@ -34,7 +41,7 @@ const redTeamSchema = z.object({
   holds: z.string().max(MAX_FINDING_SENTENCE),
 })
 
-const kindCorrectionSchema = z.object({ instructions: z.string(), summary: z.string() })
+export const kindCorrectionSchema = z.object({ instructions: z.string(), summary: z.string() })
 
 /**
  * The one who corrects a kind writes its instructions again, whole: the PM reads them before
@@ -59,7 +66,7 @@ ${fenced(KIND_OPEN, KIND_CLOSE, kind.instructions)}`
 }
 
 /** What the writer of a kind with numbers gives back: the text and the lines to compute. */
-const estimateDraftSchema = draftAnswerSchema.extend({
+export const estimateDraftSchema = draftAnswerSchema.extend({
   wbs: z.array(
     z.object({
       id: z.string(),
@@ -75,7 +82,7 @@ const estimateDraftSchema = draftAnswerSchema.extend({
   ),
 })
 
-const deckDraftSchema = z.object({
+export const deckDraftSchema = z.object({
   deck: z.object({
     slides: z.array(
       z.object({
@@ -252,7 +259,11 @@ export function writerInput(request: DraftRequest): string {
     JSON.stringify({
       // A draft written as slides is changed in its slides: its text is made from them.
       ...(request.revision.draft.deck ? {} : { text: request.revision.draft.text }),
-      citations: request.revision.draft.citations.map(({ n, path, quote }) => ({ n, path, quote })),
+      citations: request.revision.draft.citations.map((citation) => ({
+        n: citation.n,
+        path: citedSource(citation),
+        quote: citation.quote,
+      })),
       missing: request.revision.draft.missing,
       ...(request.revision.draft.wbs ? { wbs: request.revision.draft.wbs } : {}),
       ...(request.revision.draft.deck ? { deck: request.revision.draft.deck } : {}),
@@ -319,11 +330,12 @@ export function createClaudeDeliverableWriter(config: ClaudeCliConfig): Delivera
         model: request.model,
         onModel: request.onModel,
       }
+      const grant = deskGrant(READ_ONLY_GRANT, request.desk)
       if (!request.deckOutline) {
-        return runStructured(config, { ...run, schema: draftSchemaOf(request.kind) })
+        return runStructured(config, { ...run, schema: draftSchemaOf(request.kind) }, grant)
       }
       // Written as slides: the text a person reads is made from them by the code.
-      const slides = await runStructured(config, { ...run, schema: deckDraftSchema })
+      const slides = await runStructured(config, { ...run, schema: deckDraftSchema }, grant)
       return { ...slides, text: '' }
     },
     correctKind: async (request) =>

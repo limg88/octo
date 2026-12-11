@@ -12,6 +12,7 @@ import {
   DomainError,
   type Evidence,
   earlierTurns,
+  type FileCitation,
   isDomainError,
   isNewerVersion,
   LEGACY_CONVERSATION,
@@ -33,7 +34,7 @@ const MODIFIED_AT = '2026-11-10T09:00:00.000Z'
 const TEXT = 'La consegna del modulo ordini\nè fissata al 12 dicembre 2026.'
 const found: Evidence = { kind: 'found', text: TEXT, modifiedAt: MODIFIED_AT }
 
-function citation(quote: string, n = 1, path = 'wiki/stato.md'): Citation {
+function citation(quote: string, n = 1, path = 'wiki/stato.md'): FileCitation {
   return { n, path, quote }
 }
 

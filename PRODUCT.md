@@ -6,13 +6,14 @@
 
 web
 
-<!-- Oggi Octo è un'app desktop Electron (Windows e Mac) con interfaccia React. Tablet e telefono sono un obiettivo confermato; se saranno web o app native non è deciso: vedi «Capabilities and Constraints». -->
+<!-- Deciso il 21/11/2026: la stessa interfaccia React è una web app installabile (telefono, tablet, browser) e l'app desktop Electron (Windows e Mac), entrambe client di un server condiviso. Fino alla fine del piano (docs/architettura-server.md, A12) l'app installata lavora ancora in modo locale, con la cartella sul computer; dove le due forme differiscono, sotto è detto. -->
 
 ## Users
 
-- **Project Manager di una società di consulenza.** È l'utente principale. Lavora da solo, sul suo computer, più volte al giorno e spesso fra una riunione e l'altra. Legge molto e scrive poco. Segue uno o più progetti per clienti diversi.
-- **Altri ruoli oltre ai PM.** Confermato che ci saranno; quali ruoli, con quali compiti e che cosa possono vedere non è ancora deciso (vedi le decisioni aperte).
-- Più persone possono condividere la cartella di un progetto: ciò che è di una sola persona (credenziali, cronologia delle domande, pagina «Oggi») resta sul suo computer.
+- **Project Manager di una società di consulenza.** È l'utente principale. Lavora più volte al giorno, spesso fra una riunione e l'altra, dal computer e dal telefono. Legge molto e scrive poco. Segue uno o più progetti per clienti diversi. È *titolare* di un progetto quando NetSuite lo dà come project manager di almeno una sua commessa: vede tutto, approva, concede e revoca deleghe.
+- **PM delegato.** Un collega a cui il titolare ha dato una delega, fino a revoca: fa ciò che fa il titolare, tranne delegare.
+- **Responsabile di BU.** Vede la scheda e gli indicatori dei progetti della sua BU. Non vede documenti, «Chiedi» né le funzioni operative, «Commessa» compresa, se non ha un'assegnazione sul progetto.
+- Più persone lavorano sullo stesso progetto: lo stato condiviso (punti aperti, decisioni, rischi, bozze) ha versione e autore, e due modifiche in conflitto si mostrano. Ciò che è di una sola persona (credenziali delle fonti, cronologia delle domande, giudizi e rinvii di «Oggi») resta suo.
 
 ## Product Purpose
 
@@ -24,13 +25,14 @@ Esiste perché il PM deve potersi fidare di ciò che legge. Il successo è che d
 
 - **Ogni citazione è controllata dal codice.** Claude risponde citando i file; Octo apre ogni file citato e cerca la frase. Ciò che non trova resta nella risposta, marcato «da controllare».
 - **Octo calcola, Claude valuta.** Totali, confronti e scostamenti li calcola il codice; a Claude restano la scrittura e il giudizio. Le due cose sono sempre distinte e dichiarate a chi legge.
-- **Un progetto è una cartella del computer.** Niente archivio centrale: Octo legge con le credenziali del PM, in sola lettura, e scrive soltanto sotto `_octo/`.
+- **Un progetto è una cartella che Claude legge per intero.** Per un progetto condiviso la cartella sta sul server, così si legge dal telefono a PC spento; resta la fonte delle evidenze, e ciò che si cita è un file con la sua revisione. Octo legge le fonti con le credenziali personali del PM, in sola lettura, e scrive soltanto sotto `_octo/`. *Nel modo locale, fino alla fine del piano: la cartella sta sul computer.*
 
 ## Operating Context
 
 - Le sezioni, raggruppate per frequenza d'uso: **Oggi** (ogni giorno); **Chiedi**, **Deliverable**, **Cruscotto** (lavoro); **Commessa** (ogni mese); **Impostazioni** (progetto).
-- Le fonti che alimentano un progetto: posta (archivio di Mail, su Mac), riunioni esportate dall'app Verbale, documenti Word, Excel, PowerPoint e PDF della cartella, Azure DevOps, Jira, Confluence, NetSuite. Le fonti si leggono su richiesta e ogni 15 minuti ad app aperta.
-- Claude lavora attraverso Claude Code installato sul computer del PM, in modalità ristretta: non legge fuori dalla cartella, non usa connettori, non carica impostazioni o plugin del computer.
+- Le fonti che alimentano un progetto: posta (archivio di Mail, su Mac), riunioni esportate dall'app Verbale, documenti Word, Excel, PowerPoint e PDF della cartella, Azure DevOps, Jira, Confluence, NetSuite. Le fonti si leggono su richiesta e ogni 15 minuti ad app aperta; per un progetto condiviso Jira, Azure DevOps, Confluence e NetSuite le legge il server anche a computer spento, mentre posta, riunioni e documenti del computer salgono dall'app desktop.
+- Claude lavora in modalità ristretta sulla cartella del progetto: non legge fuori dalla cartella, non usa connettori, non carica impostazioni o plugin. Per un progetto condiviso gira sul server, a consumo, con un tetto d'uso per persona; nel modo locale attraverso Claude Code installato sul computer del PM.
+- Dal telefono (larghezza minima 360 punti): «Oggi», «Chiedi», «Cruscotto», «Commessa», punti aperti, lettura di una citazione, approvazione di uno stato di avanzamento. «Impostazioni» e la configurazione delle fonti restano a schermo largo.
 - I deliverable (email al cliente, stato di avanzamento, verbale, stima e i tipi aggiunti dal PM) sono scritti da Claude, riletti in un'esecuzione separata, modificati a parole e approvati dal PM. Gli approvati escono in Markdown e Word, sulla carta intestata se il PM ne ha scelta una.
 - **Commessa** è un documento interno: costi e margini non vanno al cliente.
 
@@ -38,21 +40,29 @@ Esiste perché il PM deve potersi fidare di ciò che legge. Il successo è che d
 
 **Vincoli confermati**
 
-- Sola lettura verso le fonti. Unica scrittura fuori dal progetto: la creazione dei ticket mancanti sul Jira interno dopo «Allineamento dello sprint», uno per uno, dopo una conferma esplicita.
+- Sola lettura verso le fonti. Scritture fuori dal progetto, ciascuna dopo una conferma esplicita: la creazione dei ticket mancanti sul Jira interno dopo «Allineamento dello sprint», uno per uno; e, con il piano del server, il cambio di stato di un ticket Jira, riletto dopo la scrittura.
 - Octo non scrive mai nelle cartelle del PM: tutto ciò che scrive sta sotto `_octo/`.
-- Le credenziali restano sul computer, cifrate dal sistema.
+- Le credenziali delle fonti sono personali. Per un progetto condiviso stanno cifrate sul server, non tornano mai al client e si cancellano quando la persona perde il ruolo; nel modo locale restano sul computer, cifrate dal sistema.
+- La corrispondenza personale non lascia il computer: sale solo la posta dei canali dedicati al progetto e ciò che il PM sceglie di condividere.
+- Chi vede che cosa lo decide il server a ogni richiesta; una revoca vale subito.
+- Che cosa può essere inviato al provider del modello lo decide il PM titolare, fonte per fonte.
 - Il repository non contiene dati di clienti; i dati delle demo sono sintetici (progetto di prova «Aurora»).
-- Finestra di riferimento 1280×860; minima 900×600, che deve restare usabile.
+- Finestra di riferimento 1280×860; minima 900×600 sul desktop, che deve restare usabile; telefono da 360 punti di larghezza (riferimento 390×844).
 - Architettura a strati con le dipendenze verso l'interno (`domain` ← `application` ← `infrastructure` ← `apps`), verificata da `pnpm lint`.
 
 **Terminologia**
 
 L'interfaccia è in italiano e ogni cosa ha un nome solo, quello di `docs/glossario.md` («sezione», non «tab»; «fonte», non «connettore»; «leggere», non «sincronizzare»). Un'etichetta nuova o cambiata va registrata lì.
 
+**Decisioni chiuse il 21/11/2026** (`docs/architettura-server.md`)
+
+- **Tablet e telefono.** Web app installabile, la stessa interfaccia del desktop; nessuna app nativa. I dati e Claude arrivano sul telefono perché il progetto condiviso vive su un server: l'impegno «dati sul computer» vale ancora per la corrispondenza personale e per il modo locale, non per il progetto condiviso.
+- **Altri ruoli.** PM titolare, PM delegato, responsabile di BU (vedi «Users»). Il responsabile di BU non vede «Commessa» senza un'assegnazione.
+
 **Decisioni aperte**
 
-- **Tablet e telefono.** Sono un obiettivo confermato, ma oggi il progetto è una cartella del computer e Claude lavora da Claude Code installato in locale. Come i dati e Claude arrivano su un dispositivo che non ha la cartella non è deciso, e l'impegno «dati sul computer» va conciliato con questo obiettivo. Non è deciso nemmeno se saranno web o app native.
-- **Altri ruoli.** Quali sono, che cosa fanno in Octo e che cosa possono vedere; in particolare se vedono «Commessa».
+- **Quando il modo locale esce.** Previsto alla fine del piano, dopo che un progetto reale è stato migrato e verificato.
+- **Dove sta il server.** Container portabili su una macchina virtuale; l'host definitivo dipende dalla risposta dell'IT (`docs/richiesta-it-server.md`).
 
 ## Brand Commitments
 
@@ -63,7 +73,7 @@ L'interfaccia è in italiano e ogni cosa ha un nome solo, quello di `docs/glossa
 ## Evidence on Hand
 
 - `README.md`: che cosa fa Octo, come usa Claude, come alimenta la memoria, i comandi.
-- `docs/roadmap.md` e gli altri documenti in `docs/`: decisioni, revisioni, esiti delle prove.
+- `docs/roadmap.md` e gli altri documenti in `docs/`: decisioni, revisioni, esiti delle prove. `docs/architettura-server.md`: il piano del server condiviso.
 - `docs/glossario.md`: le parole dell'interfaccia.
 - `docs/claude-design/`: brief della revisione dell'interfaccia, scheda dello stile di oggi (`stile.md`), 18 schermate nei due temi (`schermate/`), elenco di consegna (`esito.md`), tavole esportate (`tavole/`).
 - `demo/`: una demo per ogni incremento, con copione.

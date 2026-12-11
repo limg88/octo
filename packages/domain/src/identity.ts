@@ -19,6 +19,11 @@ export type SignInConfig = {
   clientId: string
   /** The only organization whose people may enter. */
   tenantId: string
+  /**
+   * The permission of the API of Octo, as the organization names it (`api://<id>/octo.access`):
+   * with it the sign-in also gives a token for the server. Absent: no server is used.
+   */
+  apiScope?: string
 }
 
 /** What an organization gives to let its people sign in to Octo. Neither is a secret. */
@@ -46,6 +51,16 @@ export function identityAddresses(identity: Identity | null): string[] {
         .filter((address) => ADDRESS.test(address)),
     ),
   ]
+}
+
+/**
+ * The address the person signs in with, in lower case, or null when the sign-in name is not an
+ * address. It is the only address the organization itself vouches for: the mail address a token
+ * carries can be one the person, or another organization, chose.
+ */
+export function signInAddressOf(identity: Identity): string | null {
+  const address = identity.username.trim().toLowerCase()
+  return ADDRESS.test(address) ? address : null
 }
 
 /** What a sign-in says of a person, as the claims of its token. */

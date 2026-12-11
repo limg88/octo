@@ -1,3 +1,4 @@
+import type { Role } from './access/access.ts'
 /** A project is a folder on the PM's computer: the folder is the memory. */
 export type Project = {
   id: string
@@ -6,6 +7,10 @@ export type Project = {
   addedAt: string
   /** The id of the person who added it; absent in what was added before Octo had a sign-in. */
   owner?: string | undefined
+  /** True: the project lives on the server, shared; absent: a folder of this computer. */
+  shared?: boolean | undefined
+  /** On a shared project: what who looks at it is there. */
+  role?: Role | undefined
 }
 
 const PATH_SEPARATORS = /[\\/]+/

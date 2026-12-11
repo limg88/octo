@@ -7,7 +7,7 @@ import { NOT_SOURCES } from './today-judge.ts'
 /** Pairs proposed in one run at most: the PM reads and approves them one by one. */
 export const MAX_GLOSSARY_PROPOSALS = 20
 
-const pairsSchema = z.object({
+export const pairsSchema = z.object({
   pairs: z.array(
     z.object({
       heard: z.string().max(MAX_GLOSSARY_WORD),

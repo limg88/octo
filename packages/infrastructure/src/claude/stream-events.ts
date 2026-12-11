@@ -1,5 +1,5 @@
 import { isAbsolute, relative } from 'node:path'
-import type { AgentProgress } from '@octo/application'
+import type { AgentProgress, AgentUsage } from '@octo/application'
 import { z } from 'zod'
 
 const toolUseSchema = z.object({
@@ -18,6 +18,15 @@ const resultEventSchema = z.object({
   is_error: z.boolean(),
   result: z.string().optional(),
   structured_output: z.unknown().optional(),
+  usage: z
+    .object({
+      input_tokens: z.number().optional(),
+      output_tokens: z.number().optional(),
+      cache_creation_input_tokens: z.number().optional(),
+      cache_read_input_tokens: z.number().optional(),
+    })
+    .optional(),
+  total_cost_usd: z.number().optional(),
 })
 
 const initEventSchema = z.object({
@@ -36,6 +45,18 @@ export type StreamEvent =
   | { kind: 'other' }
 
 const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput'
+
+/** What a run says it used; null when its result does not say. */
+export function usageOf(result: ResultEvent): AgentUsage | null {
+  if (!result.usage) return null
+  return {
+    inputTokens: result.usage.input_tokens ?? 0,
+    outputTokens: result.usage.output_tokens ?? 0,
+    cacheWriteTokens: result.usage.cache_creation_input_tokens ?? 0,
+    cacheReadTokens: result.usage.cache_read_input_tokens ?? 0,
+    costUsd: result.total_cost_usd ?? null,
+  }
+}
 
 /** One line of `claude -p --output-format stream-json`. Lines we do not know are ignored. */
 export function parseStreamLine(line: string, projectFolder: string): StreamEvent {

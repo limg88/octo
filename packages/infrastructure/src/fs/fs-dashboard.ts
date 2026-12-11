@@ -18,6 +18,7 @@ import {
   cleanHoursSettings,
   cleanModelSettings,
   cleanTeam,
+  type DashboardSettings,
   DEFAULT_DASHBOARD_SETTINGS,
   DEFAULT_FORECAST_SETTINGS,
   DEFAULT_HOURS_SETTINGS,
@@ -27,6 +28,7 @@ import {
   type ForecastExternalRate,
   type ForecastSettings,
   GLOSSARY_FILE,
+  type Glossary,
   isDomainError,
   NO_DECISIONS,
   NO_FORECAST_PROJECT,
@@ -34,6 +36,7 @@ import {
   PHASES,
   PLAN_GROUPS,
   PRIVATE_FOLDER,
+  type ProjectTeam,
   RETIRED_PLANS_FILE,
   TEAM_ADDRESSES,
   TEAM_SIDES,
@@ -76,6 +79,12 @@ const settingsSchema = z.object({
     })
     .default(NO_DECISIONS),
 })
+
+/** The settings of the dashboard somebody sent, read as the kept ones are; null when not that. */
+export function parseDashboardSettings(value: unknown): DashboardSettings | null {
+  const parsed = settingsSchema.safeParse(value)
+  return parsed.success ? cleanDashboardSettings(parsed.data) : null
+}
 
 export function createFsDashboardSettings(): DashboardSettingsStore {
   const fileOf = (projectFolder: string) =>
@@ -185,6 +194,12 @@ const forecastSchema = z.object({
  * once for the project code; a code with costs at budget and no way of selling written was a
  * fixed price, and is kept as one.
  */
+/** The forecast settings somebody sent, read as the kept ones are; null when they are not that. */
+export function parseForecastSettings(value: unknown): ForecastSettings | null {
+  const parsed = forecastSchema.safeParse(value)
+  return parsed.success ? forecastSettingsOf(parsed.data) : null
+}
+
 function forecastSettingsOf(kept: z.infer<typeof forecastSchema>): ForecastSettings {
   const externals: ForecastExternalRate[] = [...kept.externals]
   const months: ForecastSettings['months'] = {}
@@ -309,6 +324,12 @@ const teamSchema = z.object({
   periods: z.array(z.object({ name: z.string(), from: z.string(), to: z.string() })).default([]),
 })
 
+/** The people and the calendar as something sent says them; null when it is not a team. */
+export function parseProjectTeam(value: unknown): ProjectTeam | null {
+  const parsed = teamSchema.safeParse(value)
+  return parsed.success ? cleanTeam(parsed.data) : null
+}
+
 export function createFsTeamStore(): TeamStore {
   const fileOf = (projectFolder: string) =>
     join(projectFolder, PROJECT_SETTINGS_FOLDER, TEAM_SETTINGS_FILE)
@@ -327,6 +348,12 @@ const glossarySchema = z.object({
   entries: z.array(pairSchema).default([]),
   proposed: z.array(pairSchema).default([]),
 })
+
+/** A glossary as something sent says it, made tidy; null when it is not one. */
+export function parseGlossary(value: unknown): Glossary | null {
+  const parsed = glossarySchema.safeParse(value)
+  return parsed.success ? cleanGlossary(parsed.data) : null
+}
 
 /** The glossary of a project, kept with its settings; a file that cannot be read is no glossary. */
 export function createFsGlossaryStore(): GlossaryStore {

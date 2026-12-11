@@ -1,0 +1,117 @@
+// TEST COPY ONLY (prova end-to-end): the fake provider of the simulation, extended to answer.
+// It never reaches a model: it searches with the tools it is offered and writes an answer out of
+// what they gave, quoting it word for word. «[lenta]» in what it is asked makes it slow,
+// «[errore]» makes it fail.
+import { createServer } from 'node:http'
+
+const PORT = Number(process.env.SIM_PORT ?? 18193)
+const MODELS = ['sim/standard', 'sim/strong']
+const DELAY_MS = Number(process.env.OCTO_SIM_DELAY_MS ?? 3000)
+const SLOW_MS = Number(process.env.OCTO_SIM_SLOW_MS ?? 60000)
+const SEARCHES = ['search_project_texts', 'search_mail', 'search_records']
+const FINAL = 'final_answer'
+let calls = 0
+
+type Message = { role: string; content?: string | null }
+type Tool = { function: { name: string; parameters: Record<string, unknown> } }
+type Schema = Record<string, any>
+
+function instanceOf(schema: Schema): unknown {
+  if (schema.const !== undefined) return schema.const
+  if (Array.isArray(schema.enum)) return schema.enum[0]
+  if (Array.isArray(schema.anyOf)) return instanceOf(schema.anyOf[0])
+  const type = Array.isArray(schema.type) ? schema.type[0] : schema.type
+  if (type === 'object') {
+    const made: Record<string, unknown> = {}
+    for (const name of schema.required ?? []) made[name] = instanceOf(schema.properties?.[name] ?? {})
+    return made
+  }
+  if (type === 'array') return Array.from({ length: schema.minItems ?? 0 }, () => instanceOf(schema.items ?? {}))
+  if (type === 'number' || type === 'integer') return schema.minimum ?? schema.exclusiveMinimum + 1 ?? 1
+  if (type === 'boolean') return false
+  if (type === 'null') return null
+  return 'simulato'
+}
+
+type Passage = { document: string; page?: number; quote: string }
+function passagesOf(messages: Message[]): Passage[] {
+  const found: Passage[] = []
+  for (const message of messages) {
+    if (message.role !== 'tool' || !message.content) continue
+    for (const block of message.content.split(/^## /m).slice(1)) {
+      const [id = '', title = '', ...rest] = block.split('\n')
+      if (!/^[a-z]+:.+/.test(id.trim())) continue
+      const line = rest.map((l) => l.trim()).find((l) => l.length >= 12 && !l.startsWith('#') && !l.startsWith('---'))
+      if (!line) continue
+      const stop = line.indexOf('. ')
+      const quote = (stop >= 12 ? line.slice(0, stop + 1) : line).slice(0, 200)
+      const page = /, p\. (\d+)$/.exec(title)?.[1]
+      if (found.some((p) => p.document === id.trim())) continue
+      found.push({ document: id.trim(), ...(page ? { page: Number(page) } : {}), quote })
+    }
+  }
+  return found.slice(0, 4)
+}
+
+function reply(model: string, name: string, args: unknown) {
+  calls += 1
+  return {
+    model,
+    choices: [{ message: { content: null, tool_calls: [{ id: `sim_${calls}_${name}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: 'tool_calls' }],
+    usage: { prompt_tokens: 1200, completion_tokens: 150 },
+  }
+}
+
+function answer(body: { model: string; messages: Message[]; tools?: Tool[] }) {
+  const tools = body.tools ?? []
+  const names = tools.map((tool) => tool.function.name)
+  const asked = body.messages.filter((m) => m.role === 'user').map((m) => m.content ?? '').join('\n')
+  const read = body.messages.some((m) => m.role === 'tool')
+  const searches = SEARCHES.filter((name) => names.includes(name))
+  if (!read && searches.length > 0) {
+    calls += 1
+    return {
+      model: body.model,
+      choices: [{ message: { content: null, tool_calls: searches.map((name, i) => ({ id: `sim_${calls}_${i}`, type: 'function', function: { name, arguments: JSON.stringify({ question: asked.replace(/\[(lenta|errore)\]/gi, '').slice(0, 300) }) } })) }, finish_reason: 'tool_calls' }],
+      usage: { prompt_tokens: 900, completion_tokens: 60 },
+    }
+  }
+  const schema = (tools.find((tool) => tool.function.name === FINAL)?.function.parameters ?? {}) as Schema
+  const made = instanceOf(schema) as Record<string, unknown>
+  if (schema.properties?.citations && schema.properties?.text) {
+    const passages = passagesOf(body.messages)
+    made.citations = passages.map((p, i) => ({ kind: 'document', n: i + 1, ...p }))
+    made.text = passages.length === 0
+      ? 'Risposta simulata: nelle fonti del progetto che posso leggere non trovo nulla su questo.'
+      : `Risposta simulata (nessun modello vero). Dalle fonti del progetto:\n\n${passages.map((p, i) => `- ${p.quote} [${i + 1}]`).join('\n')}`
+    made.missing = passages.length === 0 ? ['Nessuna fonte del progetto risponde a questa richiesta.'] : []
+  }
+  return reply(body.model, FINAL, made)
+}
+
+createServer(async (request, response) => {
+  const send = (status: number, value: unknown) => {
+    response.writeHead(status, { 'content-type': 'application/json' })
+    response.end(JSON.stringify(value))
+  }
+  if (request.method === 'GET' && request.url === '/v1/models') {
+    return send(200, { object: 'list', data: MODELS.map((id) => ({ id, object: 'model' })) })
+  }
+  if (request.method === 'POST' && request.url === '/v1/chat/completions') {
+    let text = ''
+    for await (const chunk of request) text += chunk
+    const body = JSON.parse(text)
+    const all = JSON.stringify(body.messages)
+    if (/\[errore\]/i.test(all)) return send(500, { error: { message: 'simulated failure of the provider' } })
+    await new Promise((resolve) => setTimeout(resolve, /\[lenta\]/i.test(all) ? SLOW_MS : DELAY_MS))
+    try {
+      return send(200, answer(body))
+    } catch (error) {
+      console.log(`sim provider failed: ${String(error)}`)
+      return send(500, { error: { message: String(error) } })
+    }
+  }
+  send(404, { error: { message: 'not here' } })
+}).listen(PORT, '0.0.0.0', () => console.log(`fake provider ready on ${PORT}`))
+
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => process.exit(0))

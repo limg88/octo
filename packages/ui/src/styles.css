@@ -1,0 +1,5184 @@
+:root {
+  color-scheme: light dark;
+  /* Grounds: neutral in both themes, told apart by small steps of lightness. */
+  --bg: light-dark(#ffffff, #0a0a0b);
+  --surface: light-dark(#ffffff, #111112);
+  --panel: light-dark(#f6f6f6, #101011);
+  --hover: light-dark(#f0f0f2, #202022);
+  --text: light-dark(#171719, #f5f5f5);
+  --muted: light-dark(#606064, #a9a9af);
+  --line: light-dark(#dedee1, #2a2a2d);
+  --field-line: light-dark(#c8c8cd, #3b3b40);
+  /* The edge of a field one types in is told from the ground by itself: 3 to 1 at least. */
+  --input-line: light-dark(#8c8c93, #6c6c73);
+  /* Violet: the main action, what is selected, the focus, the citation in view, the mark. */
+  --accent: light-dark(#5040c4, #b9acff);
+  --accent-hover: light-dark(#5f50cb, #c6bbff);
+  --accent-text: light-dark(#5040c4, #b9acff);
+  --accent-soft: light-dark(#f0edff, #24203b);
+  --accent-edge: light-dark(#c9bff3, #504479);
+  --accent-ring: light-dark(rgba(80, 64, 196, 0.22), rgba(185, 172, 255, 0.32));
+  --on-accent: light-dark(#ffffff, #1a1139);
+  /* Blue: what names a source. */
+  --source: light-dark(#225a88, #a6d1ff);
+  --source-bg: light-dark(#eaf4ff, #142739);
+  --source-edge: light-dark(#bcd7ef, #3b5b77);
+  /* Amber: a deadline, something stuck, something to check. */
+  --warning: light-dark(#80500e, #ffd08a);
+  --warning-bg: light-dark(#fff5e1, #302319);
+  --warning-edge: light-dark(#dbb46f, #795528);
+  --ok: light-dark(#1a6b46, #6fcf9f);
+  --ok-bg: light-dark(#e6f4ec, #13281d);
+  --ok-edge: light-dark(#9fcfb5, #2f6b4c);
+  /* Red is read as text on both grounds: 4.5 to 1 at least. */
+  --danger: light-dark(#b42318, #f47067);
+  --on-danger: #ffffff;
+  --shade: light-dark(rgba(15, 16, 20, 0.32), rgba(0, 0, 0, 0.6));
+  --shadow-control: 0 1px 1px light-dark(rgba(15, 16, 20, 0.05), rgba(0, 0, 0, 0.3));
+  --shadow-raised:
+    0 1px 2px light-dark(rgba(15, 16, 20, 0.06), rgba(0, 0, 0, 0.4)),
+    0 8px 28px light-dark(rgba(15, 16, 20, 0.12), rgba(0, 0, 0, 0.5));
+  /* Under the heading of a table that stays in view: darker on a dark ground, or it is not seen. */
+  --shadow-header: 0 2px 4px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.5));
+  /* The mark is dark: on a dark ground it stands on this light tile. */
+  --logo-tile: #f1efff;
+  /* The arrow of a menu is drawn in the grey of the secondary text of each theme. */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23606064' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  --radius: 6px;
+  --radius-large: 8px;
+  --control-height: 30px;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  font-family:
+    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The theme the person chose wins over the one of the system. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23a9a9af' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23a9a9af' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+blockquote {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  letter-spacing: -0.012em;
+}
+
+/* A paragraph does not leave one word alone on its last line. */
+p,
+dd,
+li {
+  text-wrap: pretty;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 8px;
+  background: var(--field-line);
+  background-clip: content-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  min-height: var(--control-height);
+  padding: 0 12px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: var(--shadow-control);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+
+button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+/* Unavailable, yet readable: grey on grey instead of a faded colour. */
+button:disabled,
+button.primary:disabled,
+form button[type="submit"]:disabled {
+  cursor: default;
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: none;
+  color: var(--muted);
+}
+
+/* The one action a form or a result is there for. */
+button.primary,
+form button[type="submit"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+button.primary:hover:not(:disabled),
+form button[type="submit"]:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+button.danger,
+button.danger:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
+}
+
+/* An action inside a line of text or a table row: no frame until the pointer is on it. */
+button.quiet {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent-text);
+}
+
+button.quiet:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+input:not([type="checkbox"], [type="radio"]),
+select,
+textarea {
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--input-line);
+  border-radius: var(--radius);
+  background-color: var(--bg);
+  box-shadow: var(--shadow-control);
+  font-weight: 400;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+input:not([type="checkbox"], [type="radio"]):hover,
+select:hover,
+textarea:hover {
+  border-color: var(--muted);
+}
+
+/* The arrow of a menu is drawn here, away from the edge. */
+select {
+  appearance: none;
+  padding-right: 32px;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  cursor: pointer;
+}
+
+textarea {
+  min-height: 68px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+input[type="date"],
+input[type="month"],
+input[type="number"] {
+  width: 180px;
+  max-width: 100%;
+}
+
+input::-webkit-calendar-picker-indicator {
+  margin-left: 6px;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+button:focus-visible,
+summary:focus-visible,
+a:focus-visible,
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:not([type="checkbox"], [type="radio"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+fieldset {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+legend {
+  padding: 0 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 232px 1fr;
+  height: 100vh;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 10px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.sidebar h1 {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 2px 8px 10px;
+}
+
+.sidebar h2 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 0 8px;
+}
+
+.project {
+  width: 100%;
+  min-height: 0;
+  padding: 7px 10px;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.project-selected,
+.project-selected:hover:not(:disabled) {
+  background: var(--hover);
+  font-weight: 600;
+}
+
+.switcher {
+  position: relative;
+}
+
+.switcher-button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.switcher-button > [aria-hidden] {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.switcher-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcher-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-raised);
+}
+
+.switcher-menu hr {
+  width: 100%;
+  margin: 4px 0;
+  border: none;
+  border-top: 1px solid var(--line);
+}
+
+.switcher-item {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  gap: 6px;
+  align-items: center;
+  padding: 0 8px;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 400;
+}
+
+.switcher-item > [aria-hidden] {
+  color: var(--muted);
+}
+
+.switcher-item[aria-checked="true"] {
+  font-weight: 600;
+}
+
+.switcher-hint {
+  padding: 4px 12px 8px;
+}
+
+.notice-bar-wrap {
+  flex-wrap: wrap;
+}
+
+.notice-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 24px 0;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.notice-bar > :first-child {
+  flex: 1;
+}
+
+.update-notice {
+  border-color: var(--accent-edge);
+  background: var(--accent-soft);
+}
+
+.update-notice p {
+  margin: 0;
+}
+
+.notice-bar-warning {
+  border-color: transparent;
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 72px 16px 16px;
+  background: var(--shade);
+}
+
+.dialog {
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-raised);
+}
+
+/* A source read inside Octo: the width of a page, the sentence quoted marked in it. */
+.dialog-wide {
+  max-width: 860px;
+}
+
+.source-reader {
+  overflow-wrap: anywhere;
+}
+
+.source-reader pre {
+  white-space: pre-wrap;
+}
+
+.source-quoted {
+  margin: 0 -8px;
+  padding: 2px 8px;
+  background: var(--accent-soft);
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.dialog-header,
+.dialog-footer,
+.managed li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.dialog-header h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dialog-footer {
+  justify-content: flex-end;
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dialog-form textarea {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+}
+
+/* What undoes stays apart from what confirms: at the start of the footer. */
+.dialog-footer-start {
+  margin-right: auto;
+}
+
+.dialog-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.dialog-choice h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.managed {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.managed li > div {
+  min-width: 0;
+}
+
+.folder-path {
+  word-break: break-all;
+}
+
+.agent {
+  margin-top: auto;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;
+}
+
+/* A section the PM left stays mounted, unseen: the wrapper takes no part in the layout. */
+.section-view {
+  display: contents;
+}
+
+.section-view[hidden] {
+  display: none;
+}
+
+.project-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Where a reading asked of the server is: under the header, aligned with what the page shows. */
+.reading-wait {
+  margin: 0;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The project is named small, above the section: the section is the title of the page. */
+.project-header h2 {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.page-heading {
+  font-size: 24px;
+  font-weight: 680;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+
+.folder,
+.asked-at,
+.source-date,
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.notice {
+  margin: 48px auto;
+  max-width: 460px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-control);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.progress {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Something is being done: a small turning ring before the words that say what. */
+.progress::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  border: 2px solid var(--field-line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turning 0.8s linear infinite;
+}
+
+@keyframes turning {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress::before {
+    animation: none;
+  }
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.answer h3 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.answer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* An address or a code with no space goes to a new line: the page never scrolls sideways. */
+  overflow-wrap: break-word;
+}
+
+.answer-text ul,
+.answer-text ol,
+.missing {
+  padding-left: 22px;
+}
+
+.marker {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  margin: 0 1px;
+  border-radius: 4px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.marker-warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+/* A mark of kind or of state has one shape: always with its word, never by colour alone, and
+   never with the look of a button. */
+.status,
+.badge,
+.pill {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  max-width: 100%;
+  min-height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--field-line);
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.badge {
+  align-self: flex-start;
+}
+
+.badge-ok,
+.status-ok {
+  border-color: var(--ok-edge);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.badge-warning,
+.status-warning,
+.pill-warning {
+  border-color: var(--warning-edge);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+/* Blue only when the mark names a source. */
+.pill-source {
+  border-color: var(--source-edge);
+  background: var(--source-bg);
+  color: var(--source);
+}
+
+.answer .sources {
+  padding-left: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.source-path {
+  min-height: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  font-size: inherit;
+  color: var(--accent-text);
+  text-decoration: underline;
+  word-break: break-all;
+  text-align: left;
+}
+
+.status {
+  margin-left: 8px;
+}
+
+.source-date {
+  margin-left: 8px;
+}
+
+blockquote {
+  margin-top: 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.warning {
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: var(--radius);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+/* The states the two sections read differently: one line, the list on request. */
+.alignment-mismatches {
+  align-self: flex-start;
+  max-width: min(100%, 720px);
+}
+
+.alignment-mismatches > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.alignment-mismatches > ul {
+  margin-block: 6px;
+  padding-inline-start: 20px;
+}
+
+main > .warning,
+.section-view > .warning {
+  margin: 12px 24px 0;
+}
+
+/* A tab is a quiet pill: the one in use is tinted, heavier and underlined. */
+.tab {
+  min-height: 28px;
+  padding: 0 10px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.tab:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.tab-selected,
+.tab-selected:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+.sources-page {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sources {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.sources > form {
+  width: 100%;
+}
+
+.sources > * {
+  max-width: 720px;
+}
+
+.sources > .source-header {
+  max-width: none;
+}
+
+.sources h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.source-form,
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+}
+
+.source-form {
+  margin-top: 8px;
+}
+
+.source-form label,
+.settings-form label,
+.range-fields label,
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.source-form label .hint {
+  font-weight: 400;
+}
+
+.source-form label.check,
+.settings-form label.check,
+.settings-form label.phase-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.settings-form h4 {
+  margin: 12px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The start of a project is a title, a line and its one command: no frame around them. */
+.guide .title-row {
+  width: 100%;
+  max-width: none;
+}
+
+.guide h3 {
+  font-size: 17px;
+}
+
+.guide-steps,
+.guide-outcome {
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guide-steps .status {
+  margin: 0 8px 0 0;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.preview ul {
+  padding-left: 22px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.choices button {
+  min-height: 24px;
+  padding: 0 8px;
+}
+
+.deliverables {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 248px 1fr;
+}
+
+.deliverable-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 10px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.deliverable-list ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* A deliverable is a row: its title, cut where it does not fit, and its state. */
+.deliverable-list .project {
+  border-top: 0;
+  border-radius: var(--radius);
+  font-weight: 400;
+}
+
+.deliverable-list .project .status {
+  margin-left: 0;
+}
+
+.deliverable-list .project-selected,
+.deliverable-list .project-selected:hover:not(:disabled),
+.deliverable-list-shown,
+.deliverable-list-shown:hover:not(:disabled) {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.deliverable-list .project-selected {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.deliverable-body {
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* A frame clips what overflows: in a column that scrolls it would shrink to nothing. */
+.deliverable-body > *,
+.sources-page > * {
+  flex-shrink: 0;
+}
+
+.deliverable-body > * {
+  max-width: 1120px;
+}
+
+.deliverable-body h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.deliverable-body h4 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+
+/* The name of a kind in a row of the catalog: it opens the kind, and the rows line up on it. */
+.kind-name {
+  flex: none;
+  width: 250px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  font-weight: 600;
+}
+
+button.kind-name {
+  padding: 0;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.catalog-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* In a small window the register scrolls inside its frame: its subject always has room. */
+.register-table table.data {
+  min-width: 960px;
+}
+
+/* The files of an approved deliverable, on the row that names them. */
+.files-row {
+  flex-wrap: wrap;
+}
+
+.files-row h4 {
+  flex: none;
+  width: 84px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.draft {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* The text of the draft is the page: what was found of it stands beside, outside its frame. */
+.draft .answer-main {
+  padding: 18px 20px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+
+.red-team {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* The findings of a reading: one line each, what it is about a click away. */
+.findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+
+.finding {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.finding summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.severity {
+  margin-right: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.severity-grave {
+  color: var(--danger);
+}
+
+.severity-media {
+  color: var(--warning);
+}
+
+.finding-actions {
+  display: flex;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.finding-actions .link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 12px;
+  color: var(--accent-text);
+}
+
+.review-fold > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.project-instructions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.project-instructions summary {
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.project-instructions textarea {
+  width: 100%;
+  margin: 8px 0;
+}
+
+.actions button.quiet-submit:not(:disabled) {
+  background: var(--bg);
+  border-color: var(--field-line);
+  color: inherit;
+}
+
+.actions button.quiet-submit:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.register {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.register th,
+.register td {
+  text-align: left;
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.register th {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.answer-text h1,
+.answer-text h2,
+.answer-text h3,
+.answer-text h4 {
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+  margin: 8px 0 0;
+}
+
+.answer-text h1 {
+  font-size: 17px;
+}
+
+.answer-text h2 {
+  font-size: 15px;
+}
+
+.answer-text table {
+  border-collapse: collapse;
+  font-size: 14px;
+  display: block;
+  overflow-x: auto;
+}
+
+.answer-text th,
+.answer-text td {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 12px 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.answer-text th {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.answer-text code {
+  font-size: 13px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.answer-text hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  width: 100%;
+}
+
+/* Dashboard */
+.dashboard {
+  /* The space above the content: a table heading that stays in view sits over it. */
+  --page-top: 20px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--page-top) 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.dashboard > * {
+  flex-shrink: 0;
+}
+
+.no-wrap {
+  white-space: nowrap;
+}
+
+.dashboard section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dashboard h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.chips,
+.range-fields,
+.checks {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+/* Many values to choose among: the list keeps its height and scrolls inside. */
+.known-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checks-scroll {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 2px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.chosen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chosen-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.chip {
+  min-height: 26px;
+  padding: 0 10px;
+}
+
+.chip-selected,
+.chip-selected:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-edge);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* A band of figures: one frame, as many equal cells as it has figures, a line between them. */
+.figures,
+.metrics {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+/* The line on the left of the first cell of a row falls outside the frame, which clips it. */
+.figure,
+.metric {
+  margin: -1px 0 0 -1px;
+  border: solid var(--line);
+  border-width: 1px 0 0 1px;
+  padding: 12px 14px;
+}
+
+.figure dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.figure dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.figure-note {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+table.data th,
+table.data td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+table.data th {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/*
+ * The heading of a table stays in view while its rows scroll: against the top of the page, over
+ * the space the page leaves there, and told apart from the rows by its ground and its line.
+ */
+table.data thead th {
+  position: sticky;
+  top: calc(-1 * var(--page-top, 0px));
+  z-index: 1;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow:
+    inset 0 -1px 0 var(--line),
+    var(--shadow-header);
+}
+
+table.data tbody tr:hover {
+  background: var(--panel);
+}
+
+table.data .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A table whose columns keep their place whatever the cells hold. */
+table.data-fixed {
+  table-layout: fixed;
+}
+
+table.data-fixed td {
+  overflow-wrap: anywhere;
+}
+
+table.data td > .status:first-child {
+  margin-left: 0;
+}
+
+table.data .row-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+table.data .column-groups th {
+  position: static;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
+  border-bottom: 0;
+}
+
+table.data td input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.row-note {
+  margin: 0;
+}
+
+table.data tr:has(+ tr.row-details) td {
+  border-bottom: 0;
+}
+
+.cell-button {
+  display: block;
+  padding-left: 0;
+}
+
+/* A table with more columns than the page is wide scrolls sideways by itself, not the page. */
+.table-wide {
+  overflow-x: auto;
+}
+
+.table-wide table {
+  min-width: 960px;
+}
+
+/* A table of few columns is as wide as what it holds. */
+.table-wide.table-intrinsic > table {
+  min-width: 0;
+}
+
+/* The total closes the table: its heading weighs as its figures, and no line follows it. */
+table.data tfoot th,
+table.data tfoot td {
+  font-weight: 600;
+  border-bottom: 0;
+}
+
+.data-table {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.table-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.table-filter input {
+  width: 240px;
+  max-width: 100%;
+}
+
+button.sort {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  text-align: inherit;
+  font: inherit;
+  white-space: normal;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.sort:hover {
+  text-decoration: underline;
+}
+
+.sort-mark {
+  font-size: 9px;
+  min-width: 9px;
+  color: var(--accent);
+}
+
+/* The heading of a measure ends where its figures end: the mark of the order sits on the left. */
+table.data th.number > button.sort {
+  display: block;
+  position: relative;
+  width: 100%;
+  text-align: right;
+  padding-inline-start: 13px;
+}
+
+table.data th.number > button.sort > .sort-mark {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0.25em;
+  color: var(--accent-text);
+}
+
+.cell-note {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.cell-text {
+  margin: 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.signals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* A signal and the way to take it off are one piece: they never part on two lines. */
+.signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px 1px 7px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.signal-remove {
+  padding: 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+/* A veil of the mark's own colour: it shows on a light ground and on a dark one. */
+.signal-remove:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.note-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.note-form textarea {
+  flex-basis: 100%;
+  min-height: 60px;
+}
+
+.trend svg {
+  width: 100%;
+  height: auto;
+  max-height: 240px;
+}
+
+/* The chart tells its three series by shape, in the greys of the page: no colour to learn. */
+.trend-axis {
+  stroke: var(--field-line);
+}
+
+.trend-grid {
+  stroke: var(--line);
+  stroke-dasharray: 3 4;
+}
+
+.trend-label {
+  fill: var(--muted);
+  font-size: 12px;
+}
+
+.trend-entered {
+  fill: var(--muted);
+}
+
+.trend-closed {
+  fill: var(--surface);
+  stroke: var(--input-line);
+}
+
+.trend-open {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.trend-legend {
+  list-style: none;
+  display: flex;
+  gap: 16px;
+  margin: 4px 0 8px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.trend-legend li::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  background: var(--muted);
+}
+
+.trend-legend .legend-closed::before {
+  border: 1px solid var(--input-line);
+  background: var(--surface);
+}
+
+.trend-legend .legend-open::before {
+  width: 14px;
+  height: 2px;
+  vertical-align: 4px;
+  background: var(--text);
+}
+
+/* Each state of the tracker with its phase beside it, not at the far edge of the form. */
+.settings-form .phase-mapping .phase-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, max-content);
+  gap: 12px;
+  max-width: 32rem;
+  align-items: center;
+}
+
+.settings-form .phase-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-settings summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 5px 12px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-control);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Closed, the settings take one line; open, the form keeps its distance from the command. */
+.dashboard-settings[open] > summary {
+  margin-bottom: 8px;
+}
+
+.dashboard-settings summary:hover {
+  background: var(--hover);
+}
+
+fieldset.chips {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* A section of the settings written as one form. */
+.source {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.source h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* A line of explanation never runs the whole width of the window. */
+.dashboard > .hint,
+.dashboard section > .hint,
+.source > .hint {
+  max-width: 720px;
+}
+
+fieldset > button {
+  align-self: flex-start;
+}
+
+.dashboard-settings > section {
+  margin-bottom: 16px;
+}
+
+/* Under a field: what in it was not understood. */
+.field-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Rows typed one field per value: a small table that can grow. */
+.rows {
+  display: grid;
+  gap: 6px 8px;
+  align-items: center;
+}
+
+.rows-row {
+  display: contents;
+}
+
+.rows-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-self: stretch;
+  padding: 6px 0;
+  background: var(--surface);
+  box-shadow: inset 0 -1px 0 var(--line);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* A long list scrolls inside its own frame, so its headings and what follows stay in sight. */
+.rows-scroll {
+  max-height: 440px;
+  overflow: auto;
+  padding: 0 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.rows-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rows-bar input {
+  width: 240px;
+  max-width: 100%;
+}
+
+.rows button {
+  padding: 0;
+}
+
+input.amount {
+  width: 180px;
+  max-width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+input.short {
+  width: 110px;
+}
+
+.progress-setup fieldset .status {
+  margin-left: 6px;
+}
+
+.progress-overview header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.progress-overview progress {
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+
+.progress-overview progress::-webkit-progress-bar {
+  background: var(--hover);
+}
+
+.progress-overview progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.request-form {
+  max-width: none;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-control);
+}
+
+.request-form > label {
+  max-width: 720px;
+}
+
+.request {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+}
+
+.request > summary {
+  cursor: pointer;
+  padding: 10px 14px;
+}
+
+.request > section {
+  padding: 4px 14px 14px;
+}
+
+/* The attribute means what it says, whatever the layout of the element. */
+[hidden] {
+  display: none !important;
+}
+
+/* The parts of the settings of a project: a second, lighter row of tabs. */
+.subtabs {
+  display: flex;
+  gap: 2px;
+}
+
+/* One source of the list: its name, its state, what to do. */
+.source-header {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 180px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: none;
+  min-height: 40px;
+  padding: 5px 12px;
+}
+
+.source-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.source-actions {
+  justify-content: flex-end;
+}
+
+/* The sources are the rows of one list; the settings of a source open under its row. */
+.source-list > .sources {
+  align-items: stretch;
+  gap: 0;
+  border-top: 1px solid var(--line);
+}
+
+.source-list > .sources > :not(.source-header):not([hidden]) {
+  margin: 0 12px 12px;
+}
+
+.source-list-head {
+  min-height: 32px;
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* What the values of the list mean, once for all its rows. */
+.source-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 760px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.source-notes dt {
+  display: inline;
+  font-weight: 600;
+}
+
+.source-notes dd {
+  display: inline;
+  margin: 0 0 0 4px;
+}
+
+.source-form h4 {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+details.advanced > summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+details.advanced[open] > summary {
+  margin-bottom: 8px;
+}
+
+/* What opens under a line of a form: its fields one under the other. */
+.known-options,
+.fold-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* A label with something beside it: the small guide of a field. */
+.field-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.source-form .field .hint {
+  font-weight: 400;
+}
+
+.info-tip {
+  position: relative;
+  display: inline-flex;
+}
+
+/* The mark is small; what the pointer can hit around it is 26 px. */
+.info-tip-button::after,
+button.marker::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.info-tip-button {
+  position: relative;
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border-color: var(--field-line);
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-style: italic;
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1;
+}
+
+.info-tip-button:hover:not(:disabled),
+.info-tip-button[aria-expanded="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.info-tip-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -8px;
+  z-index: 10;
+  width: 380px;
+  max-width: 70vw;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-raised);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.info-tip-panel ol {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rows-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Inside a row the column decides the width, not the kind of field. */
+.rows input,
+.rows select {
+  width: 100%;
+  min-width: 0;
+}
+
+.rows textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+}
+
+/* A path with the button that opens the dialog of the system beside it. */
+.path-field {
+  display: flex;
+  gap: 8px;
+}
+
+.path-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A form whose rows have many columns takes the room there is. */
+.wide-form {
+  max-width: 1000px;
+}
+
+/* The people as a list to read, with the person in view beside it to change. */
+.team-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.team-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.team-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.team-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.team-person {
+  flex: none;
+  width: 400px;
+}
+
+/* In a small window the list scrolls inside its frame: a role is never squeezed to a letter. */
+.team-list table.data {
+  min-width: 580px;
+}
+
+/*
+ * A person is one row. What does not fit its column is cut short with three dots, as the name
+ * is: it never runs over the column beside, however narrow the PM makes it.
+ */
+.team-list table.data td,
+.team-list table.data th,
+.team-list table.data th > button.sort {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-body.team-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.team-fields-wide {
+  grid-column: 1 / -1;
+}
+
+.team-fields input,
+.team-fields select {
+  width: 100%;
+  min-width: 0;
+}
+
+/* A setting a row: what it is and why on the left, how it is set on the right. */
+.setting-rows {
+  max-width: 880px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.setting-row:first-child {
+  border-top: 0;
+}
+
+.setting-what {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 320px;
+  font-size: 13px;
+}
+
+.setting-what label,
+.setting-what strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.setting-how {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.setting-how textarea {
+  width: 100%;
+}
+
+.setting-how .status {
+  margin-left: 0;
+}
+
+/* The files the deliverables are written on: a row each, what each is for after the rows. */
+.model-files {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.model-file h4 {
+  flex: none;
+  width: 220px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.model-file .status {
+  margin-left: 0;
+}
+
+.model-files > .model-file:first-child {
+  border-top: 0;
+}
+
+.model-note {
+  order: 1;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.model-note + .model-note {
+  border-top: 0;
+}
+
+/* Which model does what: its name on the left, the choice on the right. */
+.model-tasks {
+  max-width: 880px;
+}
+
+.model-tasks select {
+  flex: none;
+  width: 320px;
+}
+
+.glossary-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.settings-form .field label {
+  font-weight: 500;
+}
+
+/* A month with its name on the left and one step back and one forward beside it. */
+.month-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.month-field-step {
+  display: flex;
+  gap: 4px;
+}
+
+.month-field input {
+  width: 150px;
+}
+
+.month-field button {
+  min-width: 30px;
+  padding: 0;
+}
+
+/* The commands of a page on one row: what is chosen on the left, what is done on the right. */
+.command-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.command-row-gap {
+  flex: 1;
+}
+
+.command-row > button {
+  margin-left: -8px;
+}
+
+.command-row > .hint {
+  flex: 1 1 320px;
+}
+
+/* Where something will be shown once what it needs is there. */
+.placeholder {
+  padding: 28px 16px;
+  border: 1px dashed var(--field-line);
+  border-radius: var(--radius-large);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.reading-name {
+  flex: none;
+  width: 210px;
+}
+
+/* A part of the page that is a row of a list or of commands: the row wins. */
+.dashboard section.list-row,
+.dashboard section.command-row {
+  flex-direction: row;
+}
+
+.dashboard section.list-row {
+  gap: 10px;
+}
+
+.dashboard section.command-row {
+  gap: 8px 16px;
+}
+
+/* The sections of a project, in the sidebar: grouped by how often they are used. */
+.section-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.section-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.section-group-title {
+  padding: 0 8px 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.nav-item {
+  min-height: 28px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.nav-count {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--panel);
+  font-size: 0.75em;
+  font-weight: 600;
+}
+
+.nav-working {
+  margin-left: 8px;
+  color: var(--accent);
+  vertical-align: middle;
+}
+
+.nav-item-selected,
+.nav-item-selected:hover:not(:disabled) {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 var(--accent);
+  font-weight: 600;
+}
+
+/* The month of the forecast: figures to read and, in the same row, fields to type. */
+.forecast-month {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.forecast-month table.data th,
+.forecast-month table.data td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.forecast-month .cell-button {
+  margin-left: 0;
+}
+
+/* A project in its row: name and code on one line, cut short when long and read whole on hover. */
+.project-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* The headings of the figures keep to one line. */
+.forecast-month thead th,
+.forecast-month thead th button {
+  white-space: nowrap;
+}
+
+.forecast-month table.data {
+  min-width: 760px;
+}
+
+/* The row whose data of the month are in view under it. */
+table.data tr.row-selected > td,
+table.data tr.row-selected > th {
+  background: var(--accent-soft);
+}
+
+table.data tr.row-selected > :first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* What the PM adds for the code in view: two amounts and a note, on one line. */
+.own-data {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.own-data h4 {
+  font-size: 14px;
+}
+
+.own-fields {
+  display: grid;
+  grid-template-columns: 160px 160px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+/* A note is read whole: its field grows with what is written in it. */
+.own-note {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  field-sizing: content;
+  min-height: var(--control-height);
+  resize: none;
+  overflow-wrap: anywhere;
+}
+
+.panel-head-slim {
+  min-height: 0;
+  padding: 5px 10px;
+}
+
+.forecast-month td input {
+  display: block;
+  width: 100%;
+  min-width: 90px;
+  margin-top: 4px;
+}
+
+/*
+ * What opens under a row: a compact form, not as wide as the table. A figure sits beside its
+ * name, and a tick is as small as a tick.
+ */
+.code-details {
+  max-width: 620px;
+  gap: 6px;
+}
+
+.code-details .code-figure {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.code-details .code-figure input {
+  flex: 0 0 150px;
+  width: 150px;
+  min-width: 0;
+  margin: 0;
+}
+
+.code-details .code-tick input {
+  display: inline-block;
+  width: auto;
+  min-width: 0;
+  margin: 0 6px 0 0;
+}
+
+.code-hint {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.forecast-month td input.amount {
+  margin-left: auto;
+  width: 100px;
+}
+
+.forecast-month td button {
+  display: block;
+  min-height: 24px;
+  margin: 2px 0 0 -8px;
+  white-space: nowrap;
+}
+
+.row-details > td {
+  padding: 12px 16px 16px;
+  background: var(--panel);
+}
+
+/* What is missing, one thing a row: that it is missing, what, and what puts it right. */
+.gaps-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gaps-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.gap-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* What puts a missing datum right, at the end of its row. */
+.remedy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.remedy input.amount {
+  width: 140px;
+}
+
+.trend-numbers > summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.trend-numbers[open] > summary {
+  margin-bottom: 8px;
+}
+
+/* A small window: the columns that hold lists give room to the page. */
+@media (max-width: 1040px) {
+  .shell,
+  .deliverables {
+    grid-template-columns: 196px 1fr;
+  }
+}
+
+/* The sign-in page: no sidebar, only the way in. */
+.shell-alone {
+  grid-template-columns: 1fr;
+}
+
+.sidebar-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-foot .agent {
+  margin-top: 0;
+}
+
+/* The page of the day. */
+.today {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* The page of all the projects brings its own header, flush with the edges like a project's. */
+.today > .project-header {
+  margin: -20px -24px 6px;
+}
+
+.today-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.today-head h3::first-letter {
+  text-transform: uppercase;
+}
+
+.today-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+.today-count {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.today-empty {
+  color: var(--muted);
+}
+
+.today-list,
+.today-watch,
+.today-first {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.today-list {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+}
+
+.today-list:empty {
+  display: none;
+}
+
+.today-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.today-item + .today-item {
+  border-top: 1px solid var(--line);
+}
+
+.today-item-title {
+  font-weight: 600;
+}
+
+.today-item-actions {
+  margin-top: 4px;
+  justify-content: space-between;
+}
+
+.today-decisions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.today-later {
+  border: 0;
+  padding: 0;
+}
+
+/* What Claude judges: a thin edge all around and a faint ground, not a bar on one side. */
+.today-judgement {
+  padding: 6px 10px;
+  border: 1px solid var(--accent-edge);
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+}
+
+/* A part of the page: its heading, then what it holds. */
+.today-part {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.today-part > .today-title {
+  margin: 0;
+}
+
+.today-points {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+/* Nothing in it: the part is its one row, flush with the frame. */
+.today-points-empty {
+  padding: 0;
+}
+
+.today-points-empty > .today-point-form {
+  padding: 0 12px 10px;
+}
+
+.today-points .today-title {
+  margin: 0;
+}
+
+.today-points-toggle {
+  margin-left: auto;
+}
+
+.today-point-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-point-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.today-point {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 5px 0;
+}
+
+.today-point-what {
+  flex: 1;
+  min-width: 0;
+}
+
+.today-point-facts {
+  display: block;
+}
+
+.today-point-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.today-point-form input:first-child {
+  flex: 1 1 260px;
+}
+
+.today-closing {
+  padding: 0;
+  border-top: 0;
+}
+
+.pill.pill-late {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* A critical thing on one row: when, what, of which kind, the way out. */
+.week-entry-when {
+  flex: none;
+  display: flex;
+  width: 84px;
+}
+
+.week-entry-kind,
+.week-entry-action {
+  flex: none;
+  display: flex;
+  width: 150px;
+}
+
+.week-entry-action {
+  justify-content: flex-end;
+}
+
+/* What is counted and a click away: the meetings to assign, what is of other people. */
+.today-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.today-aside[open] {
+  color: inherit;
+}
+
+.today-aside-row {
+  justify-content: space-between;
+}
+
+.today-meeting-hours {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.today-meeting-over .today-meeting-hours,
+.today-meeting-over strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.today-prep {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--hover);
+}
+
+.today-prep ul,
+.today-prep p {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
+.today-prep p {
+  padding-left: 0;
+}
+
+.pill-new {
+  background: var(--accent);
+  color: var(--panel);
+}
+
+.today-now-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.today-now-summary p {
+  margin: 0;
+}
+
+.today-now-why {
+  cursor: pointer;
+}
+
+/* The thing chosen among those that come first opens right under its row. */
+.today-now-detail {
+  border-top: 1px solid var(--line);
+}
+
+.today-hidden {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.today-muted {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-muted li,
+.today-later-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.today-evaluation {
+  flex-shrink: 0;
+  border: 1px dashed var(--field-line);
+  border-radius: var(--radius-large);
+}
+
+.today-evaluation > .list-row:first-child {
+  border-top: 0;
+}
+
+/* The details open downwards: the command beside them keeps to the top. */
+.today-evaluation-more {
+  align-items: flex-start;
+}
+
+.today-evaluation-more > details {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.today-watch li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px;
+}
+
+.today-watch li + li {
+  border-top: 1px solid var(--line);
+}
+
+.plain-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.plain-rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px;
+}
+
+.plain-rows li + li {
+  border-top: 1px solid var(--line);
+}
+
+.progress-invoices {
+  max-width: none;
+}
+
+.progress-invoices-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.progress-invoices-head h4 {
+  margin: 0;
+}
+
+.progress-register {
+  margin: 0;
+}
+
+.today-first {
+  gap: 2px;
+  padding-left: 14px;
+  list-style: disc;
+}
+
+.today-risk-title {
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* The mark, the theme and the head of a page. */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px 12px;
+}
+
+.sidebar .brand h1 {
+  flex: 1;
+  padding: 0;
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.065em;
+  line-height: 1;
+}
+
+/* On the way in the mark stands alone, above the words. */
+.brand-alone {
+  padding: 0 0 4px;
+}
+
+.brand-alone h1 {
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.065em;
+  line-height: 1;
+}
+
+.logo {
+  flex: none;
+  display: block;
+}
+
+.theme-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.theme-toggle button {
+  display: grid;
+  place-items: center;
+  min-height: 24px;
+  width: 28px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.theme-toggle button[aria-pressed="true"] {
+  border-color: var(--accent-edge);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.theme-toggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.page-title {
+  min-width: 0;
+}
+
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92em;
+}
+
+/* The long path of the folder is one click away, not in the way. */
+.folder-detail,
+.path-detail {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.folder-detail {
+  max-width: 50%;
+  text-align: right;
+}
+
+.folder-detail summary,
+.path-detail summary {
+  cursor: pointer;
+}
+
+.folder-detail .folder {
+  margin-top: 4px;
+  word-break: break-all;
+}
+
+.consulted {
+  margin-top: 6px;
+}
+
+.consulted ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.consulted .hint {
+  margin: 4px 0 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The way past the menu: out of sight until the keyboard reaches it, then above everything. */
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+main:focus {
+  outline: none;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Waiting: a small ring beside the words that say what is being done. */
+.spinner {
+  flex: none;
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: turning 0.75s linear infinite;
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.waiting .spinner {
+  color: var(--accent);
+}
+
+.page-wait {
+  padding: 24px;
+}
+
+/* A button at work keeps its size: its words stay in place, unseen, under what it is doing. */
+button[data-loading] {
+  position: relative;
+  cursor: progress;
+}
+
+button[data-loading] .button-label {
+  visibility: hidden;
+}
+
+.button-busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.button-busy .spinner {
+  width: 11px;
+  height: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The ring stands still; the words beside it still say that something is going on. */
+  .spinner {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* A list with what is chosen in it shown beside. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.split-list {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.split-detail,
+.answer-side {
+  position: sticky;
+  top: 0;
+}
+
+.entries {
+  width: 100%;
+  list-style: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+/* A long list scrolls inside its own frame: the detail beside it stays in view. */
+.entries-scroll {
+  max-height: 560px;
+  overflow-y: auto;
+}
+
+.entries li + li {
+  border-top: 1px solid var(--line);
+}
+
+.entry {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  padding: 9px 14px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+}
+
+/* A row of a list: everything on one line, the words that do not fit cut with an ellipsis. */
+.list-row,
+.entry.list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 5px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.entries > li:first-child > .list-row,
+.entries > .list-row:first-child,
+.entries .entry.list-row {
+  border-top: 0;
+}
+
+.list-row-lead {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  min-width: 96px;
+}
+
+.list-row-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-row .hint,
+.list-row-text.hint {
+  font-size: 13px;
+}
+
+.list-row .entry-title {
+  display: inline;
+}
+
+.list-row .today-title {
+  margin: 0;
+}
+
+.list-row button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Lists that go together stand in one frame, each under the row that names it. */
+.grouped {
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.grouped > .entries {
+  border: 0;
+  border-radius: 0;
+}
+
+.grouped > .entries + .entries {
+  border-top: 1px solid var(--line);
+}
+
+.grouped > p {
+  padding: 6px 12px;
+}
+
+.list-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  padding: 0 12px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.list-group:first-child {
+  border-top: 0;
+}
+
+.list-group:last-child {
+  border-bottom: 0;
+}
+
+.entry:focus-visible {
+  outline-offset: -2px;
+}
+
+.entry-selected,
+.entry-selected:hover:not(:disabled) {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.entry-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-head h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+
+.panel-steps {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+}
+
+button.step {
+  min-height: 24px;
+  width: 26px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+}
+
+h4.detail-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.box {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* A sentence quoted from a source: the edge is the blue of the sources. */
+.box-source {
+  border-color: var(--source-edge);
+}
+
+.box-warning {
+  border: 1px dashed var(--warning-edge);
+  border-radius: var(--radius);
+  background: var(--warning-bg);
+}
+
+.box-warning > strong,
+.box-warning > h3 {
+  color: var(--warning);
+}
+
+.answer .box-warning > h3 {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.quote {
+  margin: 2px 0 0;
+  max-height: 240px;
+  overflow-y: auto;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+blockquote.quote {
+  padding-left: 12px;
+}
+
+fieldset.chips {
+  border: 0;
+  padding: 0;
+}
+
+fieldset.metrics {
+  min-width: 0;
+  padding: 0;
+}
+
+.chip-count {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* The counts of the bugs: each opens the list it counts. */
+.quality {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+}
+
+.metric-value {
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+
+.metric-label {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.metric-part {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.metric-selected,
+.metric-selected:hover:not(:disabled) {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* The page of the day, as a list and its detail. */
+.today-head {
+  align-items: flex-start;
+}
+
+.today-day {
+  min-width: 0;
+}
+
+/* The actions of the page keep their line, however long the line of the sources beside them. */
+.today-head .actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.today-head .actions button {
+  white-space: nowrap;
+}
+
+/* What comes now is led by why it does: a longer mark than a kind. */
+.today-part .today-meeting .list-row-lead,
+.today-now-rows .list-row-lead {
+  min-width: 168px;
+}
+
+.today .split {
+  grid-template-columns: minmax(0, 1fr) 440px;
+}
+
+/* The commands of the detail that put a thing away stand on one line, quiet. */
+.today .today-decisions {
+  margin-left: -6px;
+}
+
+/* Several warnings stand close together, flush with the page: the list stays near the top. */
+.today > .notice-bar {
+  margin: 0;
+}
+
+.today .today-judgement {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The command that opens the file of a risk is as wide as its words, on the left. */
+.today .today-judgement > .risk-source {
+  align-self: flex-start;
+}
+
+.today .today-item-actions {
+  justify-content: flex-start;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* An answer with the source of a citation beside it. */
+.answer.split {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.answer-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.answer-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.answer-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.marker {
+  position: relative;
+  min-height: 20px;
+  height: 20px;
+  padding: 0 5px;
+  /* Green says the sentence was found in its source; violet is kept for the marker chosen. */
+  border: 1px solid var(--ok-edge);
+  background: var(--ok-bg);
+  box-shadow: none;
+  color: var(--ok);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: 1px;
+}
+
+button.marker[aria-pressed="true"],
+button.marker[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+button.marker-warning,
+span.marker-warning {
+  border: 1px solid var(--warning-edge);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.answer .sources {
+  gap: 3px;
+  font-size: 13px;
+}
+
+/* The sources of an answer and what can be done with it, on one row under its text. */
+.sources-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sources-part {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.answer .sources-part > h3 {
+  margin: 0;
+}
+
+/* On one row each number stays inside its own source, or it leans on the one before. */
+.answer .sources-inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding-left: 0;
+  list-style: none;
+}
+
+/* The number is written beside the title: a title longer than the row wraps beside it. */
+.answer .sources-inline li {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.answer .sources-inline li::before {
+  content: attr(value) ".";
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A title breaks between its words; only a word longer than the row is cut. */
+.answer .sources-inline .source-path {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.sources-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* The marker whose source is in view. */
+/* The chosen marker is already full: a thin halo, which does not cover the full stop after it. */
+button.marker[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+/* The way to the whole path and the command that opens the source, on one row. */
+.citation-open {
+  align-items: flex-start;
+}
+
+/* A long list of sources is one line that opens. */
+.answer details.sources-fold > summary {
+  cursor: pointer;
+  width: fit-content;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.source-path[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* A wide table scrolls inside its own frame, never the page. */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table-scroll th,
+.table-scroll td {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table-scroll th {
+  background: var(--panel);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* A draft with its review beside it. */
+.review-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.deliverable-body .answer.split {
+  grid-template-columns: minmax(0, 1fr) 336px;
+}
+
+/* The reading in two parts: what the code computed, then what Claude judged. */
+.review-part {
+  gap: 8px;
+}
+
+.review-part + .review-part {
+  border-top: 1px solid var(--line);
+}
+
+.review-part .answer-summary {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.missing-aside {
+  font-size: 13px;
+}
+
+.deliverable-body .answer .missing-aside h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* The verdict is a sentence, not a mark: as wide as the panel. */
+.red-team > .badge {
+  align-self: stretch;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+.review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.review-fold[open] {
+  flex-basis: 100%;
+}
+
+.review-commands {
+  justify-content: flex-end;
+}
+
+.review-panel .source-form {
+  max-width: none;
+}
+
+.finding-seen {
+  color: var(--muted);
+}
+
+.handoff {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.deliverable-body .answer h3 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.deliverable-body .answer .box-warning > h3 {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* A small window: what stood beside goes below, and everything stays within reach. */
+@media (max-width: 1120px) {
+  .split,
+  .today .split,
+  .dashboard .split,
+  .answer.split,
+  .deliverable-body .answer.split,
+  .sheet-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The person in view goes under the list and the calendar, as wide as the page. */
+  .team-columns {
+    flex-direction: column;
+  }
+
+  .team-person {
+    width: 100%;
+  }
+
+  .split-detail,
+  .answer-side {
+    position: static;
+  }
+
+  .entries-scroll {
+    max-height: 320px;
+  }
+
+  .folder-detail {
+    max-width: 40%;
+  }
+}
+
+@media (max-width: 960px) {
+  .page-heading {
+    font-size: 20px;
+  }
+
+  .today,
+  .dashboard,
+  .conversation,
+  .deliverable-body {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .composer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* The dashboard read in three parts: the sprint, the bugs, the trend. */
+.dashboard-tabs {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fold-title {
+  cursor: pointer;
+  width: fit-content;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dashboard-fold[open] > .fold-title {
+  margin-bottom: 8px;
+}
+
+/* The period as one control: its choices side by side, the one in use tinted. */
+.segmented {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.segment {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-left: 1px solid var(--field-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.segment:first-child {
+  border-left: 0;
+}
+
+.segment-selected,
+.segment-selected:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.command-row > .status {
+  margin-left: 0;
+}
+
+/* What waits for an answer opens under the row of the commands it is on. */
+.command-row > .dashboard-fold[open] {
+  order: 1;
+  flex-basis: 100%;
+}
+
+.bug-id {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.figure-none {
+  font-size: 15px;
+  line-height: 29px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* The detail of a bug is as wide as that of the page of the day; its commands keep one line. */
+.dashboard .split {
+  grid-template-columns: minmax(0, 1fr) 440px;
+}
+
+.dashboard .split-detail .actions {
+  flex-wrap: wrap;
+}
+
+.dashboard .split-detail .actions button {
+  white-space: nowrap;
+}
+
+/* Where the bugs gather: three short lists side by side, each row a filter of the list below. */
+.breakdowns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.breakdown h4 {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.breakdown ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.breakdown-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 76px;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+}
+
+.breakdown-chosen,
+.breakdown-chosen:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-edge);
+}
+
+.breakdown-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.breakdown-count {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.breakdown-stuck {
+  font-size: 12px;
+  color: var(--warning);
+}
+
+.bug-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.bug-filters input[type="search"] {
+  width: 200px;
+}
+
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The items that wait for an answer, one under the other, each with its own question. */
+.chase-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 860px;
+}
+
+.dashboard-fold > .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+}
+
+.chase-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* A reminder keeps the lines its author gave it. */
+.reminder {
+  white-space: pre-wrap;
+}
+
+.comment {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 720px;
+}
+
+/* The meetings a project holds, each with where it can go. */
+.held-meetings {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.held-meetings li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* The comments of an activity, the newest first. */
+.activity-diary {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  white-space: pre-wrap;
+}
+
+/* The name of a project code under its code, in a row of the forecast. */
+.code-name {
+  display: block;
+  white-space: normal;
+}
+
+/* The page of a project code: the band, then the tables side by side. */
+.sheet-summary,
+.sheet-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.sheet-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.sheet-column section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.figure-note .status {
+  margin-left: 0;
+}
+
+/* Where a figure comes from is read on one line, and stays inside its column. */
+.sheet-column table.data :is(.status, .pill, .badge) {
+  white-space: nowrap;
+}
+
+.sheet-column table.data td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sheet-summary > .notice-bar {
+  margin: 0;
+}
+
+.title-row > .hint {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The commands of a title keep their line, whatever the title beside them. */
+.title-row > .actions,
+.title-row > button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* A small window: a band of figures goes on two rows. */
+@media (max-width: 1040px) {
+  .figures,
+  .metrics {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* A critical thing keeps when, what and the way out: its kind gives room. */
+  .week-entry-kind {
+    display: none;
+  }
+}
+
+/* The project code a sheet is of, with the choice among the codes of the project beside it. */
+.sheet-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+/* How the figures of a sheet are computed: a name and its rule on each line. */
+.rules {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.rules > div {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) 1fr;
+  gap: 12px;
+}
+
+.rules dt {
+  font-weight: 500;
+}
+
+.rules dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* The plan of a project code: lines and months. The line stays in sight while the months scroll. */
+.plan-grid table.data {
+  min-width: 1120px;
+}
+
+.plan-grid table.data th,
+.plan-grid table.data td {
+  padding-inline: 4px;
+}
+
+.plan-grid table.data th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--bg);
+  min-width: 160px;
+}
+
+.plan-grid td input.amount {
+  width: 52px;
+  padding-inline: 4px;
+  margin-left: auto;
+}
+
+.plan-grid td:nth-child(2) input.amount,
+.plan-grid td:nth-child(3) input.amount {
+  width: 84px;
+}
+
+/* A group of lines, or of totals: its name runs across the grid. */
+.plan-grid tr.plan-band th {
+  padding-top: 12px;
+  background: var(--panel);
+  font-weight: 600;
+  text-align: left;
+}
+
+/* The last month that is a fact: marked by a line, not by a colour alone. */
+.plan-grid th.plan-through {
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+.plan-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plan-name input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The option beside the question: said each time, so it sits by the button that asks. */
+/* The files attached to the conversation, named above the field of the question. */
+.computed h3 {
+  font-size: 14px;
+  margin: 16px 0 8px;
+}
+
+/* The deliverables with a script: one box each, under the catalog. */
+.scripted-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.scripted textarea {
+  width: 100%;
+}
+
+.scripted-file {
+  max-height: 320px;
+  overflow: auto;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+/* The tickets to create on Jira: a list to tick, then where, then the confirmation. */
+.tickets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tickets-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/*
+ * «Chiedi» is a chat: the conversations beside, one narrow column of questions and answers, and
+ * one card to write in that holds everything the next question needs.
+ */
+.ask {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.ask-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding-bottom: 20px;
+}
+
+/* The conversation scrolls; the one source in view stays beside it. */
+.ask-reading {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.ask-fresh .ask-reading {
+  flex: none;
+}
+
+.ask-source {
+  flex: none;
+  width: 344px;
+  padding: 20px 24px 0 0;
+  overflow-y: auto;
+}
+
+.ask-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.ask-welcome-title {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+.ask-chats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 232px;
+  flex-shrink: 0;
+  padding: 16px 10px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+}
+
+.ask-chats ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ask-chats > ul {
+  gap: 14px;
+}
+
+.ask-chats-age {
+  display: block;
+  padding: 0 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ask-chat {
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+
+.ask-chat-selected {
+  background: var(--accent-soft);
+}
+
+.ask-chat-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+  .ask-chats {
+    width: 180px;
+  }
+}
+
+/* A small window: the source in view goes under the conversation, as wide as the page. */
+@media (max-width: 1120px) {
+  .ask-reading {
+    flex-direction: column;
+  }
+
+  .ask-source {
+    width: auto;
+    max-height: 40%;
+    padding: 0 24px 12px;
+  }
+}
+
+.conversation {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.composer,
+.ask-ready {
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+/* A conversation not yet started: the greeting, the card and the suggestions in the middle. */
+.ask-fresh .ask-main {
+  justify-content: center;
+}
+
+.ask-fresh .conversation {
+  flex: none;
+}
+
+/* An exchange is as wide as a text is read: the source of what it cites stands beside the page. */
+.exchange {
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* An answer ends where the next question begins: a line tells them apart. */
+.exchange:not(:last-of-type) > .asked-at {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* What the PM asked: a bubble on the right. What Octo answers is the page itself. */
+.question {
+  align-self: flex-end;
+  max-width: 80%;
+  padding: 9px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--accent-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.exchange .asked-at {
+  font-size: 12px;
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: calc(100% - 48px);
+  padding: 10px 10px 8px 14px;
+  border: 1px solid var(--field-line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.composer:focus-within {
+  border-color: var(--accent);
+}
+
+.composer-field,
+.composer-field:focus {
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  resize: none;
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.composer-space {
+  flex: 1;
+}
+
+.composer-round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.composer-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* An option of the next question: a pill that is tinted while it is on. */
+.composer-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 14px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.composer-toggle > :first-child {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.composer-toggle:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.composer-toggle-on {
+  background: var(--accent-soft);
+  border-color: var(--accent-edge);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.chat-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-ready {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: calc(100% - 48px);
+  padding-top: 14px;
+}
+
+.ask-ready > * {
+  border-radius: 14px;
+}
+
+/*
+ * A table whose columns are dragged: a thin line closes each heading, and near it the mouse
+ * takes hold of the column. The edge that takes the focus is there for the arrows.
+ */
+.resizable thead tr > * {
+  border-right: 1px solid var(--line);
+}
+
+.resizable table thead th.column-grip,
+.resizable table thead th.column-grip * {
+  cursor: col-resize;
+}
+
+.resizable table thead th.column-grip {
+  border-right-color: var(--accent);
+}
+
+/* The edge one drags is 12 px wide, inside its own heading: the next one would cover what leans out. */
+.column-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+}
+
+.column-edge:focus-visible {
+  border-right: 2px solid var(--accent);
+  outline: none;
+}
+
+/* The mark is dark: on a dark ground it stands on a light tile. */
+:root[data-theme="dark"] .logo {
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--logo-tile);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo {
+    padding: 2px;
+    border-radius: var(--radius);
+    background: var(--logo-tile);
+  }
+}
+
+/*
+ * A finger instead of a pointer (a tablet with Windows): what one touches is 44 px high. The text
+ * of a field keeps its size: at 16 px a date no longer fits its narrow column.
+ */
+@media (pointer: coarse) {
+  :root {
+    --control-height: 44px;
+  }
+
+  .tab,
+  .nav-item,
+  .chip,
+  .segment {
+    min-height: 44px;
+  }
+
+  .theme-toggle button {
+    min-height: 44px;
+    width: 44px;
+  }
+
+  /* The project in view, the field of «Chiedi» and its round command: a finger wide too. */
+  .switcher-button {
+    min-height: 44px;
+  }
+
+  .composer .composer-field,
+  .composer .composer-field:focus {
+    min-height: 44px;
+    padding-block: 10px;
+  }
+
+  .composer-round {
+    width: 44px;
+    min-height: 44px;
+  }
+
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    min-height: 44px;
+  }
+
+  input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+  }
+
+  .info-tip-button::after,
+  button.marker::after {
+    inset: -12px;
+  }
+}
+
+/*
+ * On a phone (360 points and up) the sidebar becomes a bar above the page: the project, its
+ * sections in a row, who is signed in. The page takes the whole width and what stood side by
+ * side goes one under the other. The desktop window never gets this narrow (minimum 900).
+ */
+/* The sheet and the sources of a shared project: what the server says and does by itself. */
+.server-sources,
+.server-settings,
+.server-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 20px 24px;
+}
+
+/* The parts of the settings of a shared project: one row above the part in view. */
+.server-settings-page > .subtabs {
+  flex-wrap: wrap;
+  margin: 16px 24px 0;
+}
+
+.server-settings-page > [role="tabpanel"] > .hint {
+  margin: 0;
+}
+
+/* Every panel of the settings is laid the same way: title, what it is for, its controls. */
+.server-settings .panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.server-settings .panel > .hint,
+.server-settings .panel .title-row .hint {
+  margin: 0;
+}
+
+/* A risk is a sentence: its field is as wide as one, not as its first words. */
+.risk-add {
+  justify-content: flex-start;
+}
+
+.risk-add input {
+  flex: 1;
+  min-width: 0;
+  max-width: 480px;
+}
+
+/* The rules are a text to read whole: the field is as wide as the panel, its command under it. */
+.server-settings .panel > form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.server-settings .panel > form > textarea {
+  width: 100%;
+  max-width: 760px;
+}
+
+.server-settings .panel > form > .actions {
+  justify-content: flex-start;
+}
+
+/* «Evidenze»: the search as wide as a title, each file by its title with where it is kept. */
+.evidence-search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 420px;
+}
+
+.evidence-row .list-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.evidence-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.evidence-from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evidence-row select {
+  flex: none;
+}
+
+.server-sheet,
+.server-sources .panel,
+.server-settings .panel {
+  padding: 16px 18px;
+}
+
+.server-sources .panel,
+.server-sources form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.server-sources form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 420px;
+}
+
+.server-feeds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.server-feeds li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.server-feeds li:first-child {
+  border-top: 0;
+}
+
+/* What a feed reads opens under its row, as wide as the panel. */
+.server-feed-settings {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+/* The row above already names the feed: here only how its last reading went. */
+.server-feed-settings .source-header {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+
+.server-feed-settings .source-header h3 {
+  display: none;
+}
+
+/* The form of a credential stands at the right edge: its guide opens towards the page. */
+@media (min-width: 721px) {
+  .server-feeds .info-tip-panel {
+    left: auto;
+    right: -8px;
+  }
+}
+
+/* On a phone the guide takes the width of its field, wherever the «i» stands on the row. */
+@media (max-width: 720px) {
+  .server-feeds .field {
+    position: relative;
+  }
+
+  .server-feeds .info-tip {
+    position: static;
+  }
+
+  .server-feeds .info-tip-panel {
+    top: 28px;
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .server-sources,
+  .server-settings,
+  .server-sheet {
+    margin: 12px;
+  }
+
+  .server-settings-page > .subtabs {
+    margin: 12px 12px 0;
+  }
+
+  /* On a phone who a file may be shown to goes under its name, inside the panel. */
+  .evidence-row {
+    flex-wrap: wrap;
+  }
+
+  .evidence-row .list-row-text {
+    flex-basis: 100%;
+  }
+
+  /* «Deliverable» on a phone: the list in a strip above, the draft as wide as the screen. */
+  .deliverables {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .deliverable-list {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .deliverable-list ul {
+    flex-direction: row;
+  }
+
+  .deliverable-list button {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .deliverable-body {
+    flex: 1;
+    min-height: 0;
+    padding: 16px;
+  }
+
+  /* «Chiedi» on a phone: the conversations in a strip above, the source under the answer. */
+  .ask {
+    flex-direction: column;
+  }
+
+  .ask-chats {
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .ask-chats ul {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .ask-chats-age {
+    display: none;
+  }
+
+  .ask-chats button {
+    width: auto;
+    max-width: 200px;
+    white-space: nowrap;
+  }
+
+  .ask-reading {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .ask-reading .conversation {
+    flex: none;
+    overflow: visible;
+  }
+
+  .ask-source {
+    width: auto;
+    padding: 0 16px 16px;
+    overflow: visible;
+  }
+
+  .shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+
+  .sidebar {
+    flex: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+
+  .sidebar > h2,
+  .section-group-title {
+    display: none;
+  }
+
+  /* One row for the mark, the theme, the project and the way out: the page keeps the height. */
+  .sidebar .brand {
+    padding: 0;
+  }
+
+  .sidebar .brand h1,
+  .sidebar-foot .who {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sidebar .switcher {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .section-nav,
+  .section-group {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  /* Every section is in sight: the row goes to a second line, it never scrolls sideways. */
+  .section-nav {
+    order: 3;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .sidebar-foot {
+    order: 2;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  main {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+
+  .project-header,
+  .notice-bar {
+    margin-inline: 12px;
+  }
+
+  /* «Il punto» with nothing in it: what it says goes under its title instead of being cut. */
+  .today-points-empty > .list-row {
+    flex-wrap: wrap;
+  }
+
+  .today-points-empty .list-row-text {
+    order: 1;
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+
+  /* The project and the section are already said by the row above: the title is kept for who
+     listens to the page, and gives its height back to the content. */
+  .project-header:not(:has(.folder-detail)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .today {
+    padding: 14px 12px 24px;
+  }
+
+  .today-head,
+  .notice-bar,
+  .list-row {
+    flex-wrap: wrap;
+  }
+
+  .today-head .actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  /* The catalogue of the deliverables: what each kind is goes under its name, whole. */
+  .grouped .list-row-text,
+  .catalog-part .list-row-text {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The fields of a version of a point, compared with another: the name of each above its value. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.model-tasks .engine-window {
+  flex: none;
+  width: 320px;
+}
+
+/* On a phone a choice is as wide as its row allows, never wider than the panel. */
+@media (max-width: 720px) {
+  .model-tasks select,
+  .model-tasks .engine-window {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+.engine-tier {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

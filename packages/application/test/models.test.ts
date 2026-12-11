@@ -67,4 +67,44 @@ describe('the models of a project', () => {
     const failed = await askWith(undefined, true)({ project, question: 'Quando?' })
     expect(failed).toMatchObject({ answer: null, error: 'agent_failed', model: 'claude-default-x' })
   })
+
+  it('checks the citations of documents on what the tools of the run gave it', async () => {
+    const read = {
+      document: 'document:contratti/aurora.pdf',
+      name: 'Contratto Aurora',
+      pages: { from: 4, to: 4 },
+      seconds: null,
+      text: 'Art. 9 — Penale per ritardata consegna.',
+      origin: null,
+    }
+    const asked = await createAskQuestion({
+      agent: {
+        status: async () => ({ available: true, version: 'fake' }),
+        ask: async () => ({
+          text: 'La penale è all’art. 9 [1]; altrove no [2].',
+          citations: [
+            {
+              kind: 'document',
+              n: 1,
+              document: read.document,
+              page: 4,
+              quote: 'Penale per ritardata consegna',
+            },
+            { kind: 'document', n: 2, document: 'mail:posta/x.md', quote: 'qualcosa di non letto' },
+          ],
+          missing: [],
+          read: [read],
+        }),
+        compute: async () => ({ text: '', citations: [], missing: [] }),
+      },
+      evidence: evidenceFrom({}),
+      questions: memoryQuestionLog(),
+      clock: steppingClock(),
+      ids: countingIds('q'),
+    })({ project, question: 'Penali?' })
+    expect((asked.answer as CheckedAnswer).citations.map(({ status }) => status)).toEqual([
+      'verified',
+      'document_not_read',
+    ])
+  })
 })

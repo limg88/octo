@@ -3,6 +3,7 @@ import {
   approvedFileName,
   type CheckedAnswer,
   checkAnswer,
+  citedPath,
   cleanInputs,
   correctedKindPath,
   DECK_MODEL_PATH,
@@ -240,7 +241,7 @@ export function createDeliverables(deps: DeliverablesDeps): Deliverables {
   }
 
   async function check(project: Project, draft: DraftAnswer): Promise<CheckedAnswer> {
-    const paths = [...new Set(draft.citations.map((citation) => citation.path))]
+    const paths = [...new Set(draft.citations.flatMap((citation) => citedPath(citation) ?? []))]
     const entries = await Promise.all(
       paths.map(
         async (path): Promise<[string, Evidence]> => [

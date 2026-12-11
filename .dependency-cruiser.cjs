@@ -1,4 +1,7 @@
-/** Dependency rule: domain <- application <- infrastructure <- apps; connectors know only domain. */
+/**
+ * Dependency rule: domain <- application <- infrastructure <- apps; connectors know only domain;
+ * persistence knows only application and domain.
+ */
 module.exports = {
   forbidden: [
     {
@@ -11,25 +14,42 @@ module.exports = {
       name: 'application-depends-on-domain-only',
       severity: 'error',
       from: { path: '^packages/application/src' },
-      to: { path: '^(packages/infrastructure|apps)/|^node:', pathNot: '^packages/application/src' },
+      to: {
+        path: '^(packages/(infrastructure|persistence)|apps)/|^node:',
+        pathNot: '^packages/application/src',
+      },
     },
     {
       name: 'connectors-depend-on-domain-only',
       severity: 'error',
       from: { path: '^packages/connectors/src' },
-      to: { path: '^(packages/(application|infrastructure)|apps)/' },
+      to: { path: '^(packages/(application|infrastructure|persistence)|apps)/' },
     },
     {
       name: 'infrastructure-does-not-know-apps',
       severity: 'error',
       from: { path: '^packages/infrastructure/src' },
-      to: { path: '^apps/' },
+      to: { path: '^(packages/persistence|apps)/' },
     },
     {
-      name: 'renderer-has-no-node-access',
+      name: 'persistence-depends-on-application-and-domain-only',
       severity: 'error',
-      from: { path: '^apps/desktop/src/renderer' },
-      to: { path: '^(packages/infrastructure|apps/desktop/src/main)/|^node:|^electron$' },
+      from: { path: '^packages/persistence/src' },
+      to: { path: '^(packages/(infrastructure|connectors)|apps)/' },
+    },
+    {
+      name: 'interface-has-no-node-access',
+      severity: 'error',
+      from: { path: '^(packages/ui/src|apps/desktop/src/renderer)' },
+      to: {
+        path: '^(packages/(infrastructure|connectors|persistence)|apps/[^/]+/src/main)/|^node:|^electron$',
+      },
+    },
+    {
+      name: 'web-knows-only-the-interface',
+      severity: 'error',
+      from: { path: '^apps/web/src' },
+      to: { path: '^(packages/(?!ui/)|apps/(?!web/))' },
     },
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
   ],

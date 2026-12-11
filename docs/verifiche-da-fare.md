@@ -154,7 +154,121 @@ Ciò che il codice chiude dopo la seconda prova sul progetto reale (build R6c) e
 | R6d.10 | Ticket su Jira | «Allineamento dello sprint» → «Crea su Jira i ticket mancanti…» → spuntarne uno → conferma | Il ticket esiste sul Jira interno nel progetto scelto, con `[prefisso id]` nel titolo e il tipo giusto; `_octo/.lavori/allineamento/scritture.json` lo riporta; un secondo tentativo non lo ricrea. Se il token non può creare issue: «Jira lo ha rifiutato» e nulla è scritto | da verificare |
 | R6d.11 | Glossario su note e riepilogo | Aggiungere una coppia, «Leggi ora» sulle riunioni | La forma giusta è anche in `notes.md` e `report.md` delle riunioni già lette | da verificare |
 
-## Triage della posta in «Oggi» (demo 86, ramo `fix/oggi-triage-posta`)
+## A0 — richieste all'IT (piano del server)
+
+Il testo è in `richiesta-it-server.md`. Finché una risposta manca, gli incrementi che ne dipendono si chiudono nel codice contro i sistemi finti e risultano «codice chiuso, criterio da verificare».
+
+| # | Che cosa serve | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A0.1 | La richiesta è partita | Completa le parti fra parentesi quadre di `richiesta-it-server.md` e mandala | Data di invio scritta qui | da fare |
+| A0.2 | Registrazione Entra: scope dell'API, ritorno della web app, ruolo dei responsabili di BU | Risposta dell'IT al punto 1 | Identificativi scritti nella configurazione del server (non nel repository); serve ad A2, A3, A8 | in parte, 23/11/2026: la registrazione c'è (client pubblico, scope `octo.access`, token in versione 2, claim `acct`, ritorno `http://localhost`) e gli identificativi sono noti, fuori dal repository. Mancano il ritorno della web app (serve il nome dell'host) e il ruolo dei responsabili di BU |
+| A0.3 | Host dei container e punto di lettura di DWSI | Risposta al punto 2 | Nome host e rete noti; serve alla prima installazione e ad A8 | da fare |
+| A0.4 | Tracker dei clienti raggiungibili dall'host | Risposta al punto 3 | Elenco di ciò che si raggiunge e di ciò che no; serve ad A7 | da fare |
+| A0.5 | Provider del modello approvato per i dati dei clienti, e contratto | Risposta al punto 4 | Provider e tetto di spesa noti; fino ad allora il motore sul server gira solo su «Aurora» | da fare |
+
+## A1 — prove d'arresto
+
+Esiti in `prove-arresto.md`.
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A1.1 | S4: accesso Entra vero da un telefono non gestito | Dopo la risposta dell'IT (A0.2): apri la web app dal telefono personale ed entra | Si entra, oppure è scritto quale regola dell'accesso condizionato lo impedisce | da fare |
+| A1.2 | S3 su un Entra vero: il token di accesso ha la forma attesa | Con la registrazione dell'API: entra dal desktop e dal browser, poi guarda destinatario (`aud`), emittente (`iss`), permesso (`scp`) e ruoli (`roles`) del token | Il verificatore di Octo lo accetta senza modifiche; se no, è scritto che cosa differisce | in parte, 23/11/2026: con l'accesso del desktop (`node deploy/prove/entra.ts`) il verificatore accetta il token senza modifiche: `ver` 2.0, `iss` del tenant, `aud` uguale all'ID del client (non all'URI `api://…`), `scp` `octo.access`, nessun ruolo. Finché il manifesto non chiede la versione 2 il token esce in versione 1 ed è rifiutato. Dal browser non provato |
+| A1.3 | S2 sull'host vero: la sandbox parte nel container | Sull'host dei container: `bash deploy/prove/run.sh sandbox` | Parte con il profilo del recinto e `systempaths=unconfined` (terza riga dell'uscita), o è scritto che non parte | sospesa il 21/11/2026: sul server i calcoli non sono offerti (quarto esito di S2), quindi la sandbox non serve sull'host |
+| A1.4 | S1 con la credenziale a consumo del pilota | Con `OCTO_LLM_API_KEY` del provider scelto: `bash deploy/prove/run.sh s1` | La prova passa con `credential: provider`; il costo della domanda è confrontato con quello fatturato | da fare |
+
+## A2 — scheletro del server
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A2.1 | Il server accetta i token dell'Entra vero | Dopo la registrazione dell'API (A0.1): server avviato con autorità, organizzazione e destinatario veri; chiedi `/api/projects` con il token di un PM | 200 con i suoi progetti; con il token di un'altra app o di un altro tenant 401 o 403 | in parte, 23/11/2026: con `node deploy/prove/entra.ts` un server avviato con autorità, organizzazione e destinatario veri risponde 401 senza token e 200 con il progetto sintetico «Aurora» e la sua pagina «Oggi» al token del PM. Non provati il token di un'altra app e quello di un altro tenant |
+| A2.3 | Il nome d'accesso è l'indirizzo che NetSuite conosce, e gli ospiti sono marcati | Con l'Entra vero: guarda `preferred_username` e `acct` nel token di un PM e di un ospite (chiede il claim facoltativo `acct` nella registrazione dell'API) | `preferred_username` del PM è l'indirizzo del project manager in NetSuite; il PM ha `acct: 0`; l'ospite ha `acct: 1` ed è rifiutato; senza il claim nessuno entra | in parte, 23/11/2026: il token del PM porta `preferred_username` (da cui Octo ricava l'indirizzo; `email` e `upn` non ci sono) e `acct: 0`. Non confrontato con l'indirizzo in NetSuite; nessun ospite provato |
+| A2.2 | I container sull'host vero | Sull'host: `docker compose --env-file <file> -f deploy/compose.yml up -d --build --wait`, dietro il reverse proxy dell'host | `db` e `server` sani; `/health` risponde in HTTPS dall'indirizzo pubblicato | da fare |
+
+## A3 — interfaccia condivisa
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A3.1 | La web app su un telefono vero | Dopo A2.2: apri l'indirizzo pubblicato dal telefono, entra, apri «Oggi»; poi «Aggiungi a Home» | «Oggi» si legge senza scorrere di lato; l'app installata si apre a tutto schermo | da fare |
+| A3.2 | L'accesso dal browser sull'Entra vero | Con la registrazione della web app (applicazione a pagina singola, ritorno all'indirizzo pubblicato con la barra finale): entra dal browser | Si entra e `/api/session` dice chi sei; se no, è scritto che cosa l'Entra vero chiede di diverso (CORS, forma del ritorno) | da fare |
+
+## A6 — motore sul server
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A6.1 | Una domanda con il modello vero, pagata a consumo | Con `OCTO_LLM_API_KEY` del provider: `docker compose … up`, importa «Aurora», chiedi dalla web app | Risposta con citazioni verificate; in `llm_usage` una riga con modello, token e costo dichiarati dalla corsa; è scritto il costo medio di una domanda | da fare |
+| A6.2 | La chiave a consumo non arriva a ciò che una corsa esegue | Con `OCTO_LLM_API_KEY`: `bash deploy/prove/run.sh s2` (la prova ostile cerca la credenziale nell'ambiente) | `credential_in_environment: false` anche con la chiave a consumo. Riguarda solo le corse con calcoli, che sul server oggi non sono offerte | da fare |
+| A6.3 | La vista della corsa su un progetto di misura vera | Su un progetto sintetico di qualche migliaio di file, sul volume del server | Il tempo per aprire la vista è scritto; i collegamenti fisici funzionano sul volume (altrimenti i file sono copiati, ed è scritto quanto costa) | da fare |
+| A6.4 | Tetto del mese e quota riservata del pilota | Dopo A6.1, con il costo medio vero | Sono scritti i valori di `OCTO_LLM_MONTHLY_CAP_USD` e `OCTO_LLM_RESERVATION_USD` scelti per il pilota (oggi 50 e 0,5 dollari, non misurati) | da fare |
+
+## A7 — letture a PC spento
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A7.1 | Il worker raggiunge i tracker veri | Dall'host dei container: una credenziale vera di Jira data all'API, poi una lettura | Lo stato è `read` e i ticket sono nella cartella sul server; se la rete dell'host non esce verso Atlassian o Azure DevOps, è scritto che cosa aprire | da fare |
+| A7.2 | Azure DevOps e Confluence dal server | Come A7.1, con un PAT di Azure DevOps e un token di Confluence | Le tre fonti si leggono; per ciascuna è scritto con quale account si entra | da fare |
+| A7.3 | Il cambio di stato sul Jira interno vero | Su un ticket di prova: proposta, conferma, rilettura | Il ticket cambia stato e l'esito registrato è `done`; il token usato ha solo i permessi che servono | da fare |
+| A7.4 | La chiave principale sull'host | Con l'IT: dove sta `OCTO_MASTER_KEY` (archivio dei segreti dell'host), chi la può leggere, come si ruota | È scritto dove sta e che non è nelle copie del database; provata una rotazione, o scritto che le persone ridanno le credenziali | da fare |
+
+## A8 — sistema aziendale e BU
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A8.1 | Il lettore remoto sul warehouse vero | Sull'host nella rete del DWSI, con l'utente di sola lettura: `docker run --rm --env-file … octo-remote` | Per un progetto vero: `published`, i file nella cartella sul server e gli indicatori che tornano con NetSuite | da fare |
+| A8.2 | La titolarità letta dal warehouse | Dopo A8.1: confronta i titolari scritti dal lettore con i project manager di NetSuite | Coincidono; è scritto che cosa succede ai nomi ambigui (omonimi), che oggi non danno titolarità | da fare |
+| A8.3 | L'host del lettore esce verso il server e non riceve nulla | Con l'IT: regole di rete dell'host | È scritto che esce solo verso il warehouse e verso Octo; la chiave `OCTO_PUBLISHER_KEY` sta nell'archivio dei segreti dei due host | da fare |
+| A8.4 | Il ruolo di responsabile di BU in Entra ID | Con l'IT: ruolo dell'app `Octo.Bu.<nome>` assegnato a un gruppo; entra una persona del gruppo | Il token porta il ruolo; la persona vede gli indicatori dei progetti di quella BU e 403 sul resto | da fare |
+
+## A9 — desktop come client
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A9.1 | L'app desktop contro il server vero | Con `serverUrl` e `apiScope` in `accesso.json` e l'accesso dell'organizzazione: apri l'app | I progetti condivisi compaiono accanto a quelli del computer; «Oggi» e «Chiedi» di uno condiviso rispondono dal server; uscendo e rientrando il token si rinnova da solo | in parte, 23/11/2026: con l'Entra vero e un server avviato su questo computer (`http://127.0.0.1`, progetto sintetico «Aurora») l'app desktop entra da sola al riavvio, mostra il progetto condiviso e apre «Oggi» dal server. La prova ha trovato tre difetti, corretti: la finestra chiedeva l'accesso mentre la sessione si rinnovava, l'indirizzo del server era negato prima dell'accesso, l'unione dei progetti non reggeva l'oggetto che Electron espone alla pagina. Non provati: un server in HTTPS su un host vero, progetti locali e condivisi insieme, «Chiedi» |
+| A9.2 | Condividere un progetto vero di prova | Da «Fonti» → «Condivisione», con una commessa di prova | Il progetto nasce sul server; dopo la lettura successiva del lettore remoto i titolari sono quelli di NetSuite | da fare |
+| A9.3 | La posta dei canali dedicati su un progetto vero | Su un progetto con cartella di posta o indirizzi dedicati: guarda che cosa sale e che cosa è proposto | Sale solo la posta dei canali dedicati; è scritto quante mail restano proposte in una settimana, per capire se la regola regge | da fare |
+
+## A10 — export e riconciliazione
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A10.1 | Le notifiche vere di Freshservice | Su dieci mail di notifica vere condivise da un progetto: `POST …/ticket-notifications` | Per ognuna: il ticket è riconosciuto dall'oggetto e i campi dal testo, o è scritto quale forma hanno davvero (e le righe di `eventOfNotification` da cambiare) | da fare |
+| A10.2 | Un export vero di un tracker di un cliente | Carica un export vero con la sua mappatura | Anteprima e scarti tornano con il file; è scritto quali colonne servono e in che formato è la data | da fare |
+| A10.3 | La precedenza giusta per un progetto vero | Con il PM di un progetto che ha tracker ed export: guarda le discrepanze di una settimana | È scritto a quale fonte credere per ogni campo, e se la regola «vale l'ultima cosa detta dal tracker» regge | da fare |
+
+## A11 — deliverable e SAL
+
+| # | Che cosa provare | Come | Esito che chiude | Esito |
+|---|---|---|---|---|
+| A11.1 | Un SAL con il modello vero | Con `OCTO_LLM_API_KEY`: chiedi un SAL di un progetto di prova dalla web app | La bozza arriva con citazioni verificate e rilettura critica; è scritto quanto costa una scrittura (bozza più rilettura) e quanto riservare | da fare |
+| A11.2 | Le evidenze «per il cliente» di un progetto vero | Con il PM: quali file del progetto possono andare al cliente | È scritto come si decide (per cartella? per fonte?) e se dirlo file per file regge; oggi ogni file è interno finché non si dice altro | da fare |
+| A11.3 | L'approvazione da un telefono vero | Dopo A3.1: approva un SAL di prova dal telefono | Si legge e si approva senza scorrere di lato; il Word scaricato si apre | da fare |
+| A12.4 | I costi per persona fuori dalla cartella, sul warehouse vero | Dopo la prima lettura del lettore remoto sul DWSI vero: cerca `laborcost` nei file della cartella del progetto sul server; apri «Commessa» da titolare e da responsabile di BU | Nessun file della cartella porta il costo di una persona; la scheda mostra costi e margini al titolare; il responsabile di BU riceve 403 sulla scheda. Se una lettura precedente ad A12.4 avesse già pubblicato file con i costi, vanno tolti dalla cartella e dalle revisioni | da fare |
+| A12.5 | Il commento del cruscotto con il modello vero | Con `OCTO_LLM_API_KEY` e un tracker letto dal server: chiedi il commento di un periodo e un sollecito dalla web app | Le frasi citano solo numeri del cruscotto; il sollecito si copia e non viene inviato; nel registro d'uso c'è una riga con scopo `advice` e il suo costo; è scritto quanto riservare per una richiesta di questo tipo (oggi la stessa riserva di una domanda) | da fare |
+| A12.6 | La valutazione di «Oggi» con il modello vero e posta vera di prova | Con `OCTO_LLM_API_KEY` e un progetto condiviso con posta nel canale dedicato: chiedi la valutazione dalla web app | Le mail sono pesate con citazione verificata; nel registro d'uso una riga `advice` somma le chiamate; è deciso con il pilota se la valutazione debba restare solo su richiesta o partire una volta al giorno | da fare |
+| A12.7 | Il registro dei rischi in due | Con il pilota: titolare e delegato aprono il registro dello stesso progetto condiviso e lo cambiano nello stesso momento; uno chiede i candidati a Claude col modello vero | Nessuna modifica si perde quando toccano rischi diversi; è deciso se serve il confronto delle versioni come per i punti aperti; i candidati arrivano con fonte verificata | da fare |
+| A12.8 | «Ore» dal server su Jira e DWSI veri | Dopo una lettura del lettore remoto e una del worker su un progetto condiviso vero: apri «Commessa → Ore» sul mese precedente da titolare | Il confronto ha entrambe le parti; i nomi delle persone coincidono o si sistemano con i nomi equivalenti; è deciso con il pilota quanti mesi indietro il server debba leggere le ore del tracker | da fare |
+| A12.9 | Il previsionale dal server contro il foglio dell'amministrazione | Con il pilota, su un progetto condiviso vero e un mese chiuso: confronta il previsionale del server con quello che il desktop calcola in locale per lo stesso progetto | Le righe coincidono; è deciso se il foglio dell'amministrazione debba potersi compilare e scaricare anche dal server | da fare |
+| A12.10 | Le riunioni in dubbio su un progetto condiviso vero | Con la posta del progetto condivisa dal canale dedicato: apri «Oggi» dalla web app con un invito che la regola non sa attribuire | La riunione aspetta da parte; dirla «del progetto» o «di altro» la sistema e vale solo per chi l'ha detto; è deciso come portare la chiusura della giornata sul server | da fare |
+| A12.11 | La chiusura della giornata con un desktop e il modello veri | Con un desktop che importa da Verbale su un progetto condiviso e `OCTO_LLM_API_KEY`: registra una riunione di prova, aspetta la condivisione, chiedi la chiusura dalla web app | La riunione nuova arriva sul server senza gesti; i punti si chiudono solo su parole che stanno nel verbale; è deciso con il pilota se trascrizioni e verbali possano stare sul server per tutti i delegati | da fare |
+| A12.12 | Gli indirizzi che il server può chiamare per una fonte | Con l'IT: leggi come i connettori di Jira, Azure DevOps e Confluence controllano l'indirizzo configurato, e prova dal desktop a condividere un progetto la cui fonte punta a un indirizzo interno | Il server non chiama indirizzi fuori da quelli ammessi; è scritto l'elenco degli indirizzi ammessi e chi può cambiarlo; solo dopo si decide se la configurazione delle fonti si può fare dalla web app | da fare |
+| A12.12b | Un export vero del tracker dalla web app | Con il PM: carica un export CSV vero di Jira o Azure DevOps da «Impostazioni → Ticket», anche dal telefono | L'anteprima dice righe lette e scartate prima di tenere nulla; le discrepanze mostrate sono vere; la tabella si legge senza scorrere la pagina di lato | da fare |
+
+## A13 — Brainy e Galley
+
+| # | Che cosa | Come | Che cosa deve risultare | Stato |
+|---|---|---|---|---|
+| A13.1 | Il login vero a Brainy e a Galley dal server | Con `OCTO_PUBLIC_URL` impostato: «Collega Brainy» e «Collega Galley» da «Impostazioni» di un progetto condiviso | Il browser torna su Octo e la fonte risulta collegata; dopo un'ora la lettura riesce ancora (rinnovo); è scritto se la registrazione accetta l'indirizzo di ritorno del server | da fare |
+| A13.2 | Lo spostamento di una riga fra collection | Nel workspace `demo-integration`: una riga di prova con proprietà e una sottopagina, spostata con `move_page` in una collection creata con `like` | Stesso id, stesse proprietà, sottopagina al suo posto | da fare |
+| A13.3 | I gruppi e che cosa vede un altro PM | Crea in Brainy un gruppo per cliente (Impostazioni → Gruppi), crea lo spazio da Octo, entra con un utente del solo gruppo | L'utente vede il suo spazio e non l'archivio né gli altri spazi | da fare |
+| A13.4 | Lo smistamento sui dati veri | Prova a vuoto dalla pagina Fonti su DEEM e Petrolvalves, poi lo smistamento vero | L'elenco contiene solo riunioni del progetto; nessun colloquio, 1:1 o riunione di altri clienti; dopo lo smistamento Logbook assegna ancora bene il progetto alle riunioni nuove | da fare |
+| A13.5 | Che cosa vede un PM in Galley | Dopo l'utente PM su Galley: «Collega Galley» con quell'utente | L'elenco delle collection è quello che il PM deve vedere | da fare |
+| A13.6 | I test con Postgres degli incrementi A13 | Con Docker acceso: `pnpm db:setup && pnpm test:coverage` | `apps/server/test/linked.test.ts` verde (login dal browser, sigillo, rotte, lettura nel registro); copertura ≥ 80% | da fare: il 4/12 Docker era spento |
+| A13.7 | La forma delle risposte di scrittura di Brainy | Durante A13.2: guarda che cosa rispondono `create_space`, `create_collection` e `move_page` | Octo ne legge l'id (oggi accetta `page_id`, `collection_id` o `id`) | da fare |
+| A13.8 | `edited_at` di una riga quando cambia solo la sua sottopagina | Aggiungi la trascrizione a una riunione già letta e rileggi | La riga torna fra quelle cambiate, oppure la trascrizione compare alla lettura completa del giorno dopo | da fare |
+| A13.9 | Le riunioni tolte restano nel registro delle evidenze | Togli una riunione dallo spazio e rileggi | La cartella non c'è più; nel registro la riga resta (le acquisizioni parziali non tolgono): decidere se serve toglierla | da decidere |
+| A13.10 | Il rinnovo del token fra server e worker | Con il server e il worker accesi, un'ora dopo il login: «Leggi ora» mentre il worker legge | Nessuno dei due perde l'accesso (chi perde la corsa rilegge il token nuovo) | da fare |
+
+## Triage della posta in «Oggi» (demo 136, ramo `fix/oggi-triage-posta`)
 
 Il codice è provato su «Aurora» con Claude finto. Ciò che segue si può dire solo sui progetti reali, con Claude vero: quanto bene Claude legge le mail vere, e quanto costa. Prima di installare la versione nuova apri «Oggi» su ogni progetto e salva la pagina di prima: uno screenshot di «Da fare oggi», di «Da tenere d'occhio» e dell'elenco «Messe da parte», e il numero accanto a «Oggi». Dopo l'installazione premi «Valuta di nuovo tutte» (i giudizi salvati non hanno i campi nuovi e vanno riletti: è una valutazione intera, consuma quota) e confronta.
 

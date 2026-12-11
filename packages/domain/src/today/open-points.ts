@@ -319,6 +319,16 @@ export type DayClosingResult = {
  * its files go, those its words closed are open again, what it said of the others is taken off,
  * and it is no longer among the meetings read. The same register when it holds nothing of it.
  */
+/**
+ * What a recorded meeting is remembered as read by: its report at one revision. A report written
+ * again is another reading; a meeting with no revision is told by its id alone.
+ */
+export const meetingReadKey = (meeting: { id: string; revision: string | null }): string =>
+  meeting.revision === null ? meeting.id : `${meeting.id}@${meeting.revision}`
+
+const readOf = (key: string, meetingId: string): boolean =>
+  key === meetingId || key.startsWith(`${meetingId}@`)
+
 export function forgetMeeting(
   register: OpenPointRegister,
   meetingId: string,
@@ -326,7 +336,7 @@ export function forgetMeeting(
 ): OpenPointRegister {
   const inside = (source: RiskSource | null): boolean =>
     source?.path.startsWith(`${folder}/`) ?? false
-  let changed = register.readMeetings.includes(meetingId)
+  let changed = register.readMeetings.some((key) => readOf(key, meetingId))
   const points = register.points.flatMap((point): OpenPoint[] => {
     if (inside(point.source)) {
       changed = true
@@ -346,7 +356,7 @@ export function forgetMeeting(
   return {
     ...register,
     points,
-    readMeetings: register.readMeetings.filter((id) => id !== meetingId),
+    readMeetings: register.readMeetings.filter((key) => !readOf(key, meetingId)),
   }
 }
 

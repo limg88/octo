@@ -35,6 +35,9 @@ const recorded = (id: string, started: string, title = 'Registrazione'): StoredM
   minutes: 50,
   participants: [],
   folder: `_octo/riunioni/${id}`,
+  revision: null,
+  transcriptId: null,
+  editedAt: null,
 })
 const day = (instant: Date): string => instant.toISOString().slice(0, 10)
 const point = (id: string, more: Partial<OpenPoint> = {}): OpenPoint =>

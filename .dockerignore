@@ -1,0 +1,14 @@
+# What never enters an image: what is installed or built per system, secrets, local state.
+**/node_modules
+**/dist
+**/coverage
+**/release
+**/.tmp
+.git
+.env
+.env.*
+private
+apps/desktop/resources/python
+apps/desktop/build
+docs/claude-design
+e2e

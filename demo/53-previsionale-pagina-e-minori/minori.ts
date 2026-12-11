@@ -1,8 +1,8 @@
 // Demo 53, the part read in the terminal: two small corrections that have no page of their own
 // in a synthetic project. Nothing is written.
 
-import { messages } from '../../apps/desktop/src/renderer/messages.ts'
 import { stateMismatches } from '../../packages/domain/src/index.ts'
+import { messages } from '../../packages/ui/src/messages.ts'
 
 const text = messages.dashboard
 console.log('1. Mediane dell’andamento, con la virgola decimale:')

@@ -34,7 +34,7 @@ Le dipendenze puntano solo verso l'interno: `domain` ← `application` ← `infr
 - La domanda passa sullo standard input; la risposta torna in un formato fisso (testo, citazioni, cose non trovate).
 - Octo apre ogni file citato e cerca la frase: ciò che non trova resta nella risposta, marcato «da controllare».
 
-Variabili facoltative: `OCTO_CLAUDE_PATH` (percorso di Claude Code), `OCTO_DATA_DIR` (cartella dello stato dell'app), `OCTO_MAIL_ROOT` (un'altra cartella di Mail, per le demo), `OCTO_VERBALE_DIR` (un'altra cartella dei dati di Verbale, per le demo). Solo per demo e test: `OCTO_DEV_ADO_URL`, `OCTO_DEV_JIRA_URL` (sistemi finti) `OCTO_DEMO_PLAIN_SECRETS=1` (credenziali senza il Portachiavi) e `OCTO_COMPUTER_NAME` (il nome con cui questo computer si presenta agli altri che condividono una cartella).
+Variabili facoltative: `OCTO_CLAUDE_PATH` (percorso di Claude Code), `OCTO_DATA_DIR` (cartella dello stato dell'app), `OCTO_MAIL_ROOT` (un'altra cartella di Mail, per le demo). Solo per demo e test: `OCTO_DEV_ADO_URL`, `OCTO_DEV_JIRA_URL` (sistemi finti) `OCTO_DEMO_PLAIN_SECRETS=1` (credenziali senza il Portachiavi) e `OCTO_COMPUTER_NAME` (il nome con cui questo computer si presenta agli altri che condividono una cartella).
 
 ## Come Octo alimenta la memoria
 Tutto ciò che Octo scrive in un progetto sta sotto `_octo/`: la cartella si esclude da git da sola e resta visibile alla ricerca di Claude. Octo non scrive mai nelle cartelle del PM. Ciò che è di una sola persona (credenziali, cronologia delle domande, pagina «Oggi») sta invece con l'app, sul suo computer: vedi «Cartella condivisa».
