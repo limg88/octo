@@ -24,6 +24,11 @@ describe('the words a person reads on the server', () => {
     )
   })
 
+  it('says what a button is doing in words that fit the button', () => {
+    const { draftingReminder, draftReminder } = messages.dashboard
+    expect(draftingReminder.length).toBeLessThanOrEqual(draftReminder.length)
+  })
+
   it('names what is missing without speaking of a computer or of the provider alone', () => {
     expect(errorText('secret_missing')).not.toMatch(/computer/)
     expect(errorText('engine_not_configured')).toMatch(/modello/)

@@ -1577,7 +1577,8 @@ export const messages = {
       `${by} · ${when} · ${days} ${days === 1 ? 'giorno lavorativo' : 'giorni lavorativi'}`,
     kinds: { bug: 'Bug', story: 'Storia' },
     draftReminder: 'Prepara il sollecito',
-    draftingReminder: 'Claude scrive il sollecito…',
+    // Shown inside the button «Prepara il sollecito», which keeps its width: it must be shorter.
+    draftingReminder: 'Scrivo…',
     reminderFor: (to: string | null) => (to ? `Sollecito per ${to}` : 'Sollecito'),
     reminderHint: 'È una bozza da copiare: la mandi tu, da dove vuoi.',
     copy: 'Copia',
