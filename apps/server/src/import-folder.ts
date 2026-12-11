@@ -3,14 +3,15 @@
 // Usage: node apps/server/src/import-folder.ts --project <id> --folder <path> [--dry-run]
 // The database is OCTO_DATABASE_URL, as for the server; the originals go to the storage of
 // OCTO_S3_URL when it is set, and are left out otherwise.
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   type ClassesOf,
   createFolderImport,
   type ImportReport,
   type OriginalStore,
+  type UploadKeeper,
 } from '@octo/application'
 import { EVIDENCE_CLASSES, type EvidenceClass } from '@octo/domain'
 import { createFsProjectFiles, createS3OriginalStore, unpackArchive } from '@octo/infrastructure'
@@ -93,6 +94,35 @@ export function archiveImporter(
     const folder = await mkdtemp(join(parent, 'import-'))
     try {
       await unpackArchive(archive, folder)
+      return await importFolderInto(db, { project: projectId, folder, dryRun: false }, originals)
+    } finally {
+      await rm(folder, { recursive: true, force: true })
+    }
+  }
+}
+
+/**
+ * Keeps files sent from a page with the texts of a project: placed in a folder of their own where
+ * the desktop app writes them, then brought in as the import of a folder does.
+ */
+export function uploadKeeper(
+  db: OctoDatabase,
+  dataFolder: string,
+  originals: OriginalStore | null,
+): UploadKeeper {
+  return async (projectId, files) => {
+    const parent = join(dataFolder, UNPACKED_FOLDER)
+    await mkdir(parent, { recursive: true })
+    const folder = await mkdtemp(join(parent, 'upload-'))
+    try {
+      for (const file of files) {
+        const path = join(folder, file.path)
+        // Paths are made by the server, never sent: nothing lands outside the folder.
+        if (!path.startsWith(`${folder}/`))
+          throw new Error(`a path outside the folder: ${file.path}`)
+        await mkdir(dirname(path), { recursive: true })
+        await writeFile(path, file.content)
+      }
       return await importFolderInto(db, { project: projectId, folder, dryRun: false }, originals)
     } finally {
       await rm(folder, { recursive: true, force: true })

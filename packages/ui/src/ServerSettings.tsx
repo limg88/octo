@@ -2,6 +2,7 @@ import type { Project } from '@octo/domain'
 import { type ReactNode, useEffect, useState } from 'react'
 import { type OctoApi, servedFor } from './api.ts'
 import { GlossarySection } from './GlossarySection.tsx'
+import { MailUploadView } from './MailUploadView.tsx'
 import { messages } from './messages.ts'
 import { ProjectCodesView } from './ProjectCodesView.tsx'
 import { ProjectRulesView } from './ProjectRulesView.tsx'
@@ -92,9 +93,21 @@ export function ServerSettings({ api, project, ownAddress, at, onAt }: Props) {
 
   const editable = configures(project)
   const bodies: Record<ServerSettingsPart, () => ReactNode> = {
+    // What is added under the sources is spaced and padded as they are.
     fonti: () => (
-      <>
+      <div className="server-sources">
         <ServerSourcesView api={api} project={project} ownAddress={ownAddress} />
+        {api.mailRules && api.saveMailRules && api.uploadMail && (
+          <MailUploadView
+            api={{
+              mailRules: api.mailRules,
+              saveMailRules: api.saveMailRules,
+              uploadMail: api.uploadMail,
+            }}
+            projectId={project.id}
+            editable={editable}
+          />
+        )}
         {api.projectCompany && api.saveProjectCodes && (
           <ProjectCodesView
             api={{ projectCompany: api.projectCompany, saveProjectCodes: api.saveProjectCodes }}
@@ -102,7 +115,7 @@ export function ServerSettings({ api, project, ownAddress, at, onAt }: Props) {
             editable={project.role === 'owner'}
           />
         )}
-      </>
+      </div>
     ),
     persone: () => (
       <>

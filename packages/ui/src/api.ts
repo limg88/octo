@@ -78,6 +78,7 @@ import type {
   Preferences,
   Project,
   ProjectIndicators,
+  ProjectMailRules,
   ProjectTeam,
   ProjectTiers,
   QuestionRecord,
@@ -107,6 +108,9 @@ export const servedFor = (
 
 /** Where a question with no outcome is: in line, taken by a worker, or being stopped. */
 /** The codes of a shared project and when the remote reader last published each thing; null: never. */
+/** What became of a mail sent from a page: taken, or left out by the rules of the project. */
+export type MailUploaded = { taken: boolean; subject: string; reason: 'not_wanted' | null }
+
 export type ProjectCompany = {
   codes: string[]
   published: { timesheets: string | null; orders: string | null; economics: string | null }
@@ -743,6 +747,11 @@ export type OctoApi = {
   /** Only on the server: the model of its engine, the menu of the provider, who may change it. */
   engineSettings?(): Promise<Result<EngineSettingsView>>
   saveEngineSettings?(settings: EngineSettings): Promise<Result<EngineSettingsView>>
+  /** Only on a shared project: which mails sent from a page are of it. */
+  mailRules?(projectId: string): Promise<Result<ProjectMailRules>>
+  saveMailRules?(projectId: string, rules: ProjectMailRules): Promise<Result<ProjectMailRules>>
+  /** Only on a shared project: a mail as a mail program saves it, taken if its rules want it. */
+  uploadMail?(projectId: string, file: Blob): Promise<Result<MailUploaded>>
   /** Only on a shared project: its codes, and when the remote reader last published by them. */
   projectCompany?(projectId: string): Promise<Result<ProjectCompany>>
   saveProjectCodes?(projectId: string, codes: string[]): Promise<Result<{ codes: string[] }>>

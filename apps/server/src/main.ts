@@ -39,7 +39,7 @@ import { agentStatusOf } from './agent-status.ts'
 import { buildApp } from './app.ts'
 import { sectionsOf, sharedAdviceOf, sharedAskOf, sharedDeliverablesOf } from './asking.ts'
 import { serverConfigOf } from './config.ts'
-import { archiveImporter } from './import-folder.ts'
+import { archiveImporter, uploadKeeper } from './import-folder.ts'
 import { serverReadingsOf } from './readings.ts'
 import { requestedReadingsOf } from './requested.ts'
 import { SERVER_OWNER } from './server-kept.ts'
@@ -103,6 +103,7 @@ const app = buildApp({
       provider: config.engine.provider !== null,
     })(config.engine.computes),
   importArchive: archiveImporter(db, config.dataFolder, originals),
+  uploads: uploadKeeper(db, config.dataFolder, originals),
   engine: createEngineSettings({
     store: createPgEngineSettings(db),
     catalog: config.engine.provider === null ? null : createChatClient(config.engine.provider),

@@ -55,8 +55,22 @@ function meetingOf(content: unknown): MailMeeting | null {
 }
 
 /** Reads an `.emlx` file as Mail writes it (also a partial one, whose attachments are elsewhere). */
-export async function parseEmlx(file: Uint8Array): Promise<MailMessage> {
-  const mail = await PostalMime.parse(messageBytes(file))
+export const parseEmlx = (file: Uint8Array): Promise<MailMessage> => messageOf(messageBytes(file))
+
+/**
+ * Reads an `.eml` file as any mail program saves it. One with neither sender, date nor id is no
+ * mail: it is refused rather than kept as an empty one.
+ */
+export async function parseEml(file: Uint8Array): Promise<MailMessage> {
+  const message = await messageOf(file)
+  if (message.from === null && message.sentAt === null && message.messageId === null) {
+    throw new MailFormatError('not a mail')
+  }
+  return message
+}
+
+async function messageOf(bytes: Uint8Array): Promise<MailMessage> {
+  const mail = await PostalMime.parse(bytes)
   const sent = mail.date ? new Date(mail.date) : null
   const calendar = mail.attachments.find((part) => part.mimeType === CALENDAR_TYPE)
   return {

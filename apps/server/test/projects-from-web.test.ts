@@ -36,7 +36,7 @@ import {
 } from '../../../packages/persistence/test/support/test-database.ts'
 import type { SharedAdvice } from '../src/advice.ts'
 import { buildApp } from '../src/app.ts'
-import { archiveImporter } from '../src/import-folder.ts'
+import { archiveImporter, uploadKeeper } from '../src/import-folder.ts'
 
 const TENANT = '11111111-2222-3333-4444-555555555555'
 const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
@@ -139,6 +139,7 @@ describe('a project made and brought in from a page', () => {
       audit: audit.record,
       importArchive: archiveImporter(database.db, dataFolder, null),
       serverKept: createPgKeptDocuments(database.db, ''),
+      uploads: uploadKeeper(database.db, dataFolder, null),
     })
     await app.listen({ host: '127.0.0.1', port: 0 })
     origin = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
@@ -167,6 +168,63 @@ describe('a project made and brought in from a page', () => {
     expect(imported.body.added).toBeGreaterThanOrEqual(1)
     const mails = await createPgProjectTexts(database.db).list(id, 'mail')
     expect(mails.map((mail) => mail.title)).toContain('Margine della fase due')
+  })
+
+  it('takes a mail sent from a page as the rules of the project say, and keeps it with its texts', async () => {
+    const made = await call(PAOLA, 'POST', 'projects', { name: 'Strato', codes: ['PRJ000915'] })
+    const id: string = made.body.id
+    const eml = (subject: string, from: string) =>
+      new TextEncoder().encode(
+        [
+          `Message-ID: <${subject}@cliente.example>`,
+          `From: ${from}`,
+          'To: pm@example.test',
+          `Subject: ${subject}`,
+          'Date: Wed, 11 Nov 2026 09:00:00 +0000',
+          '',
+          'Il testo della mail.',
+        ].join('\r\n'),
+      )
+    const send = (person: { email: string }, bytes: Uint8Array) =>
+      fetch(`${origin}/api/projects/${id}/mail`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${entra.accessTokenOf(person.email)}`,
+          'content-type': 'message/rfc822',
+        },
+        body: bytes,
+      }).then(async (response) => ({ status: response.status, body: await response.json() }))
+
+    expect((await call(PAOLA, 'GET', `projects/${id}/mail/rules`)).body).toEqual({
+      keywords: [],
+      excludeSenders: [],
+      keepQuoted: false,
+    })
+    const ruled = await call(PAOLA, 'PUT', `projects/${id}/mail/rules`, {
+      keywords: ['Strato', ' '],
+      excludeSenders: ['spam@example.test'],
+      keepQuoted: true,
+    })
+    expect(ruled.body).toEqual({
+      keywords: ['Strato'],
+      excludeSenders: ['spam@example.test'],
+      keepQuoted: true,
+    })
+
+    const taken = await send(PAOLA, eml('Avanzamento Strato', 'Carla <carla@cliente.example>'))
+    expect(taken).toEqual({
+      status: 200,
+      body: { taken: true, subject: 'Avanzamento Strato', reason: null },
+    })
+    const left = await send(PAOLA, eml('Offerta Strato', 'spam@example.test'))
+    expect(left.body).toMatchObject({ taken: false, reason: 'not_wanted' })
+    expect((await send(PAOLA, new TextEncoder().encode('non una mail'))).body).toEqual({
+      error: 'mail_invalid',
+    })
+    const mails = await createPgProjectTexts(database.db).list(id, 'mail')
+    expect(mails.map((mail) => mail.title)).toEqual(['Avanzamento Strato'])
+    // Who is not on the project sends nothing to it.
+    expect((await send(LUCIA, eml('Strato', 'carla@cliente.example'))).status).toBe(403)
   })
 
   it('is archived and brought back by its owner alone, and stays listed as archived', async () => {

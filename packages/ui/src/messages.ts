@@ -2067,6 +2067,25 @@ export const messages = {
     save: 'Salva',
     saved: 'Salvate',
   },
+  mailUpload: {
+    title: 'Posta',
+    intro:
+      'Il server non ha l’archivio di posta del tuo computer: carica qui le mail del progetto, salvate dal programma di posta come file .eml. Ogni mail entra fra i testi del progetto se le regole la vogliono.',
+    files: 'Mail da caricare (.eml)',
+    taken: (file: string, subject: string) => `${file}: presa, «${subject}».`,
+    notWanted: (file: string, subject: string) =>
+      `${file}: lasciata fuori dalle regole del progetto, «${subject}».`,
+    rulesTitle: 'Regole della posta',
+    rulesIntro:
+      'Una riga per ciascuna. Parole, frasi, indirizzi o @dominio: una mail entra se ne contiene almeno una; nessuna riga, entrano tutte.',
+    readOnly: 'Le regole le cambia chi configura il progetto.',
+    keywords: 'Parole, indirizzi o domini del progetto',
+    keywordsPlaceholder: 'Per esempio: Aurora, @cliente.example',
+    excludeSenders: 'Mittenti da lasciare fuori',
+    keepQuoted: 'Tieni i messaggi citati sotto ogni mail',
+    save: 'Salva le regole',
+    saved: 'Salvate',
+  },
   projectCodes: {
     title: 'Codici di commessa',
     intro:
@@ -2529,6 +2548,7 @@ const errors: Record<ErrorCode, string> = {
   archive_invalid:
     'Il file non è un archivio .zip leggibile, o contiene percorsi fuori dalla cartella del progetto.',
   archive_too_large: 'L’archivio, una volta aperto, è troppo grande per il server.',
+  mail_invalid: 'Il file non è una mail leggibile: serve un messaggio salvato come .eml.',
   ticket_change_invalid:
     'Questo ticket non può passare a quello stato: controlla la chiave e gli stati che il tracker ammette.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',

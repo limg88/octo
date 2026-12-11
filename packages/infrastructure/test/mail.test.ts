@@ -12,6 +12,7 @@ import {
   createJsonSourceStates,
   MailFormatError,
   messageBytes,
+  parseEml,
   parseEmlx,
   type SecretCipher,
   shardOf,
@@ -69,6 +70,31 @@ describe('a file of Mail', () => {
     expect(bare).toMatchObject({ messageId: null, subject: '', from: null, sentAt: null, text: '' })
     expect(() => messageBytes(new TextEncoder().encode('non una mail'))).toThrow(MailFormatError)
     expect(() => messageBytes(new TextEncoder().encode('999\ncorta'))).toThrow(MailFormatError)
+  })
+
+  it('is read from an .eml as any mail program saves it, and refused when it is not a mail', async () => {
+    const eml = new TextEncoder().encode(
+      [
+        'Message-ID: <due@cliente.example>',
+        `From: ${CLIENT}`,
+        'To: pm@example.test',
+        'Subject: Collaudo',
+        'Date: Wed, 11 Nov 2026 09:00:00 +0000',
+        '',
+        'Confermato per giovedì.',
+        '',
+      ].join('\r\n'),
+    )
+    expect(await parseEml(eml)).toMatchObject({
+      messageId: 'due@cliente.example',
+      subject: 'Collaudo',
+      from: { email: 'carla@cliente.example' },
+      text: 'Confermato per giovedì.',
+    })
+    // A file with neither who wrote it nor when, nor an id, is no mail.
+    await expect(parseEml(new TextEncoder().encode('non una mail'))).rejects.toThrow(
+      MailFormatError,
+    )
   })
 
   it('is filed under the thousands of its number', () => {

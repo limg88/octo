@@ -112,6 +112,9 @@ export type ServerApi = Pick<
   | 'saveHoursSettings'
   | 'hoursCandidates'
   | 'projectCompany'
+  | 'mailRules'
+  | 'saveMailRules'
+  | 'uploadMail'
   | 'saveProjectCodes'
   | 'risks'
   | 'addRisk'
@@ -204,6 +207,11 @@ const isDomainCode = (code: unknown): code is DomainErrorCode =>
 
 /** A shared project as the interface lists a project; its folder is the server's, not shown. */
 const ARCHIVE_TYPE = 'application/zip'
+/** A mail as a mail program saves it. */
+const MAIL_TYPE = 'message/rfc822'
+
+/** A file goes as a mail when it was made one, as a zip otherwise: whatever the browser guessed. */
+const fileTypeOf = (file: Blob): string => (file.type === MAIL_TYPE ? MAIL_TYPE : ARCHIVE_TYPE)
 
 const listed = (project: Pick<SharedProjectView, 'id' | 'name' | 'role'>): Project => ({
   id: project.id,
@@ -234,7 +242,7 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     path: string,
     body?: object,
   ): Promise<Response | { ok: false; code: ErrorCode }> {
-    // A file is sent as it is, a zip; anything else as JSON.
+    // A file is sent as it is, a mail or a zip; anything else as JSON.
     const archive = body instanceof Blob
     const token = deps.signIn.token()
     if (token === null) return { ok: false, code: 'not_signed_in' }
@@ -245,7 +253,7 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
           authorization: `Bearer ${token}`,
           ...(body === undefined
             ? {}
-            : { 'content-type': archive ? ARCHIVE_TYPE : 'application/json' }),
+            : { 'content-type': archive ? fileTypeOf(body) : 'application/json' }),
         },
         ...(body === undefined ? {} : { body: archive ? body : JSON.stringify(body) }),
       })
@@ -688,6 +696,10 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     // Where the hours are is the server's to know: nothing is proposed.
     hoursCandidates: async () => ({ ok: true, value: { timesheets: [], worklogs: [] } }),
     projectCompany: (projectId) => get(`${of(projectId)}/company`),
+    mailRules: (projectId) => get(`${of(projectId)}/mail/rules`),
+    saveMailRules: (projectId, rules) => call('PUT', `${of(projectId)}/mail/rules`, rules),
+    uploadMail: (projectId, file) =>
+      call('POST', `${of(projectId)}/mail`, new Blob([file], { type: MAIL_TYPE })),
     saveProjectCodes: (projectId, codes) => call('PUT', `${of(projectId)}/codes`, { codes }),
     forecastView: (projectId, month) => get(`${of(projectId)}/forecast?month=${month}`),
     forecastSettings: (projectId) => get(`${of(projectId)}/forecast/settings`),

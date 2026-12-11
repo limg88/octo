@@ -6,6 +6,7 @@ import {
   type AuditEvent,
   type Caller,
   type Company,
+  createMailUpload,
   type EngineSettingsCase,
   failedOverviewOf,
   type ImportReport,
@@ -32,11 +33,13 @@ import {
   sharedProjectsOf,
   type TicketChanges,
   type TicketLedger,
+  type UploadKeeper,
 } from '@octo/application'
 import {
   type Action,
   type Author,
   cleanPreferences,
+  cleanProjectMailRules,
   cleanProjectTiers,
   DomainError,
   type DomainErrorCode,
@@ -60,6 +63,7 @@ import {
 } from '@octo/domain'
 import {
   parseDashboardSettings,
+  parseEml,
   parseForecastSettings,
   parseGlossary,
   parseProjectTeam,
@@ -72,7 +76,7 @@ import { CONTENT_SECURITY_HEADER, contentSecurityPolicy } from './content-securi
 import { loggedRequest } from './logging.ts'
 import type { ProjectPeople, TrackerNow } from './readings.ts'
 import { returnPage } from './return-page.ts'
-import { PROJECT_TIERS_AREA } from './server-kept.ts'
+import { MAIL_RULES_AREA, PROJECT_TIERS_AREA } from './server-kept.ts'
 import type { SectionsOnServer, TodayOnServer } from './today.ts'
 
 type OwnToday = ReturnType<SectionsOnServer>['own']
@@ -101,6 +105,8 @@ export type AppDeps = {
   projects: Pick<SharedProjects, 'byIds'> & Partial<Pick<SharedProjects, 'all' | 'archive'>>
   /** Brings the zip of a folder sent from a page into a project; absent: not served. */
   importArchive?: (projectId: string, archive: Uint8Array) => Promise<ImportReport>
+  /** Keeps files sent from a page with the texts of a project; absent or null: not served. */
+  uploads?: UploadKeeper | null
   /** Who administers the server; absent: nobody, and what only they may do is refused. */
   admins?: ServerAdmins
   /** Whether the model of the server answers, and calculates; absent: not served. */
@@ -1736,6 +1742,45 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     await serverKeptOf().write(pointOf(request).projectId, PROJECT_TIERS_AREA, tiers)
     return tiers
   })
+
+  // The mail of a project sent from a page: who works on it sends a mail as a mail program saves
+  // it; the rules of the project, set by who configures it, say whether it is taken.
+  const MAIL = `${PROJECT}/mail`
+  const mailRulesOf = async (projectId: string) =>
+    cleanProjectMailRules(await serverKeptOf().read(projectId, MAIL_RULES_AREA))
+  app.get(`${MAIL}/rules`, { config: { action: 'project.work' } }, (request) =>
+    mailRulesOf(pointOf(request).projectId),
+  )
+  app.put(`${MAIL}/rules`, { config: { action: 'project.configure' } }, async (request) => {
+    const rules = cleanProjectMailRules(request.body)
+    await serverKeptOf().write(pointOf(request).projectId, MAIL_RULES_AREA, rules)
+    return rules
+  })
+  app.addContentTypeParser('message/rfc822', { parseAs: 'buffer' }, (_request, body, done) =>
+    done(null, body),
+  )
+  app.post(
+    MAIL,
+    { config: { action: 'project.work' }, bodyLimit: MAX_PART_BYTES },
+    async (request) => {
+      const keep = deps.uploads
+      if (!keep) throw new DomainError('not_served')
+      if (!Buffer.isBuffer(request.body)) throw new DomainError('mail_invalid')
+      const { id } = await grantedProject(request)
+      const upload = createMailUpload({
+        rules: mailRulesOf,
+        parse: async (bytes) => {
+          try {
+            return await parseEml(bytes)
+          } catch {
+            throw new DomainError('mail_invalid')
+          }
+        },
+        keep,
+      })
+      return upload(id, new Uint8Array(request.body))
+    },
+  )
 
   // Its owner takes a project off every list, and brings it back: nothing of it is deleted.
   for (const [path, archived] of [
