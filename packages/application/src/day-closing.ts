@@ -101,7 +101,7 @@ export function createDayClosing(deps: DayClosingDeps): DayClosing {
     const now = deps.clock.now().getTime()
     const over = held.filter((meeting) => meetingEnd(meeting) <= now)
     const next = checkUnrecorded(register, over, recorded, romeDateString)
-    return next === register ? register : deps.points.keep(project, next)
+    return next === register ? register : deps.points.keep(project, next, register)
   }
 
   async function filesOf(project: Project, meeting: StoredMeeting): Promise<string[]> {
@@ -192,8 +192,9 @@ export function createDayClosing(deps: DayClosingDeps): DayClosing {
         verdicts,
         points,
       })
-      await deps.points.keep(project, closed)
-      return asked(project, closed, input.held, recorded)
+      // The reading took its time: what the PM wrote meanwhile is not written over.
+      const kept = await deps.points.keep(project, closed, register)
+      return asked(project, kept, input.held, recorded)
     },
   }
 }

@@ -47,7 +47,11 @@ const held = (uid: string, start: string, attendees: string[] = []): DayMeeting 
 })
 const SAL_TODAY = held('sal', '2026-11-16T09:00:00.000Z')
 
-function setup(script: (asked: Parameters<MeetingReader['closing']>[0]) => ProposedClosing) {
+function setup(
+  script: (
+    asked: Parameters<MeetingReader['closing']>[0],
+  ) => ProposedClosing | Promise<ProposedClosing>,
+) {
   let register: OpenPointRegister = NO_OPEN_POINTS
   let meetings: StoredMeeting[] = [recorded('m-1', '2026-11-16T09:02:00.000Z')]
   const asked: Array<Parameters<MeetingReader['closing']>[0]> = []
@@ -98,6 +102,34 @@ function setup(script: (asked: Parameters<MeetingReader['closing']>[0]) => Propo
 const nothing = (): ProposedClosing => ({ verdicts: [], points: [] })
 
 describe('the closing of the day', () => {
+  it('never touches a point the PM changed while Claude was reading, and keeps what they opened', async () => {
+    const resolved = (id: string) => ({
+      id,
+      outcome: 'resolved' as const,
+      said: 'Consegnato questa mattina.',
+      path: REPORT,
+      quote: 'consegnato questa mattina',
+    })
+    const made = setup(async ({ points: open }) => {
+      const [first, second] = open.map((point) => point.id) as [string, string]
+      // The reading takes minutes: meanwhile the PM writes on the page.
+      await made.points.update(project, first, { owner: 'Luca Neri' })
+      await made.points.add(project, { title: 'Aperto nel frattempo' })
+      return { verdicts: [resolved(first), resolved(second)], points: [] }
+    })
+    await made.points.add(project, { title: 'Ambiente di prova' })
+    await made.points.add(project, { title: 'Stima' })
+    const closed = await made.closing.close(project, { held: [SAL_TODAY] })
+    expect(closed.points.map((point) => [point.title, point.state, point.owner])).toEqual([
+      ['Ambiente di prova', 'open', 'Luca Neri'],
+      ['Stima', 'resolved', ''],
+      ['Aperto nel frattempo', 'open', ''],
+    ])
+    expect(made.register()).toEqual(closed)
+    // The meeting was read all the same: it is not read a second time.
+    expect(closed.readMeetings).toEqual(['m-1'])
+  })
+
   it('closes on words found in the meeting, queues what was talked about, opens what was taken', async () => {
     const { points, closing, asked, register } = setup(({ points: open }) => ({
       verdicts: [
