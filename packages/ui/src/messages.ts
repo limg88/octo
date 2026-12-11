@@ -1345,7 +1345,7 @@ export const messages = {
     tieOutFailed: (approved: string, accounted: string) =>
       `Quadratura fallita: ${approved} ore approvate, ${accounted} nel confronto. Non usare questi numeri.`,
     sources: (timesheets: number, worklogs: number) =>
-      `Letti ${timesheets} file di timesheet e ${worklogs} di ore del tracker`,
+      `${timesheets === 1 ? 'Letto' : 'Letti'} ${timesheets} file di timesheet e ${worklogs} di ore del tracker`,
     lastDays: (timesheet: string, worklog: string) =>
       `Ultimo giorno con ore: timesheet ${timesheet}, tracker ${worklog}`,
     noDay: 'nessuno',
@@ -1365,14 +1365,14 @@ export const messages = {
     readTimesheets: 'Leggi i timesheet da NetSuite',
     readingTimesheets: 'Leggo i timesheet da NetSuite…',
     timesheetsRead: (entries: number, months: string, when: string) =>
-      `Lette ${entries} righe di timesheet (${months}) alle ${when}`,
+      `${entries === 1 ? 'Letta 1 riga' : `Lette ${entries} righe`} di timesheet (${months}) · ${when}`,
     trackerTitle: 'Ore da Jira',
     trackerIntro:
       'Leggo le ore segnate sui ticket dei progetti Jira indicati in «Impostazioni», con il tuo token di sola lettura, per i mesi interi del periodo. Le tengo in un file del progetto e da lì le confronto. Di ogni registrazione tengo solo persona, giorno, ore e ticket.',
     readTracker: 'Leggi le ore da Jira',
     readingTracker: 'Leggo le ore da Jira…',
     trackerRead: (entries: number, months: string, when: string) =>
-      `Lette ${entries} registrazioni di ore (${months}) alle ${when}`,
+      `${entries === 1 ? 'Letta 1 registrazione' : `Lette ${entries} registrazioni`} di ore (${months}) · ${when}`,
   },
   dashboardTab: 'Cruscotto',
   dashboard: {

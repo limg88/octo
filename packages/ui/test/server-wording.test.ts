@@ -34,3 +34,24 @@ describe('the words a person reads on the server', () => {
     expect(errorText('engine_not_configured')).toMatch(/modello/)
   })
 })
+
+describe('what is said of a reading of the hours', () => {
+  const text = messages.hours
+
+  it('says one thing in the singular, and when it was read without «alle» before a date', () => {
+    expect(text.sources(1, 1)).toBe('Letto 1 file di timesheet e 1 di ore del tracker')
+    expect(text.sources(2, 0)).toBe('Letti 2 file di timesheet e 0 di ore del tracker')
+    expect(text.trackerRead(1, '2026-12', '11/12/26, 07:38')).toBe(
+      'Letta 1 registrazione di ore (2026-12) · 11/12/26, 07:38',
+    )
+    expect(text.trackerRead(4, '2026-12', '11/12/26, 07:38')).toBe(
+      'Lette 4 registrazioni di ore (2026-12) · 11/12/26, 07:38',
+    )
+    expect(text.timesheetsRead(1, '2026-11', '11/12/26, 07:38')).toBe(
+      'Letta 1 riga di timesheet (2026-11) · 11/12/26, 07:38',
+    )
+    expect(text.timesheetsRead(3, '2026-11', '11/12/26, 07:38')).toBe(
+      'Lette 3 righe di timesheet (2026-11) · 11/12/26, 07:38',
+    )
+  })
+})
