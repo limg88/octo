@@ -60,3 +60,16 @@ Nessuna in questa sessione: nessuna spesa.
 ### Corse con un modello vero (10–11/12/2026)
 
 Autorizzate dal brief, via gateway llm-api con l'abbonamento. Circa otto corse in tutto: due deliverable con il modello forte (un «Verbale» interno e uno per il cliente), il resto con il modello più economico (domande di «Chiedi», gli stessi deliverable, la prova finale dalla guida). Numero provvisorio: contato a mano dai log della simulazione, non da un contatore. Il modello più economico ha scritto un «Verbale» incompleto (ha detto di non riuscire a leggere la trascrizione); quello forte lo ha scritto intero.
+
+## 11/12/2026 — Prova end-to-end dal browser e correzioni
+
+Prova: `output/prova-end-to-end-octo-2026-12-11.md`. Piano: `output/piano-prova-end-to-end-octo-2026-12-11.md`.
+
+38. **«Ferma» è nascosto dove il server non lo serve**, invece di aggiungere al server il modo di fermare una domanda. *Perché:* fermare davvero una corsa in coda è una funzione nuova con scelte tue (decisione D4 del piano). *Scartata:* lasciare il comando e mostrare «non servito».
+39. **«Scarica il Word» è trattato come correzione, senza demo nuova.** *Perché:* il server aveva già la rotta e il file; mancava solo il comando a video. *Scartata:* una demo `demo/126-…` per un pulsante.
+40. **Una scrittura di deliverable interrotta è chiusa con `agent_failed` e contata come arrivata al modello**, come una domanda interrotta. Una modifica interrotta lascia la bozza che si stava rivedendo. *Scartata:* rimetterla in coda da sola (potrebbe spendere due volte senza che nessuno lo chieda).
+41. **Senza modello scelto il messaggio resta uno solo per i due casi** («manca la scelta del modello, oppure l'indirizzo o la chiave»). *Perché:* il codice d'errore è lo stesso (`engine_not_configured`) e distinguerli chiede un codice nuovo nel dominio. *Scartata:* un codice `engine_model_not_chosen`.
+42. **L'etichetta del pulsante al lavoro è «Scrivo…»**, non un pulsante più largo. *Perché:* il pulsante tiene apposta la sua larghezza. *Scartata:* cambiare `BusyButton` per tutti.
+43. **In «Fonti», a modulo aperto, l'esito sta sotto i comandi; a riga chiusa resta in alto** (lì è l'unico posto). Vale anche per l'app sul computer, che usa lo stesso modulo.
+44. **Le estensioni della simulazione usate per la prova** (fornitore finto che risponde, cinque persone, Jira finto) **non sono entrate nel repository**: sono nella copia di lavoro temporanea, smontata a fine prova. È la decisione D12 del piano.
+
