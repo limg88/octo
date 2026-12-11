@@ -29,6 +29,11 @@ function modelName(model: string): string {
   return MODEL_NAMES[name] ?? name
 }
 
+const MINUTES_IN_DAY = 24 * MINUTES_IN_HOUR
+/** A count with its noun, in the singular for one. */
+const counted = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`
+
 export const messages = {
   appName: 'Octo',
   projects: 'Progetti',
@@ -317,7 +322,11 @@ export const messages = {
         ? 'Prossima lettura fra poco'
         : minutes === 1
           ? 'Prossima lettura fra 1 minuto'
-          : `Prossima lettura fra ${minutes} minuti`,
+          : minutes < MINUTES_IN_HOUR
+            ? `Prossima lettura fra ${minutes} minuti`
+            : minutes < MINUTES_IN_DAY
+              ? `Prossima lettura fra ${counted(Math.round(minutes / MINUTES_IN_HOUR), 'ora', 'ore')}`
+              : `Prossima lettura fra ${counted(Math.round(minutes / MINUTES_IN_DAY), 'giorno', 'giorni')}`,
     notifyBody: (project: string) => `${project} · entra in «Adesso»`,
     notifyTitle: 'Notifica del sistema',
     notifyLabel: 'Avvisami con una notifica del sistema quando una voce entra in «Adesso»',
@@ -1362,7 +1371,19 @@ export const messages = {
     qualityTitle: 'Qualità: i bug del perimetro',
     filterLabel: 'Scegli quali bug elencare',
     relation: (open: number, stuck: number, validated: number, days: number) =>
-      `Aperti: ${open}, in lavorazione o in verifica; ${stuck} di questi sono fermi da oltre ${days} giorni. I ${validated} validati non sono più aperti: aspettano il rilascio.`,
+      `Aperti: ${open}, in lavorazione o in verifica; ${
+        stuck === 0
+          ? 'nessuno è fermo'
+          : stuck === 1
+            ? '1 di questi è fermo'
+            : `${stuck} di questi sono fermi`
+      } da oltre ${days} giorni. ${
+        validated === 0
+          ? 'Nessun bug validato in attesa di rilascio.'
+          : validated === 1
+            ? 'Il bug validato non è più aperto: aspetta il rilascio.'
+            : `I ${validated} validati non sono più aperti: aspettano il rilascio.`
+      }`,
     ofWhich: 'di cui',
     bugList: 'Bug',
     bugDetail: 'Dettaglio del bug',
@@ -2318,7 +2339,7 @@ const errors: Record<ErrorCode, string> = {
     'Non riesco a leggere la posta di Mail. In Impostazioni di Sistema › Privacy e sicurezza › Accesso completo al disco, abilita Octo e riaprilo. Dopo un aggiornamento di Octo il permesso va rimesso: togli Octo dall’elenco con «−» e aggiungilo di nuovo con «+».',
   mail_reader_missing: 'Su questo sistema la lettura della posta non è ancora disponibile.',
   meeting_not_found: 'Questa riunione non è più da assegnare: forse è già in un progetto.',
-  secret_missing: 'Serve la credenziale: su questo computer non ce n’è una salvata.',
+  secret_missing: 'Serve la credenziale: non ce n’è una salvata.',
   secret_store_unavailable:
     'Questo computer non offre un archivio sicuro per le credenziali: non posso salvarla.',
   feed_credential_refused:
@@ -2380,7 +2401,7 @@ const errors: Record<ErrorCode, string> = {
     'Queste impostazioni non vanno: serve un modello standard e una finestra di almeno 8.000 token.',
   engine_model_not_served: 'Il fornitore non offre uno dei modelli scelti: scegline uno dal menu.',
   engine_not_configured:
-    'Il server non ha l’indirizzo o la chiave del fornitore: chiedili a chi gestisce il server.',
+    'Il modello non è pronto: manca la scelta del modello, oppure l’indirizzo o la chiave del fornitore. Lo sistema chi gestisce il server.',
   project_rules_invalid: 'Le regole del progetto sono al massimo 60.000 caratteri.',
   deliverable_input_missing: 'Manca un campo obbligatorio.',
   deliverable_kind_unknown: 'Questo tipo di deliverable non esiste più.',
