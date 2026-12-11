@@ -709,7 +709,10 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       call('POST', `${of(projectId)}/linked/brainy/space`, space),
     sortMeetings: (projectId, dryRun) =>
       call('POST', `${of(projectId)}/linked/brainy/sort`, { dryRun }),
-    readLinkedSources: (projectId) => call('POST', `${of(projectId)}/linked/read`),
+    async readLinkedSources(projectId) {
+      const read = await readNow<unknown>(projectId, 'linked/read')
+      return read.ok ? get(`${of(projectId)}/linked`) : read
+    },
     delegations: (projectId) => get(`${of(projectId)}/delegations`),
     delegate: (projectId, address) =>
       call('POST', `${of(projectId)}/delegations`, { delegate: address }),

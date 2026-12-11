@@ -144,3 +144,10 @@ Piano: `output/piano-prova-end-to-end-octo-2026-12-11.md` §7. Demo 127.
 101. **Chi chiede una lettura uguale a una che aspetta o gira riceve quella** (stesso progetto, stesso tipo, stessa fonte o stesso periodo), e lo stato dice di chi è; sul web `source_busy` per queste letture non compare più. *Scartata:* rifiutare la seconda richiesta come prima (la pagina doveva poi chiedere a intervalli di chi fosse il turno).
 102. **La riga «Lettura in coda…» sta una volta sola, sotto l'intestazione del progetto**, e la rilettura che la pagina chiede da sola non la mostra. *Scartata:* un testo «In coda» dentro ognuno dei pulsanti che leggono (cinque posti da tenere uguali).
 
+
+## 11/12/2026 — Sesta sessione: parità della web app con il desktop
+
+Scelte di Giovanni (fase 0): D6 = l'unità la scrive l'amministratore dal web; piano e resoconto della prova tracciati in git; tetto della fase 6 = 10 USD; prove vere su DEEM con `deploy/prove/brainy-galley.ts`; tracker vero = Azure DevOps; spazio di Brainy = quello già collegato; un progetto dal web lo crea chiunque sia entrato, e ne diventa titolare.
+
+103. **«Leggi ora» della sezione dei collegamenti è una lettura in coda di tipo suo (`linked`)**: legge Brainy e Galley soli, come prima, e chi la chiede mentre una uguale aspetta riceve quella. La pagina aspetta l'esito, poi rilegge i collegamenti per dire che cosa ha portato la lettura. *Scartata:* riusare `feeding` («Leggi ora» di «Oggi»), che legge anche le fonti del tracker: un comando che fa più di quanto dice.
+104. **Archivi e posta caricati dal web: `.zip` per un progetto da importare, `.eml` per le mail**, perché il repository ha già i loro lettori (`fflate`, `postal-mime`). *Scartati:* `.tar.gz` e `.msg` (un lettore nuovo ciascuno, nessun caso chiesto).

@@ -13,6 +13,8 @@ export type ReadingRequest =
   | { kind: 'feed'; feed: string }
   /** «Leggi ora»: everything the project names. */
   | { kind: 'feeding' }
+  /** Brainy and Galley only, from the section of the links. */
+  | { kind: 'linked' }
   /** The tracker as it is now, for the dashboard. */
   | { kind: 'snapshot' }
   /** The same, only if what the dashboard shows is old. */

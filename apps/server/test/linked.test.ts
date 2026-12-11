@@ -6,8 +6,10 @@ import { join } from 'node:path'
 import {
   type Company,
   createAccessPolicy,
+  createRequestedReadings,
   type Ingestion,
   type LinkedSourcesView,
+  type RequestedReadings,
   type SharedAsk,
   type SharedDeliverables,
   type SharedPoints,
@@ -19,6 +21,7 @@ import {
   createPgAcquisitions,
   createPgAuditLog,
   createPgMemberships,
+  createPgModelRequests,
   createPgSharedProjects,
 } from '@octo/persistence'
 import type { FastifyInstance } from 'fastify'
@@ -39,6 +42,7 @@ import {
 import type { SharedAdvice } from '../src/advice.ts'
 import { buildApp } from '../src/app.ts'
 import { linkReturnPath, serverReadingsOf } from '../src/readings.ts'
+import { readingsReader } from '../src/requested.ts'
 import { createSectionsOnServer, projectFolderOf } from '../src/today.ts'
 
 const TENANT = '11111111-2222-3333-4444-555555555555'
@@ -137,7 +141,15 @@ describe('Brainy for a shared project, through the server', () => {
       web: null,
       webFolder: null,
     }
-    app = buildApp({ ...base, ...sources })
+    // The worker, in this process: what is put in line is read as soon as it can be.
+    const reader = readingsReader(sources, createPgSharedProjects(database.db))
+    const requested: RequestedReadings = createRequestedReadings({
+      requests: createPgModelRequests(database.db, 'readings'),
+      queue: { send: async (job) => void setImmediate(() => void requested.run(job, reader)) },
+      clock: { now: () => new Date() },
+      ids: { next: () => randomBytes(8).toString('hex') },
+    })
+    app = buildApp({ ...base, ...sources, requested })
     withoutKey = buildApp({ ...base, readings: null, tickets: null, linked: null })
     await app.listen({ host: '127.0.0.1', port: 0 })
     origin = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
@@ -243,7 +255,18 @@ describe('Brainy for a shared project, through the server', () => {
     expect(dry.body).toMatchObject({ archiveSeen: true, moved: 0, rows: [{ id: kickoff }] })
     expect(brainy.rowsOf(space)).toEqual([])
 
-    const read = await call(PAOLA, 'POST', 'linked/read')
+    // Asked from the page, the reading is put in line and made by the worker, as the others.
+    const asked = await call(PAOLA, 'POST', 'linked/read')
+    expect(asked.status).toBe(202)
+    for (;;) {
+      const state = await call(PAOLA, 'GET', `readings/${asked.body.reading}`)
+      if (state.body.status === 'done') {
+        expect(state.body).toMatchObject({ error: null, by: PAOLA.name })
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    const read = await call(PAOLA, 'GET', 'linked')
     expect(brainyOf(read.body)?.last).toMatchObject({ outcome: 'read', by: { id: PAOLA.id } })
     expect(brainy.rowsOf(space)).toEqual([kickoff])
     const folder = join(projectFolderOf(dataFolder, 'aurora'), MEETINGS_FOLDER)

@@ -1115,9 +1115,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     ),
   )
 
-  app.post(`${LINKED}/read`, { config: { action: 'project.work' } }, async (request) => {
-    await linked().read(await grantedProject(request))
-    return linkedView(request)
+  // Put in line for a worker, as every reading asked from a page.
+  app.post(`${LINKED}/read`, { config: { action: 'project.work' } }, async (request, reply) => {
+    linked()
+    return asksReading(request, reply, { kind: 'linked' })
   })
 
   // Where a service sends a person back after the sign-in. The browser comes here with no token

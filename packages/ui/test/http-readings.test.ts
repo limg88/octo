@@ -70,6 +70,20 @@ describe('a reading asked of a server from a page', () => {
     ])
   })
 
+  it('reads Brainy and Galley in line, then gives the links as they are after it', async () => {
+    const view = { services: [{ service: 'brainy', last: { outcome: 'read' } }] }
+    const server = serverWith([queued, { ...queued, status: 'done' }, view])
+    const api = createHttpApi({ origin: '', signIn, fetch: server.fetch, pollMs: 1 })
+
+    expect(await api.readLinkedSources?.('aurora')).toEqual({ ok: true, value: view })
+    expect(server.asked).toEqual([
+      'POST /api/projects/aurora/linked/read',
+      'GET /api/projects/aurora/readings/r-1',
+      'GET /api/projects/aurora/readings/r-1',
+      'GET /api/projects/aurora/linked',
+    ])
+  })
+
   it('says a refusal of the server at once, with nothing to wait for', async () => {
     const fetch = async (): Promise<Response> => answer(400, { error: 'hours_period_invalid' })
     const api = createHttpApi({ origin: '', signIn, fetch, pollMs: 1 })

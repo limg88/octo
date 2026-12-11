@@ -44,6 +44,8 @@ export function readingsReader(
       case 'feeding':
         // The feeds, then Brainy and Galley, as the schedule would.
         return [...(await readings.read(shared)), ...(await linked.read(shared))].map(feedingStepOf)
+      case 'linked':
+        return (await linked.read(shared)).map(feedingStepOf)
       case 'snapshot':
         return trackerNow.snapshot(shared, request.person)
       case 'refresh':
