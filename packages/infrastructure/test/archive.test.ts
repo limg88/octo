@@ -30,6 +30,17 @@ describe('an archive of a project folder sent from a page', () => {
     expect(await readFile(join(into, 'CLAUDE.md'), 'utf8')).toContain('lei')
   })
 
+  it('takes the top folder away also from an archive made on Windows, with its own separator', async () => {
+    const into = await folder()
+    const zip = zipSync({
+      'Aurora\\posta\\1.eml': strToU8('Ciao'),
+      'Aurora\\CLAUDE.md': strToU8('lei'),
+    })
+    expect(await unpackArchive(zip, into)).toEqual({ files: 2 })
+    expect(await readFile(join(into, 'posta', '1.eml'), 'utf8')).toBe('Ciao')
+    expect(await readFile(join(into, 'CLAUDE.md'), 'utf8')).toBe('lei')
+  })
+
   it('refuses what is not an archive, a path out of the folder, and too much', async () => {
     const into = await folder()
     const refused = (sent: Promise<unknown>) =>
@@ -37,6 +48,8 @@ describe('an archive of a project folder sent from a page', () => {
     await refused(unpackArchive(strToU8('non è uno zip'), into))
     await refused(unpackArchive(zipSync({ '../fuori.txt': strToU8('x') }), into))
     await refused(unpackArchive(zipSync({ '/etc/fuori.txt': strToU8('x') }), into))
+    // A path with a drive leads out of the folder on Windows: refused on any system.
+    await refused(unpackArchive(zipSync({ 'C:/fuori.txt': strToU8('x') }), into))
     await expect(
       unpackArchive(zipSync({ 'grande.txt': new Uint8Array(64) }), into, { maxBytes: 32 }),
     ).rejects.toEqual(new DomainError('archive_too_large'))
