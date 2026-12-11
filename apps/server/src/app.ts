@@ -1567,18 +1567,33 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   // The unit decides who else sees the figures of a project: the administrator of the server says
   // it, of any project, without a role in it. Decision D6 of the end-to-end trial.
-  const administering = (request: FastifyRequest): void => {
-    if (!deps.admins?.isAdmin(callerOf(request).identity)) throw new DomainError('access_denied')
+  // Nobody passes the policy here: what the administrator did, or was refused, is written anyway.
+  const administering = async (
+    request: FastifyRequest,
+    action: Action,
+    projectId: string | null,
+  ): Promise<void> => {
+    const { identity } = callerOf(request)
+    const allowed = deps.admins?.isAdmin(identity) === true
+    await deps.audit?.({
+      at: new Date(),
+      personId: identity.id,
+      personName: identity.name,
+      action,
+      projectId,
+      outcome: allowed ? 'allowed' : 'denied',
+    })
+    if (!allowed) throw new DomainError('access_denied')
   }
   app.get(`${API}units`, { config: { signedIn: true } }, async (request) => {
-    administering(request)
+    await administering(request, 'project.see', null)
     if (!deps.projects.all) throw new DomainError('not_served')
     const projects = await deps.projects.all()
     return projects.map(({ id, name, bu }) => ({ id, name, unit: bu ?? '' }))
   })
   app.put(`${PROJECT}/unit`, { config: { signedIn: true } }, async (request) => {
-    administering(request)
     const { projectId } = request.params as { projectId: string }
+    await administering(request, 'project.configure', projectId)
     const [project] = await deps.projects.byIds([projectId])
     if (!project) throw new DomainError('project_not_found')
     const { id } = project

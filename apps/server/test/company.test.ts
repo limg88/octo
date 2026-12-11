@@ -128,6 +128,7 @@ describe('the company system on the server: owners, delegates, the unit and its 
     const audit = createPgAuditLog(database.db)
     app = buildApp({
       admins: createServerAdmins([ADA.id]),
+      audit: audit.record,
       verify: createAccessTokenVerifier({
         config: {
           authority: entra.authority,
@@ -507,6 +508,26 @@ describe('the company system on the server: owners, delegates, the unit and its 
       id: 'aurora',
       name: 'Aurora',
       unit: '',
+    })
+    // Nobody passes the policy here: who said a unit, or was refused, is written all the same.
+    const written = await database.db
+      .selectFrom('audit_event')
+      .select(['person_id', 'action', 'project_id', 'outcome'])
+      .where('person_id', 'in', [ADA.id, PAOLA.id])
+      .where('action', '=', 'project.configure')
+      .where('project_id', '=', 'aurora')
+      .execute()
+    expect(written).toContainEqual({
+      person_id: ADA.id,
+      action: 'project.configure',
+      project_id: 'aurora',
+      outcome: 'allowed',
+    })
+    expect(written).toContainEqual({
+      person_id: PAOLA.id,
+      action: 'project.configure',
+      project_id: 'aurora',
+      outcome: 'denied',
     })
   })
 
