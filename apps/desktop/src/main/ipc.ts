@@ -67,6 +67,7 @@ import { CHANNELS, DELIVERABLE_INPUT_LIMIT, type Result, UNEXPECTED_ERROR } from
 import { type BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { z } from 'zod'
 import type { DesktopServerBridge } from './server-bridge.ts'
+import { fileToOpen } from './source-file.ts'
 
 export type IpcDeps = {
   window: BrowserWindow
@@ -1199,8 +1200,9 @@ export function registerIpc(deps: IpcDeps): void {
     const found = await deps.evidence.read(project.folder, path)
     if (found.kind !== 'found') return null
     // The file is judged and opened by where it really is: a link named as a document that leads
-    // to a script or a program of a shared folder is never run from a click on a source.
-    const file = await realpath(resolve(project.folder, path))
+    // to a script or a program of a shared folder is never run from a click on a source. A text
+    // extracted from a document opens as the document, when the project still has it.
+    const file = await fileToOpen(project.folder, path)
     if (opensAsDocument(file)) await shell.openPath(file)
     else shell.showItemInFolder(file)
     return null
