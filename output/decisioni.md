@@ -73,3 +73,17 @@ Prova: `output/prova-end-to-end-octo-2026-12-11.md`. Piano: `output/piano-prova-
 43. **In «Fonti», a modulo aperto, l'esito sta sotto i comandi; a riga chiusa resta in alto** (lì è l'unico posto). Vale anche per l'app sul computer, che usa lo stesso modulo.
 44. **Le estensioni della simulazione usate per la prova** (fornitore finto che risponde, cinque persone, Jira finto) **non sono entrate nel repository**: sono nella copia di lavoro temporanea, smontata a fine prova. È la decisione D12 del piano.
 
+## 11/12/2026 — Decisioni piccole dopo la prova (D3, D5, D7, D8, D11, D10)
+
+Piano: `output/piano-prova-end-to-end-octo-2026-12-11.md` §5.
+
+45. **«Aspetta che finisca» compare appena c'è del testo nel campo, non solo dopo Invio.** *Perché:* con una risposta in corso il pulsante «Chiedi» non c'è, e chi lo cerca deve capire subito perché. *Scartata:* mostrarlo solo al tentativo di invio.
+46. **L'avviso sul dominio della delega confronta con l'indirizzo di chi è entrato** (mail, o il nome utente se la mail manca); se non c'è nulla da confrontare non dice nulla. *Scartata:* un elenco di domini dell'organizzazione nella configurazione del server (funzione nuova).
+47. **La conferma di «Togli la delega» sta nella riga** («Sì, togli» / «Annulla»), come per i ticket da creare, non in una finestra. *Scartata:* una finestra di dialogo.
+48. **La pagina del modello aperta da «Nessun progetto» non ha un indirizzo proprio**: ricaricando si torna all'avviso. *Perché:* un indirizzo nuovo tocca la navigazione e le rotte che il server serve, e D8 dice che la scheda resta dov'è. *Scartata:* `/server/modello`.
+49. **Un solo messaggio anche per la sezione non offerta al proprio ruolo** (oltre a sezione inesistente e progetto non proprio), e resta finché non lo si chiude. Un indirizzo con il solo progetto (`/progetti/<id>`) non è un errore. *Scartata:* messaggi distinti, che direbbero se il progetto esiste.
+50. **Dopo «Esci» l'indirizzo diventa `/`; a sessione scaduta resta com'è**, perché lì il testo promette «entra di nuovo e torni dove eri».
+51. **L'invito a leggere il contesto è tolto solo per le fonti senza file da aprire** (quelle del server); sull'app del computer, dove «Apri la fonte» c'è, resta. L'avviso per una citazione non riscontrata resta ovunque.
+52. **Il delegato è mandato a «Evidenze» anche dall'avviso dei deliverable** (commit a parte): senza, D5 restava a metà.
+53. **Dei rilievi R47–R59 fatto solo R51**; gli altri hanno una voce nel piano con il motivo. R49, R53 e R58 li ho trattati come scelte tue e non li ho toccati.
+
