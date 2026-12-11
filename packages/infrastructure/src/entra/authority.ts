@@ -38,6 +38,26 @@ export function checkedAddress(address: string, authority: URL, access: Authorit
   return url
 }
 
+/** The code of the organization inside its description; the rest is its own words, not kept. */
+const ORGANIZATION_CODE = /AADSTS\d+/
+/** The kind of an error as OAuth names them. */
+const ERROR_KIND = /^[a-z_]{1,40}$/
+
+/** What a refusal of the sign-in says, reduced to a code: who runs Octo can look it up. */
+function refusalOf(body: string): string | null {
+  let said: unknown
+  try {
+    said = JSON.parse(body)
+  } catch {
+    return null
+  }
+  if (typeof said !== 'object' || said === null) return null
+  const { error, error_description: description } = said as Record<string, unknown>
+  const code = typeof description === 'string' ? ORGANIZATION_CODE.exec(description) : null
+  if (code) return code[0]
+  return typeof error === 'string' && ERROR_KIND.test(error) ? error : null
+}
+
 export async function getJson(url: URL, init?: RequestInit): Promise<unknown> {
   let response: Response
   try {
@@ -50,7 +70,10 @@ export async function getJson(url: URL, init?: RequestInit): Promise<unknown> {
     throw signInFailed('unreachable')
   }
   const body = (await response.text()).slice(0, MAX_BODY_CHARS)
-  if (!response.ok) throw signInFailed(`status ${response.status}`)
+  if (!response.ok) {
+    const refusal = refusalOf(body)
+    throw signInFailed(`status ${response.status}${refusal ? ` ${refusal}` : ''}`)
+  }
   try {
     return JSON.parse(body)
   } catch {

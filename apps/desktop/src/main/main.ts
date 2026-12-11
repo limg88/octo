@@ -811,7 +811,11 @@ function start(seatEnv: Record<string, string | undefined>): void {
     session: {
       ...session,
       signIn: async () => {
-        const view = await session.signIn()
+        // Why the sign-in did not hold, for whoever looks after it: a code, never a token.
+        const view = await session.signIn().catch((error: unknown) => {
+          console.error('[octo] sign-in failed', error instanceof Error ? error.message : error)
+          throw error
+        })
         if (session.current() !== null) periodic()
         return view
       },
