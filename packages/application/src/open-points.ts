@@ -3,6 +3,7 @@ import {
   answerPointCheck,
   DomainError,
   forgetMeeting,
+  keepClosing,
   type NewOpenPoint,
   OPEN_POINTS_FILE,
   type OpenPointChange,
@@ -43,8 +44,15 @@ export type OpenPoints = {
    * the register is written only when it held something of it.
    */
   forget(project: Project, meeting: { id: string; folder: string }): Promise<OpenPointRegister>
-  /** Keeps a register another use case worked out, and writes it as a text of the project. */
-  keep(project: Project, register: OpenPointRegister): Promise<OpenPointRegister>
+  /**
+   * Keeps a register another use case worked out, and writes it as a text of the project. With
+   * the register it was worked out from (`read`), what changed since then is not written over.
+   */
+  keep(
+    project: Project,
+    register: OpenPointRegister,
+    read?: OpenPointRegister,
+  ): Promise<OpenPointRegister>
 }
 
 /**
@@ -52,7 +60,14 @@ export type OpenPoints = {
  * from a day to the next and written as a text of the project that answers and deliverables cite.
  */
 export function createOpenPoints(deps: OpenPointsDeps): OpenPoints {
-  async function keep(project: Project, register: OpenPointRegister): Promise<OpenPointRegister> {
+  async function keep(
+    project: Project,
+    worked: OpenPointRegister,
+    read?: OpenPointRegister,
+  ): Promise<OpenPointRegister> {
+    const register = read
+      ? keepClosing(await deps.store.load(project.folder), read, worked)
+      : worked
     await deps.store.save(project.folder, register)
     await deps.writer.claim(project.folder)
     await deps.writer.write(project.folder, OPEN_POINTS_FILE, openPointsMarkdown(register))

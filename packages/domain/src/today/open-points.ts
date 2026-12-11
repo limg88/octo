@@ -463,6 +463,26 @@ export function applyClosing(
   return next
 }
 
+/**
+ * What a closing worked out (`next`) from the points as they were `read`, kept on the register
+ * as it is now. Reading the meetings takes minutes: a point somebody changed meanwhile stays as
+ * they wrote it, and one they opened stays; the points the closing opened are added.
+ */
+export function keepClosing(
+  current: OpenPointRegister,
+  read: OpenPointRegister,
+  next: OpenPointRegister,
+): OpenPointRegister {
+  const asRead = new Map(read.points.map((point) => [point.id, JSON.stringify(point)]))
+  const worked = new Map(next.points.map((point) => [point.id, point]))
+  const here = new Set(current.points.map((point) => point.id))
+  const points = current.points.map((point) =>
+    asRead.get(point.id) === JSON.stringify(point) ? (worked.get(point.id) ?? point) : point,
+  )
+  const opened = next.points.filter((point) => !asRead.has(point.id) && !here.has(point.id))
+  return { ...next, points: [...points, ...opened] }
+}
+
 /** What of a recorded meeting tells when it was held. */
 export type RecordedTime = { started: string; minutes: number }
 

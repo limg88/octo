@@ -8,6 +8,7 @@ import {
   type DayClosingResult,
   type DayMeeting,
   forgetMeeting,
+  keepClosing,
   MAX_OPEN_POINTS,
   MAX_POINT_HISTORY,
   meetingEnd,
@@ -622,5 +623,34 @@ describe('a meeting that turns out to be of another project', () => {
     // Read and with no point: only the list of the meetings read changes.
     const read = { ...register, readMeetings: ['m-daily'] }
     expect(forgetMeeting(read, 'm-daily', FOLDER)).toEqual({ ...register, readMeetings: [] })
+  })
+})
+
+describe('what a closing worked out, kept on a register that moved on', () => {
+  it('takes what the closing changed, and leaves what somebody changed meanwhile', () => {
+    let read = byHand(NO_OPEN_POINTS, 'Chiuso in riunione')
+    read = byHand(read, 'Cambiato dal PM')
+    read = byHand(read, 'Non toccato')
+    const [first, second, third] = read.points.map((point) => point.id) as [string, string, string]
+    // The closing closed the first two and opened one; it read a meeting.
+    let next = updateOpenPoint(read, first, { state: 'resolved' }, TODAY)
+    next = updateOpenPoint(next, second, { state: 'resolved' }, TODAY)
+    next = { ...byHand(next, 'Aperto in riunione'), readMeetings: ['m-1'] }
+    // Meanwhile the PM changed the second and opened another.
+    let current = updateOpenPoint(read, second, { due: '2026-11-20' }, TODAY)
+    current = byHand(current, 'Aperto dal PM')
+
+    const kept = keepClosing(current, read, next)
+    expect(kept.points.map((point) => [point.title, point.state, point.due])).toEqual([
+      ['Chiuso in riunione', 'resolved', null],
+      ['Cambiato dal PM', 'open', '2026-11-20'],
+      ['Non toccato', 'open', null],
+      ['Aperto dal PM', 'open', null],
+      ['Aperto in riunione', 'open', null],
+    ])
+    expect(kept.points[2]?.id).toBe(third)
+    expect(kept.readMeetings).toEqual(['m-1'])
+    // Nothing moved meanwhile: what the closing worked out is kept as it is.
+    expect(keepClosing(read, read, next)).toEqual(next)
   })
 })
