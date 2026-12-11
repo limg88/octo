@@ -658,6 +658,11 @@ export type OctoApi = {
    */
   onSessionEnded?(listener: () => void): () => void
   /**
+   * Why the sign-in the page came back from did not hold; null when nothing failed. Absent where
+   * the sign-in does not leave the page.
+   */
+  signInFailure?(): Promise<ErrorCode | null>
+  /**
    * Whether an operation is answered for a project. Absent where everything is, as on the
    * folders of a computer; a server says which, so that no command is offered that it would
    * answer `not_served`.

@@ -27,6 +27,9 @@ export type TabChannel = {
   listen(handler: (message: unknown) => void): void
 }
 
+/** Why the sign-in the page came back from did not hold. */
+export type SignInFailure = 'turned_down' | 'cancelled'
+
 export type WebSignIn = {
   /** The token for the server; null when nobody is signed in. */
   token(): string | null
@@ -43,6 +46,8 @@ export type WebSignIn = {
    * the tab is signed in, by itself or by what another tab gave.
    */
   adopt(waitMs?: number): Promise<boolean>
+  /** Why the sign-in this page came back from did not hold; null when nothing failed. */
+  failure(): SignInFailure | null
   /** Signs out here and in every other tab of the site. */
   signOut(): void
   /** Tells when another tab signed out, after the token is forgotten here too. */
@@ -67,6 +72,8 @@ const PENDING_KEY = 'octo.sign-in'
 const VERIFIER_BYTES = 32
 /** A path of this site and of no other: `//host` would lead elsewhere. */
 const OWN_PATH = /^\/(?!\/)/
+/** What the organization answers when the person stopped the sign-in. */
+const STOPPED_BY_PERSON = 'access_denied'
 
 const base64Url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes))
@@ -92,6 +99,7 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
   }
 
   const ended = new Set<() => void>()
+  let failed: SignInFailure | null = null
   /** Set while this tab waits for the token of another: an answer nobody waits for is dropped. */
   let given: ((token: string) => void) | null = null
   const say = (message: TabMessage): void => deps.tabs?.post(message)
@@ -108,6 +116,7 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
 
   return {
     token: () => storage.getItem(TOKEN_KEY),
+    failure: () => failed,
     adopt(waitMs = ADOPT_WAIT_MS) {
       if (storage.getItem(TOKEN_KEY) !== null) return Promise.resolve(true)
       if (!deps.tabs) return Promise.resolve(false)
@@ -147,7 +156,8 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
     async complete(address) {
       const back = new URL(address)
       const code = back.searchParams.get('code')
-      if (code === null) return null
+      const error = back.searchParams.get('error')
+      if (code === null && error === null) return null
       const kept = storage.getItem(PENDING_KEY)
       storage.removeItem(PENDING_KEY)
       const pending =
@@ -157,6 +167,10 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
       // A code this page did not ask for is not changed for anything.
       if (pending === null || back.searchParams.get('state') !== pending.state) {
         throw new Error('sign-in not asked from here')
+      }
+      if (code === null) {
+        failed = error === STOPPED_BY_PERSON ? 'cancelled' : 'turned_down'
+        throw new Error('sign-in turned down')
       }
       const response = await deps.fetch((await discover()).token_endpoint, {
         method: 'POST',
@@ -171,6 +185,7 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
       })
       const tokens = (await response.json()) as { access_token?: unknown }
       if (!response.ok || typeof tokens.access_token !== 'string') {
+        failed = 'turned_down'
         throw new Error('sign-in refused')
       }
       storage.setItem(TOKEN_KEY, tokens.access_token)

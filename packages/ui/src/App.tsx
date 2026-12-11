@@ -170,9 +170,11 @@ export function App({
   }, [selectedId])
 
   useEffect(() => {
-    void api.session().then((result) => {
-      if (result.ok) setSession(result.value)
-      else setError(result.code)
+    void api.session().then(async (result) => {
+      if (!result.ok) return setError(result.code)
+      setSession(result.value)
+      // Back from a sign-in that did not hold: the way in says why.
+      if (result.value.identity == null) setError((await api.signInFailure?.()) ?? null)
     })
   }, [api])
 

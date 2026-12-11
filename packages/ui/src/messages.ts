@@ -2540,6 +2540,8 @@ const errors: Record<ErrorCode, string> = {
     'Non sono riuscito a farti entrare. Controlla la rete e riprova: senza accesso Octo non si apre.',
   sign_in_refused: 'L’accesso è riuscito, ma non con un utente dell’organizzazione di questo Octo.',
   sign_in_cancelled: 'Accesso interrotto. Riprova quando vuoi.',
+  sign_in_turned_down:
+    'L’organizzazione non ti ha fatto entrare in Octo. Riprova; se succede ancora, chi gestisce l’accesso aziendale deve controllare come è registrato Octo.',
   access_denied: 'Non hai un ruolo su questo progetto.',
   not_served: 'Per un progetto condiviso questo si fa ancora dall’app sul computer.',
   acquisition_invalid: 'Ciò che è stato mandato al server non è leggibile come acquisizione.',

@@ -123,6 +123,7 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
     signOut: () => undefined,
     adopt: async () => true,
     onEnded: () => () => undefined,
+    failure: () => null,
   })
   const pageOf = (person: { email: string }) =>
     createHttpApi({ origin, fetch, signIn: SIGNED(person) })

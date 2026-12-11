@@ -2028,6 +2028,17 @@ describe('Octo opened by a person', () => {
     expect(await screen.findByText(messages.assignment.notAssigned)).toBeTruthy()
   })
 
+  it('says on the way in why the sign-in it came back from did not hold', async () => {
+    const api = appApi({
+      session: vi.fn(async () => ok<SessionView>({ identity: null, configured: true })),
+      signInFailure: vi.fn(async () => 'sign_in_turned_down' as const),
+    })
+    render(<App api={api} />)
+
+    expect((await screen.findByRole('alert')).textContent).toBe(errorText('sign_in_turned_down'))
+    expect(screen.getByRole('button', { name: messages.session.signIn })).toBeTruthy()
+  })
+
   it('goes to the page of all the projects and back, and signs out', async () => {
     const signOut = vi.fn(async () => ok<SessionView>({ identity: null, configured: true }))
     const api = appApi({

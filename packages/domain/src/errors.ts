@@ -91,6 +91,7 @@ export const DOMAIN_ERROR_CODES = [
   'sign_in_failed',
   'sign_in_refused',
   'sign_in_cancelled',
+  'sign_in_turned_down',
   'access_denied',
   'not_served',
   'acquisition_invalid',

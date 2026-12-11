@@ -31,6 +31,7 @@ function server(lines: Array<() => Response | Promise<Response>>) {
       signOut: () => undefined,
       adopt: async () => true,
       onEnded: () => () => undefined,
+      failure: () => null,
     },
     pollMs: 1,
   })

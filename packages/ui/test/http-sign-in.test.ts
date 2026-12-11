@@ -15,4 +15,20 @@ describe('the sign-in of a browser, through the server', () => {
 
     expect(await api.signIn()).toEqual({ ok: false, code: 'sign_in_failed' })
   })
+
+  it('tells the page why the sign-in it came back from did not hold', async () => {
+    const answered = async (failure: ReturnType<WebSignIn['failure']>) => {
+      const signIn = { token: () => null, onEnded: () => () => undefined, failure: () => failure }
+      const api = createHttpApi({
+        origin: '',
+        signIn: signIn as unknown as WebSignIn,
+        fetch: async () => new Response('{}'),
+      })
+      return api.signInFailure?.()
+    }
+
+    expect(await answered('turned_down')).toBe('sign_in_turned_down')
+    expect(await answered('cancelled')).toBe('sign_in_cancelled')
+    expect(await answered(null)).toBeNull()
+  })
 })

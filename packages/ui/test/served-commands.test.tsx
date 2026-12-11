@@ -32,6 +32,7 @@ describe('the commands of what a server does not serve', () => {
         signOut() {},
         adopt: async () => true,
         onEnded: () => () => undefined,
+        failure: () => null,
       },
       fetch: async () => new Response('{}'),
     })
@@ -52,6 +53,7 @@ describe('the commands of what a server does not serve', () => {
         signOut() {},
         adopt: async () => true,
         onEnded: () => () => undefined,
+        failure: () => null,
       },
       fetch: async (path, init) => {
         // A reading is put in line and then asked about: here it is over at the first asking.

@@ -105,6 +105,31 @@ describe('the sign-in from a browser', () => {
     expect(signIn.token()).toBeNull()
   })
 
+  it('says the organization turned the sign-in down, or that the person stopped it', async () => {
+    const turnedDown = browser(entra)
+    await turnedDown.signIn.start()
+    const asked = JSON.parse(turnedDown.kept.get('octo.sign-in') ?? '{}') as { state: string }
+    const refused = `${HERE}?error=invalid_resource&error_description=AADSTS500011&state=${asked.state}`
+    await expect(turnedDown.signIn.complete(refused)).rejects.toThrow('sign-in turned down')
+    expect(turnedDown.signIn.failure()).toBe('turned_down')
+    expect(turnedDown.kept.has('octo.sign-in')).toBe(false)
+
+    const stopped = browser(entra)
+    await stopped.signIn.start()
+    const its = JSON.parse(stopped.kept.get('octo.sign-in') ?? '{}') as { state: string }
+    await expect(
+      stopped.signIn.complete(`${HERE}?error=access_denied&state=${its.state}`),
+    ).rejects.toThrow()
+    expect(stopped.signIn.failure()).toBe('cancelled')
+
+    // An error this page did not ask for says nothing of its own sign-in.
+    const stranger = browser(entra)
+    await expect(
+      stranger.signIn.complete(`${HERE}?error=invalid_resource&state=x`),
+    ).rejects.toThrow()
+    expect(stranger.signIn.failure()).toBeNull()
+  })
+
   it('says so when the sign-in is not reachable', async () => {
     const { signIn } = browser({ ...entra, authority: `${entra.origin}/nessuno/v2.0` })
 
@@ -140,6 +165,7 @@ describe('OctoApi over HTTP', () => {
       },
       adopt: async () => true,
       onEnded: () => () => undefined,
+      failure: () => null,
     }
     const api = createHttpApi({
       origin: 'https://octo.example',
@@ -286,6 +312,7 @@ describe('OctoApi over HTTP', () => {
         signOut: () => undefined,
         adopt: async () => true,
         onEnded: () => () => undefined,
+        failure: () => null,
       },
       fetch: async (input, init) => {
         const method = init?.method ?? 'GET'
@@ -353,6 +380,7 @@ describe('OctoApi over HTTP', () => {
         signOut: () => undefined,
         adopt: async () => true,
         onEnded: () => () => undefined,
+        failure: () => null,
       },
       fetch: async (input, init) => {
         const path = String(input)
@@ -417,6 +445,7 @@ describe('OctoApi over HTTP', () => {
         signOut: () => undefined,
         adopt: async () => true,
         onEnded: () => () => undefined,
+        failure: () => null,
       },
       fetch: async (input, init) => {
         const path = String(input).replace('/api/projects/aurora/', '')

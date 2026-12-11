@@ -43,6 +43,7 @@ export type ServerApi = Pick<
   | 'signIn'
   | 'signOut'
   | 'onSessionEnded'
+  | 'signInFailure'
   | 'serves'
   | 'cancelSignIn'
   | 'listProjects'
@@ -509,6 +510,11 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       return { ok: true, value: NOBODY }
     },
     cancelSignIn: async () => ({ ok: true, value: null }),
+    async signInFailure() {
+      const failure = deps.signIn.failure?.() ?? null
+      if (failure === null) return null
+      return failure === 'cancelled' ? 'sign_in_cancelled' : 'sign_in_turned_down'
+    },
     // What its owner archived is off the list, and given apart to bring it back.
     listProjects: () => projectsWhere((project) => project.archived !== true),
     archivedProjects: () => projectsWhere((project) => project.archived === true),
