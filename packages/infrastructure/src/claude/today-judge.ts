@@ -37,11 +37,11 @@ export const judgementsSchema = z.object({
   ),
 })
 
-const replyBySchema = z.object({
+export const replyBySchema = z.object({
   mails: z.array(z.object({ id: z.string(), replyBy: z.string().nullable(), quote: z.string() })),
 })
 
-const mailPointsSchema = z.object({
+export const mailPointsSchema = z.object({
   verdicts: z.array(
     z.object({
       id: z.string(),

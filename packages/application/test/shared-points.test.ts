@@ -220,6 +220,7 @@ describe('the open points several people write', () => {
         { ...third, id: 'nuovo', title: 'Aperto in riunione', origin: 'claude' as const },
       ],
       readMeetings: ['riunione-1'],
+      readMails: ['mail-1'],
       closedDay: '2026-11-21',
     }
     // Marco writes the second point while the meetings are read.
@@ -241,6 +242,8 @@ describe('the open points several people write', () => {
     expect(after.points[2]?.check).toBeNull()
     expect(done.view.versions[third.id]).toBe(1)
     expect(after.readMeetings).toEqual(['riunione-1'])
+    // The mail of colleagues already read is kept too: it is not read a second time.
+    expect(after.readMails).toEqual(['mail-1'])
     expect(done.view.closing).toBe(1)
     // The same closing kept again writes nothing more.
     const again = await points.close('aurora', MARCO, done.view, done.view.register)

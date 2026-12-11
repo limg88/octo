@@ -24,9 +24,13 @@ const KIND = 'open_point'
 /** What the closing of the day knows of a project: one record, of everybody who works on it. */
 const CLOSING = 'day_closing'
 const CLOSING_ID = 'closing'
-type ClosingState = Pick<OpenPointRegister, 'readMeetings' | 'closedDay' | 'closedAt' | 'closedBy'>
+type ClosingState = Pick<
+  OpenPointRegister,
+  'readMeetings' | 'readMails' | 'closedDay' | 'closedAt' | 'closedBy'
+>
 const closingOf = (register: OpenPointRegister): ClosingState => ({
   readMeetings: register.readMeetings,
+  readMails: register.readMails,
   closedDay: register.closedDay,
   closedAt: register.closedAt,
   closedBy: register.closedBy,

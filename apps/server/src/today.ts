@@ -10,6 +10,7 @@ import {
   createForecastReadings,
   createForecasts,
   createHours,
+  createMailClosing,
   createProjectSheets,
   createReadings,
   createRisks,
@@ -376,36 +377,38 @@ export function createSectionsOnServer(
     // What a closing worked out is kept point by point, at the versions the points were read at.
     let read: SharedPointsView | null = null
     let untouched = 0
-    const dayClosing = closing
-      ? createDayClosing({
-          points: {
-            async register() {
-              read = await closing.points.view(shared.id)
-              return read.register
+    const versionedPoints = closing && {
+      async register() {
+        read = await closing.points.view(shared.id)
+        return read.register
+      },
+      async keep(_of: Project, next: OpenPointRegister) {
+        const from = read ?? (await closing.points.view(shared.id))
+        const done = await closing.points.close(shared.id, person, from, next)
+        read = done.view
+        untouched += done.untouched
+        return next
+      },
+    }
+    const dayClosing =
+      closing && versionedPoints
+        ? createDayClosing({
+            points: versionedPoints,
+            meetings: {
+              imported: async (of) => {
+                const recorded = await importedMeetings(files, of)
+                return texts
+                  ? withKeptMeetings(recorded, await keptMeetings(texts, shared.id))
+                  : recorded
+              },
             },
-            async keep(_of, next) {
-              const from = read ?? (await closing.points.view(shared.id))
-              const done = await closing.points.close(shared.id, person, from, next)
-              read = done.view
-              untouched += done.untouched
-              return next
-            },
-          },
-          meetings: {
-            imported: async (of) => {
-              const recorded = await importedMeetings(files, of)
-              return texts
-                ? withKeptMeetings(recorded, await keptMeetings(texts, shared.id))
-                : recorded
-            },
-          },
-          files,
-          reader: closing.reader ?? { closing: notAsked },
-          evidence,
-          clock,
-          pm: () => person.name || null,
-        })
-      : undefined
+            files,
+            reader: closing.reader ?? { closing: notAsked },
+            evidence,
+            clock,
+            pm: () => person.name || null,
+          })
+        : undefined
     const forecasts = createForecasts(forecastDeps, createForecastReadings(forecastDeps))
     const today = createToday({
       hours,
@@ -419,6 +422,10 @@ export function createSectionsOnServer(
       // What a signal that went away closes by itself comes with the readings on the server.
       points: { settle: () => points(shared.id) },
       ...(dayClosing ? { closing: dayClosing } : {}),
+      // A mail of a colleague closes a point as a meeting does: at the version it was read at.
+      ...(versionedPoints
+        ? { mailClosing: createMailClosing({ points: versionedPoints, judge, evidence, clock }) }
+        : {}),
       // Weighing the mail never proposes risks here: they are asked for by themselves, in line.
       risks: { register: risks.register, propose: risks.register },
       files,
