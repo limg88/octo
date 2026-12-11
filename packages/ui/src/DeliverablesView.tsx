@@ -607,13 +607,13 @@ function KindForm({
               {messages.deliverableMissing(missing)}
             </span>
           )}
-          {busy && !writing && (
-            // A second deliverable is not queued: what is filled in waits here, and says so.
-            <span className="hint" role="status">
-              {messages.deliverableWait}
-            </span>
-          )}
         </div>
+        {busy && !writing && (
+          // A second deliverable is not queued: what is filled in waits here, and says so.
+          <p className="hint" role="status">
+            {messages.deliverableWait}
+          </p>
+        )}
       </form>
       {servedFor(api, project.id, 'kindTemplates') && (
         <KindTemplate api={api} project={project} kind={kind} />
