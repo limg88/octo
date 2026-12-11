@@ -25,6 +25,31 @@ async function asOwner(statement: string): Promise<void> {
   }
 }
 
+const STILL_CONNECTED = 'select count(*)::int as open from pg_stat_activity where datname = $1'
+const CLOSING_CHECK_MS = 20
+/** Connections close in an instant; a slow machine is given this long before they are cut. */
+const CLOSING_WAIT_MS = 5_000
+
+/**
+ * Waits until nobody is connected to a database. A pool says it has ended before the server has
+ * seen its connections close: a database dropped WITH (FORCE) meanwhile cuts one that is still
+ * closing, and the error of a connection nobody listens to any more fails the whole run.
+ */
+async function untilNobodyIsConnected(name: string): Promise<void> {
+  const client = new pg.Client({ connectionString: ownerUrl() })
+  await client.connect()
+  try {
+    const deadline = Date.now() + CLOSING_WAIT_MS
+    while (Date.now() < deadline) {
+      const { rows } = await client.query<{ open: number }>(STILL_CONNECTED, [name])
+      if (rows[0]?.open === 0) return
+      await new Promise((resolve) => setTimeout(resolve, CLOSING_CHECK_MS))
+    }
+  } finally {
+    await client.end()
+  }
+}
+
 export type TestDatabase = { url: string; db: OctoDatabase; drop(): Promise<void> }
 
 export async function createTestDatabase(): Promise<TestDatabase> {
@@ -39,6 +64,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     db,
     async drop() {
       await db.destroy()
+      await untilNobodyIsConnected(name)
       await asOwner(`DROP DATABASE ${name} WITH (FORCE)`)
     },
   }

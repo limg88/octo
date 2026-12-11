@@ -304,7 +304,8 @@ describe('App', () => {
     })
     render(<App api={api} served={SERVED_BY_SERVER} />)
     await openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: messages.overview.open }))
+    // The menu can be opened before the projects have arrived: the entry is there once two have.
+    fireEvent.click(await screen.findByRole('menuitem', { name: messages.overview.open }))
 
     expect(await screen.findByRole('heading', { name: messages.overview.title })).toBeTruthy()
     expect(await screen.findByText(messages.overview.counts(2, 1))).toBeTruthy()
