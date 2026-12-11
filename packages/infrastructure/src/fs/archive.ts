@@ -7,13 +7,21 @@ import { Unzip, type UnzipFile, UnzipInflate } from 'fflate'
 const DEFAULT_MAX_BYTES = 2 * 1024 ** 3
 /** More files than a project folder has. */
 const DEFAULT_MAX_FILES = 100_000
+/**
+ * The archive is handed to the decompressor this much at a time: deflate grows a slice at most
+ * about a thousand times, so what is unpacked before the bytes are counted stays small.
+ */
+const SLICE_BYTES = 16 * 1024
 
 /** Reads every entry of a zip, in order; an archive it cannot read is `archive_invalid`. */
 function eachEntry(archive: Uint8Array, onEntry: (file: UnzipFile) => void): void {
   const unzip = new Unzip(onEntry)
   unzip.register(UnzipInflate)
   try {
-    unzip.push(archive, true)
+    for (let at = 0; at < archive.length; at += SLICE_BYTES) {
+      const end = Math.min(at + SLICE_BYTES, archive.length)
+      unzip.push(archive.subarray(at, end), end === archive.length)
+    }
   } catch (error) {
     if (error instanceof DomainError) throw error
     throw new DomainError('archive_invalid')
