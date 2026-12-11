@@ -92,6 +92,15 @@ describe('the settings of a shared project', () => {
     )
   })
 
+  it('lets a delegate say what goes to the client, as the server does, and no plain member', () => {
+    render(<ServerSettings api={api} project={shared('delegate')} at="evidenze" onAt={vi.fn()} />)
+    expect(tabs()).toContain(parts.evidence)
+    expect(screen.getByRole('heading', { name: messages.serverEvidence.title })).toBeTruthy()
+    cleanup()
+    render(<ServerSettings api={api} project={shared('member')} at={null} onAt={vi.fn()} />)
+    expect(tabs()).not.toContain(parts.evidence)
+  })
+
   it('moves along the parts with the arrow keys', () => {
     render(<ServerSettings api={api} project={shared('member')} at={null} onAt={vi.fn()} />)
     fireEvent.keyDown(screen.getByRole('tab', { name: parts.sources }), { key: 'ArrowRight' })

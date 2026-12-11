@@ -39,6 +39,10 @@ const panelId = (part: ServerSettingsPart) => `server-settings-panel-${part}`
 
 type Props = ItemAt & { api: OctoApi; project: Project }
 
+/** Who may configure the project, as the server has it: who owns it and who was delegated. */
+const configures = (project: Project): boolean =>
+  project.role === 'owner' || project.role === 'delegate'
+
 /** The parts a person is offered: what their role may see, and what this server answers. */
 function partsFor(api: OctoApi, project: Project): ServerSettingsPart[] {
   const works = project.role !== 'bu_manager'
@@ -47,8 +51,8 @@ function partsFor(api: OctoApi, project: Project): ServerSettingsPart[] {
     // The people and the glossary are of who works on the project, where the server keeps them.
     persone: works && servedFor(api, project.id, 'team'),
     ticket: works,
-    // Who a file may be shown to is said by who owns the project.
-    evidenze: project.role === 'owner',
+    // Who a file may be shown to is said by who may configure the project: owner and delegate.
+    evidenze: configures(project),
     regole: works && api.projectRules !== undefined,
     server: api.engineSettings !== undefined,
   }
@@ -78,7 +82,7 @@ export function ServerSettings({ api, project, at, onAt }: Props) {
   // The first part is the section itself: the address names a part only when it is another.
   useItemAt({ at, onAt }, part === FIRST ? null : part, (item) => open(known(item)))
 
-  const editable = project.role === 'owner' || project.role === 'delegate'
+  const editable = configures(project)
   const bodies: Record<ServerSettingsPart, () => ReactNode> = {
     fonti: () => <ServerSourcesView api={api} project={project} />,
     persone: () => (
