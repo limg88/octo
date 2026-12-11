@@ -117,12 +117,19 @@ export type SharedDeliverables = {
   classify(projectId: string, path: string, evidenceClass: string): Promise<void>
   /** Writes a deliverable in line. It never throws for a writing that failed: that is its outcome. */
   run(run: { projectId: string; questionId: string }, deps: WritingDeps): Promise<void>
+  /**
+   * Closes the writings a worker left without an outcome, in the projects given: a first draft
+   * failed, a change leaves the draft that was being reviewed. Says how many it closed.
+   */
+  recover(projectIds: readonly string[]): Promise<number>
 }
 
 const KIND = 'deliverable'
 const PURPOSE = 'deliverable'
 const TITLE_FIELDS = ['tema', 'periodo', 'riunione'] as const
 const NOT_REVIEWABLE: DomainErrorCode = 'deliverable_not_ready'
+/** What a writing ends with when the worker writing it stopped: as a question left the same way. */
+const INTERRUPTED: DomainErrorCode = 'agent_failed'
 
 export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDeliverables {
   const now = (): Date => deps.clock.now()
@@ -431,6 +438,49 @@ export function createSharedDeliverables(deps: SharedDeliverablesDeps): SharedDe
           { author: read.value.asked.by, at: now(), how: 'written', over: null },
         )
         .catch((error: unknown) => deps.report?.(error))
+    },
+
+    async recover(projectIds) {
+      let closed = 0
+      for (const projectId of projectIds) {
+        const left = (await all(projectId)).filter(
+          (one) => one.value.deliverable.status === 'writing',
+        )
+        for (const read of left) {
+          const { deliverable, asked } = read.value
+          const interrupted = {
+            at: now().toISOString(),
+            request: asked.request,
+            durationMs: 0,
+            error: INTERRUPTED,
+          }
+          // Nobody knows how far the run went: it is counted as one that reached the model.
+          await deps.usage.settle(asked.runId, {
+            model: null,
+            inputTokens: 0,
+            outputTokens: 0,
+            cacheWriteTokens: 0,
+            cacheReadTokens: 0,
+            costUsd: countedCost(null, deps.budget),
+          })
+          const value = {
+            ...read.value,
+            deliverable: {
+              ...deliverable,
+              status: deliverable.written ? ('review' as const) : ('failed' as const),
+              rounds: [...deliverable.rounds, interrupted],
+            },
+          }
+          const written = await deps.records.write(
+            projectId,
+            KIND,
+            { id: read.id, value, expected: read.version },
+            { author: asked.by, at: now(), how: 'written', over: null },
+          )
+          if (written) closed += 1
+        }
+      }
+      return closed
     },
   }
 }

@@ -63,6 +63,9 @@ const left = await ask.recover()
 if (left > 0) console.log(`closed ${left} question(s) a worker left without an outcome`)
 
 const deliverables = sharedDeliverablesOf(db, config.dataFolder, config.budget, queue)
+const shared = await projects.all()
+const unwritten = await deliverables.recover(shared.map((project) => project.id))
+if (unwritten > 0) console.log(`closed ${unwritten} writing(s) a worker left without an outcome`)
 const shown = sectionsOf(db, config.dataFolder)
 const advice = sharedAdviceOf(
   db,

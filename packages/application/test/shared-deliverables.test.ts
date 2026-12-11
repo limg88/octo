@@ -251,4 +251,38 @@ describe('a deliverable of a shared project that may ask Brainy and Galley', () 
       { path: STATE, class: 'cliente' },
     ])
   })
+
+  it('closes at the start of a worker the writings a worker left without an outcome', async () => {
+    const made = setup()
+    // A first draft that was being written fails; a change leaves the draft that was reviewed.
+    const first = await made.deliverables.start('aurora', PAOLA, 'owner', {
+      kindId: 'sal',
+      inputs: {},
+    })
+    const reviewed = await made.written('sal', made.run())
+    const again = await made.deliverables.revise(
+      'aurora',
+      PAOLA,
+      'owner',
+      reviewed.id,
+      'Più breve.',
+      2,
+    )
+    expect(again.value.deliverable.status).toBe('writing')
+
+    expect(await made.deliverables.recover(['aurora'])).toBe(2)
+
+    const left = (await made.deliverables.get('aurora', first.id)).value.deliverable
+    expect(left.status).toBe('failed')
+    expect(left.rounds.at(-1)?.error).toBe('agent_failed')
+    const kept = (await made.deliverables.get('aurora', reviewed.id)).value.deliverable
+    expect(kept.status).toBe('review')
+    expect(kept.rounds.at(-1)).toMatchObject({ error: 'agent_failed', request: 'Più breve.' })
+    // Nothing is left to close the second time, and a line that reaches one of them writes nothing.
+    expect(await made.deliverables.recover(['aurora'])).toBe(0)
+    await made.deliverables.run({ projectId: 'aurora', questionId: first.id }, made.run())
+    expect((await made.deliverables.get('aurora', first.id)).value.deliverable.status).toBe(
+      'failed',
+    )
+  })
 })
