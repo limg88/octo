@@ -238,8 +238,8 @@ export function App({
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked once for each sign-in.
   useEffect(() => {
     if (!signedIn) return
-    // Claude Code is of the computer: a server answers with its own, when it has one.
-    if (served.local) checkAgent()
+    // Claude Code is of the computer; on a server, the model is the server's.
+    checkAgent()
     void api.listProjects().then((result) => {
       if (!result.ok) return setError(result.code)
       setProjects(result.value)
@@ -742,7 +742,13 @@ export function App({
               </button>
             </p>
           )}
-          {agent?.available && <p className="agent">{messages.agentReady(agent.version)}</p>}
+          {agent?.available && (
+            <p className="agent">
+              {served.local
+                ? messages.agentReady(agent.version)
+                : messages.serverModelReady(agent.version)}
+            </p>
+          )}
         </div>
       </nav>
       <main id={CONTENT_ID} tabIndex={-1}>
@@ -781,7 +787,10 @@ export function App({
         {agent?.available === false && (
           <div className="notice-bar notice-bar-warning">
             <p role="alert">
-              <strong>{messages.agentMissingTitle}</strong>. {messages.agentMissingBody}
+              <strong>
+                {served.local ? messages.agentMissingTitle : messages.serverModelMissingTitle}
+              </strong>
+              . {served.local ? messages.agentMissingBody : messages.serverModelMissingBody}
             </p>
             <button type="button" onClick={checkAgent}>
               {messages.agentRetry}

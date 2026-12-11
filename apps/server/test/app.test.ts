@@ -121,6 +121,7 @@ describe('the API of the server', () => {
       publisher: null,
       web: WEB,
       webFolder,
+      agentStatus: async () => ({ available: true, version: 'modello-standard', computes: true }),
       preferences: {
         read: async (personId) => kept.get(personId) ?? null,
         write: async (personId, value) => void kept.set(personId, value),
@@ -146,6 +147,16 @@ describe('the API of the server', () => {
     const response = await call('/health')
 
     expect([response.statusCode, response.json()]).toEqual([200, { status: 'ok' }])
+  })
+
+  it('says to whoever is signed in whether the model of the server answers', async () => {
+    const asked = await call('/api/agent', entra.accessTokenOf())
+
+    expect([asked.statusCode, asked.json()]).toEqual([
+      200,
+      { available: true, version: 'modello-standard', computes: true },
+    ])
+    expect((await call('/api/agent')).statusCode).toBe(401)
   })
 
   it('keeps the preferences of each person, cleaned, for whoever is signed in', async () => {

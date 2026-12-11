@@ -1962,6 +1962,10 @@ export const messages = {
   agentMissingBody:
     'Octo usa Claude Code con il tuo account. Installalo, accedi una volta dal terminale con «claude» e riapri Octo.',
   agentRetry: 'Riprova',
+  serverModelMissingTitle: 'Il modello del server non è ancora impostato',
+  serverModelMissingBody:
+    'Domande, deliverable e valutazioni non partono finché chi gestisce il server non sceglie il modello in «Modello del server».',
+  serverModelReady: (model: string) => `Modello del server: ${model}`,
   agentReady: (version: string) => `Claude ${version}`,
   glossary: {
     title: 'Glossario: sigle e nomi sentiti male',

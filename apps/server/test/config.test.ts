@@ -12,7 +12,7 @@ const ENV = {
 describe('the configuration of the server', () => {
   it('is read from the environment, with the defaults that are not secrets', () => {
     expect(serverConfigOf(ENV)).toEqual({
-      engine: { provider: null, admins: [] },
+      engine: { provider: null, admins: [], computes: false },
       originals: null,
       databaseUrl: ENV.OCTO_DATABASE_URL,
       access: {
@@ -41,8 +41,10 @@ describe('the configuration of the server', () => {
       OCTO_HOST: '127.0.0.1',
       OCTO_PORT: '9090',
       OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
+      OCTO_CALCULATIONS: 'on',
     })
 
+    expect(config.engine.computes).toBe(true)
     expect(config.access.scope).toBe('altro.permesso')
     expect([config.host, config.port, config.allowLoopbackAuthority]).toEqual([
       '127.0.0.1',

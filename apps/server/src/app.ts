@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import fastifyStatic from '@fastify/static'
 import {
   type AccessPolicy,
+  type AgentStatus,
   type AuditEvent,
   type Caller,
   type Company,
@@ -99,6 +100,8 @@ export type AppDeps = {
   importArchive?: (projectId: string, archive: Uint8Array) => Promise<ImportReport>
   /** Who administers the server; absent: nobody, and what only they may do is refused. */
   admins?: ServerAdmins
+  /** Whether the model of the server answers, and calculates; absent: not served. */
+  agentStatus?: () => Promise<AgentStatus>
   /** The preferences of each person; absent: the browser keeps them. */
   preferences?: PersonPreferences
   today: TodayOnServer
@@ -577,6 +580,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.put(ENGINE, { config: { signedIn: true } }, (request) =>
     engineOf().save(callerOf(request).identity, request.body),
   )
+
+  // Whether the model of the server answers: what the pages offer, «Calcola» included, hangs on it.
+  app.get(`${API}agent`, { config: { signedIn: true } }, () => {
+    if (!deps.agentStatus) throw new DomainError('not_served')
+    return deps.agentStatus()
+  })
 
   // The preferences of a person: the same in every browser they sign in from.
   const PREFERENCES = `${API}preferences`

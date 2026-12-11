@@ -1,5 +1,6 @@
 // The composition root of the server: reads the configuration, opens the database, brings its
 // tables up to date and serves the API. Nothing else decides which adapter stands behind a port.
+
 import { randomUUID } from 'node:crypto'
 import {
   createAccessPolicy,
@@ -33,6 +34,7 @@ import {
   openDatabase,
   openRunQueue,
 } from '@octo/persistence'
+import { agentStatusOf } from './agent-status.ts'
 import { buildApp } from './app.ts'
 import { sectionsOf, sharedAdviceOf, sharedAskOf, sharedDeliverablesOf } from './asking.ts'
 import { serverConfigOf } from './config.ts'
@@ -92,6 +94,11 @@ const app = buildApp({
   rules: createPgProjectRules(db),
   admins: createServerAdmins(config.engine.admins),
   preferences: createPgPersonPreferences(db),
+  agentStatus: () =>
+    agentStatusOf({
+      load: () => createPgEngineSettings(db).load(),
+      provider: config.engine.provider !== null,
+    })(config.engine.computes),
   importArchive: archiveImporter(db, config.dataFolder, originals),
   engine: createEngineSettings({
     store: createPgEngineSettings(db),

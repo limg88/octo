@@ -257,11 +257,27 @@ describe('App', () => {
       messages.sourcesTab,
     ])
     expect(screen.queryByText(messages.shell.folder)).toBeNull()
+    // The model is the server's: what is said of it is not of a computer.
+    expect(await screen.findByText(messages.serverModelMissingTitle)).toBeTruthy()
     expect(screen.queryByText(messages.agentMissingTitle)).toBeNull()
     await openMenu()
     const menu = screen.getByRole('menu', { name: messages.projects })
     expect(within(menu).queryByRole('menuitem')).toBeNull()
-    expect(asked).toEqual([])
+    expect(asked).toEqual(['agentStatus'])
+  })
+
+  it('offers to calculate on a project of the server when the server calculates', async () => {
+    const shared = { ...aurora, folder: '', shared: true, role: 'owner' as const }
+    const { api } = fakeApi({
+      listProjects: async () => ok([shared]),
+      agentStatus: async () =>
+        ok<AgentStatus>({ available: true, version: 'modello-standard', computes: true }),
+    })
+    render(<App api={api} served={SERVED_BY_SERVER} />)
+    await openAsk()
+
+    expect(await screen.findByLabelText(messages.computed.option)).toBeTruthy()
+    expect(screen.getByText(messages.serverModelReady('modello-standard'))).toBeTruthy()
   })
 
   it('says to who has no role why no shared project is there, without a way to add one', async () => {
@@ -309,7 +325,9 @@ describe('App', () => {
       await screen.findByRole('button', { name: messages.manageShared.restoreOf('Aurora') }),
     )
     const dialog = screen.getByRole('dialog', { name: messages.manageShared.title })
-    fireEvent.click(within(dialog).getAllByRole('button', { name: messages.close })[0] as HTMLElement)
+    fireEvent.click(
+      within(dialog).getAllByRole('button', { name: messages.close })[0] as HTMLElement,
+    )
 
     await waitFor(() => expect(screen.queryByText(messages.noSharedProjectBody)).toBeNull())
     expect(screen.getByRole('button', { name: /Aurora/ })).toBeTruthy()

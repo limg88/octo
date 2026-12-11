@@ -79,6 +79,8 @@ const commonSchema = z.object({
 
 /** What the server reads from its environment; nothing here has a default that is a secret. */
 const environmentSchema = commonSchema.extend({
+  /** `on` where the worker has the sandbox of the calculations (deploy/compose.sandbox.yml). */
+  OCTO_CALCULATIONS: z.enum(['on', 'off']).default('off'),
   /** Where the organization signs in: `https://login.microsoftonline.com/<tenant>/v2.0`. */
   OCTO_ENTRA_AUTHORITY: z.url(),
   /** The only organization whose people may call. */
@@ -174,6 +176,8 @@ export type EngineAccess = {
   /** Null when the server has no address of a provider. */
   provider: { apiKey: string | null; baseUrl: string } | null
   admins: string[]
+  /** Whether the worker runs calculations: it says so to the pages that offer them. */
+  computes: boolean
 }
 
 export type ServerConfig = {
@@ -285,6 +289,7 @@ export function serverConfigOf(env: Record<string, string | undefined>): ServerC
         .split(',')
         .map((id) => id.trim())
         .filter((id) => id !== ''),
+      computes: found.OCTO_CALCULATIONS === 'on',
     },
     originals: originalsOf(found),
     databaseUrl: found.OCTO_DATABASE_URL,

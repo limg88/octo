@@ -87,3 +87,19 @@ describe('all the projects of the server on one page', () => {
     expect(asked).toEqual(['/api/today/overview'])
   })
 })
+
+describe('the model of the server, as a page asks it', () => {
+  it('is asked of the server', async () => {
+    const asked: string[] = []
+    const status = { available: true, version: 'modello-standard', computes: true }
+    const fetch = async (address: string | URL | Request) => {
+      asked.push(String(address))
+      return new Response(JSON.stringify(status), { status: 200 })
+    }
+    const signIn = { token: () => 't', onEnded: () => () => undefined } as never
+    const api = createHttpApi({ origin: '', signIn, fetch })
+
+    expect(await api.agentStatus()).toEqual({ ok: true, value: status })
+    expect(asked).toEqual(['/api/agent'])
+  })
+})

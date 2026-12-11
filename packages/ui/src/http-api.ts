@@ -48,6 +48,7 @@ export type ServerApi = Pick<
   | 'listProjects'
   | 'archivedProjects'
   | 'todayOverview'
+  | 'agentStatus'
   | 'removeProject'
   | 'restoreProject'
   | 'todayView'
@@ -489,6 +490,7 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     listProjects: () => projectsWhere((project) => project.archived !== true),
     archivedProjects: () => projectsWhere((project) => project.archived === true),
     todayOverview: () => get('/api/today/overview'),
+    agentStatus: () => get('/api/agent'),
     async removeProject(projectId) {
       const archived = await call('POST', `${of(projectId)}/archive`)
       return archived.ok ? { ok: true, value: null } : archived

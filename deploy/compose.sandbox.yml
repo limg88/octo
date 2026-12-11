@@ -5,6 +5,10 @@
 # no capability and no network (docs/richiesta-it-server.md, point 6). Without this file every
 # calculation is refused.
 services:
+  # The server says to the pages that the worker calculates: they offer «Calcola».
+  server:
+    environment:
+      OCTO_CALCULATIONS: 'on'
   worker:
     user: '0'
     privileged: true
