@@ -2,6 +2,8 @@ import type { CheckedAnswer, DraftAnswer } from '../answer.ts'
 import { DomainError, type DomainErrorCode } from '../errors.ts'
 import { OCTO_FOLDER } from '../extracted-document.ts'
 import { slugOf } from '../mail/document.ts'
+import type { Consultation } from '../question.ts'
+import type { LinkedService } from '../server-readings.ts'
 import type { DeckDraft } from './deck.ts'
 import type { WbsRow } from './pert.ts'
 
@@ -112,6 +114,15 @@ export type Deliverable = {
    * absent in what was written before.
    */
   models?: { write: string | null; review: string | null }
+  /** What the draft now shown asked of Brainy and Galley while it was written, in order. */
+  consultations?: Consultation[]
+  /** The services of the project who asked the draft had not linked: it was written without. */
+  unlinked?: LinkedService[]
+  /**
+   * Where a writing asked of a server is: in line until a worker takes it, running after.
+   * Absent on a computer, and once the writing has its outcome.
+   */
+  line?: 'queued' | 'running'
 }
 
 /** Where Octo keeps the deliverables of a project. */

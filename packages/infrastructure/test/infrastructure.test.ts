@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AgentProgress } from '@octo/application'
+import type { AgentProgress, AgentUsage } from '@octo/application'
 import { type Backup, HISTORY_FOLDER, type Project, type QuestionRecord } from '@octo/domain'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -117,6 +117,41 @@ describe('claude cli runner', () => {
     }).ask({ projectFolder: project, question: '#ambiente' })
 
     expect(draft.missing).toEqual(['rules:false', 'args:true'])
+  })
+
+  it('runs on the provider the server is given, and on nothing else of the environment', async () => {
+    const onServer = (provider: { apiKey: string; baseUrl?: string }) =>
+      createClaudeCliRunner({
+        command: process.execPath,
+        prefixArgs: [FAKE_CLAUDE],
+        env: { ...process.env, ANTHROPIC_AUTH_TOKEN: 'altra', CLAUDE_CODE_OAUTH_TOKEN: 't' },
+        provider,
+      }).ask({ projectFolder: project, question: '#ambiente' })
+
+    const direct = await onServer({ apiKey: 'chiave-di-prova' })
+    expect(direct.missing).toEqual(['ANTHROPIC_API_KEY', 'rules:false', 'args:true'])
+    const behindAnAddress = await onServer({ apiKey: 'k', baseUrl: 'http://127.0.0.1:1' })
+    expect(behindAnAddress.missing?.slice(0, 2).sort()).toEqual([
+      'ANTHROPIC_API_KEY',
+      'ANTHROPIC_BASE_URL',
+    ])
+  })
+
+  it('tells what a run used, when the run says it', async () => {
+    const used: AgentUsage[] = []
+    const onUsage = (usage: AgentUsage) => used.push(usage)
+    await runner().ask({ projectFolder: project, question: 'Quando consegniamo?', onUsage })
+    await runner().ask({ projectFolder: project, question: '#senza-uso', onUsage })
+
+    expect(used).toEqual([
+      {
+        inputTokens: 1200,
+        outputTokens: 85,
+        cacheWriteTokens: 0,
+        cacheReadTokens: 400,
+        costUsd: 0.0123,
+      },
+    ])
   })
 
   it('binds the answer to the rules the PM wrote for the project', async () => {
@@ -307,6 +342,35 @@ describe('json stores', () => {
     await createJsonSetAsideProjects(data).save([sample])
     expect(await createJsonSetAsideProjects(data).list()).toEqual([sample])
     expect(await createJsonProjectRegistry(data).list()).toEqual([])
+  })
+
+  it('reads an answer kept before citations had a kind, beside one citing a document', async () => {
+    const folder = join(root, 'con-due-forme')
+    await mkdir(folder)
+    const here: Project = { ...sample, folder }
+    const log = createJsonQuestionLog(join(root, 'dati-due-forme'), async () => here)
+    const document = {
+      kind: 'document' as const,
+      n: 2,
+      document: 'doc-42',
+      page: 4,
+      quote: 'la penale è dello 0,5%',
+      status: 'verified' as const,
+      modifiedAt: null,
+    }
+    await log.append(folder, record)
+    await log.append(folder, {
+      ...record,
+      id: 'q-2',
+      answer: { ...(record.answer as NonNullable<typeof record.answer>), citations: [document] },
+    })
+    const [old, both] = await log.list(folder)
+    expect(old?.answer?.citations[0]).toMatchObject({ n: 1, path: 'a.md' })
+    expect(both?.answer?.citations[0]).toMatchObject({
+      kind: 'document',
+      document: 'doc-42',
+      page: 4,
+    })
   })
 
   it('keeps the questions of a person with the app, out of the folder other people open', async () => {

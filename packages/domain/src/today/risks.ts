@@ -1,9 +1,24 @@
+import { citedSource, type DocumentPlace } from '../answer.ts'
 import { OCTO_FOLDER } from '../extracted-document.ts'
 import { shortHash } from '../mail/document.ts'
 import { IMPORTANCES, type Importance, type TodayItem } from './model.ts'
 
-/** Where a risk comes from: a file of the project and the words in it. */
-export type RiskSource = { path: string; quote: string; verified: boolean }
+/**
+ * Where a risk comes from: a file of the project and the words in it. On the server, where there
+ * is no folder, a document read through a tool and its place, and `path` says the same in words.
+ */
+export type RiskSource = {
+  path: string
+  quote: string
+  verified: boolean
+  document?: DocumentPlace | undefined
+}
+
+/** A source of a document read through a tool: its `path` is how the document is named. */
+export function documentSource(place: DocumentPlace, quote: string, verified: boolean): RiskSource {
+  const path = citedSource({ kind: 'document', n: 0, quote, ...place })
+  return { path, quote, verified, document: place }
+}
 
 export const RISK_STATES = ['open', 'closed'] as const
 export type RiskState = (typeof RISK_STATES)[number]

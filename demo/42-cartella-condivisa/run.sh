@@ -29,7 +29,6 @@ trap 'kill "$ado_pid" ${mac_pid:+"$mac_pid"} 2>/dev/null || true' EXIT
 for _ in $(seq 1 50); do [[ -s "$work/ado.url" ]] && break; sleep 0.1; done
 
 export OCTO_MAIL_ROOT="$work/Mail-assente"
-export OCTO_VERBALE_DIR="$work/Verbale-assente"
 export OCTO_DEV_ADO_URL="$(cat "$work/ado.url")"
 # Demo only: the fake token is kept without the system keychain.
 export OCTO_DEMO_PLAIN_SECRETS=1

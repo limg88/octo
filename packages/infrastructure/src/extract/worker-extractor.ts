@@ -7,6 +7,8 @@ import { failed } from './result.ts'
 
 /** A file whose text is not out by then is given up: its text says `timeout`. */
 export const EXTRACTION_TIMEOUT_MS = 60_000
+/** The worker as the sources have it: for who runs them as they are, as the server does. */
+export const EXTRACT_WORKER_URL = new URL('./worker.ts', import.meta.url)
 
 /**
  * Extracts in a worker thread started for each file. `workerFile` is the built (or source) file

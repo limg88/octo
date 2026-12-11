@@ -1,6 +1,8 @@
 import type {
   FeedReader,
+  ProjectOrder,
   ProjectOrdersReader,
+  TicketStates,
   TicketWriter,
   TimesheetReader,
   TrackerHoursReader,
@@ -26,6 +28,7 @@ import {
 } from '@octo/connectors'
 import {
   type AdoFeedConfig,
+  type CodeEconomics,
   type ConfluenceFeedConfig,
   type Delivery,
   DomainError,
@@ -37,6 +40,7 @@ import {
   type FeedName,
   type FeedStep,
   forecastKindOfItems,
+  type HoursPeriod,
   type JiraFeedConfig,
   jiraSite,
   MAX_ITEMS_PER_DELIVERY,
@@ -56,6 +60,8 @@ export type ConnectorFeedOptions = {
     ado?: string | undefined
     confluence?: string | undefined
   }
+  /** The evidence of the warehouse leaves out what a person costs (a folder others read). */
+  withoutPersonCosts?: boolean
   /** Demos and tests only: lets the warehouse be a database on this computer. */
   allowLoopback?: boolean
   /** Tests only: how the name of the warehouse becomes addresses, instead of the system's DNS. */
@@ -95,7 +101,7 @@ const FAILURES: Partial<Record<SyncErrorCode, DomainErrorCode>> = {
 }
 
 /** A failure of a connector as a code the interface explains; the detail stays a constant name. */
-function failure(error: unknown): unknown {
+export function feedFailure(error: unknown): unknown {
   if (!(error instanceof ConnectorError)) return error
   const detail = error.reason ? `${error.code} (${error.reason})` : error.code
   return new DomainError(FAILURES[error.code] ?? 'feed_failed', detail)
@@ -296,6 +302,7 @@ function warehouseContext(
     database: config.database,
     user: config.user,
     projectCodes: [...config.projectCodes],
+    ...(options.withoutPersonCosts ? { withoutPersonCosts: true } : {}),
   })
   return {
     config: parsed,
@@ -550,7 +557,7 @@ export function createConnectorFeedReader(options: ConnectorFeedOptions = {}): F
         }
         return await trackerChoices(feed, config, secret)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
     async check(feed, config, secret) {
@@ -567,7 +574,7 @@ export function createConnectorFeedReader(options: ConnectorFeedOptions = {}): F
         const { kind, config: raw, scope } = await tracker(feed, config, secret)
         await trackers.connect(kind, raw, secret, scope)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
     async *read(feed, config, secret, cursor, signal) {
@@ -577,7 +584,7 @@ export function createConnectorFeedReader(options: ConnectorFeedOptions = {}): F
           yield* confluence.read(config as ConfluenceFeedConfig, secret, cursor, signal)
         } else yield* readTracker(feed, config, secret, cursor, signal)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -606,7 +613,7 @@ export function createJiraHoursReader(options: ConnectorFeedOptions = {}): Track
           issue: worklog.issueKey,
         }))
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -634,7 +641,7 @@ export function createTrackerReader(options: ConnectorFeedOptions = {}): Tracker
         const source = await trackers.connect(kind, raw, secret, scope)
         return await trackers.tracker({ kind, ...source, secret }, { detailTypes }, signal)
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -657,7 +664,7 @@ export function createWarehouseTimesheetReader(
         )
         return rows.map((row) => ({ ...row }))
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -688,7 +695,7 @@ export function createWarehouseOrdersReader(
           economics: order.economics,
         }))
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
     },
   }
@@ -717,8 +724,153 @@ export function createJiraTicketWriter(options: ConnectorFeedOptions = {}): Tick
           'key' in outcome ? outcome : { error: codeOf(outcome.error) },
         )
       } catch (error) {
-        throw failure(error)
+        throw feedFailure(error)
       }
+    },
+  }
+}
+
+/**
+ * The state of one ticket of the internal Jira, through the connector and with the credential
+ * the feed reads with. The client that changes it may reach that ticket only.
+ */
+export function createJiraTicketStates(options: ConnectorFeedOptions = {}): TicketStates {
+  const trackers = createConnectorReader(
+    options.devEndpoints ? { devEndpoints: options.devEndpoints } : {},
+  )
+  const sourceOf = async (config: JiraFeedConfig, secret: string) => {
+    const { config: raw, scope } = await jiraTracker(trackers, config, secret, options)
+    return { ...(await trackers.connect('jira', raw, secret, scope)), secret }
+  }
+  return {
+    async read(config, secret, key) {
+      try {
+        const source = await sourceOf(config, secret)
+        return await trackers.issueState(source, key, new AbortController().signal)
+      } catch (error) {
+        throw feedFailure(error)
+      }
+    },
+    async move(config, secret, key, stepId) {
+      try {
+        const source = await sourceOf(config, secret)
+        await trackers.moveIssue(source, key, stepId, new AbortController().signal)
+      } catch (error) {
+        throw feedFailure(error)
+      }
+    },
+  }
+}
+
+/** The lines of a file of the warehouse that say the instant it was read. */
+const READ_AT = /^(extractedAt|version): "\d{4}-\d{2}-\d{2}T[^"]*"\s*$/gm
+const DAY_CHARS = 10
+
+/** The warehouse as the remote reader enters it: with the read-only account of its host. */
+export type WarehouseAccess = Omit<WarehouseFeedConfig, 'ownerEmail' | 'projectCodes'> & {
+  secret: string
+}
+
+/** What the remote reader takes from the company system for the projects of the server. */
+export type CompanyReader = {
+  /** The address of who manages each code, where the warehouse names one without doubt. */
+  managers(codes: readonly string[]): Promise<Array<{ code: string; email: string }>>
+  /** The economics of the codes, read as their owner: the connector gives nothing of others. */
+  economics(codes: readonly string[], owner: string): Promise<CodeEconomics[]>
+  /** The orders of the codes with their books, read as their owner. */
+  orders(codes: readonly string[], owner: string): Promise<ProjectOrder[]>
+  /** The rows of the timesheets of a period, costs included, read as the owner of the codes. */
+  timesheets(
+    codes: readonly string[],
+    owner: string,
+    period: HoursPeriod,
+  ): Promise<Array<Record<string, unknown>>>
+  /** The files of the feed for the codes, read as their owner, as paths under its folder. */
+  files(codes: readonly string[], owner: string): Promise<Array<{ path: string; content: string }>>
+}
+
+/**
+ * The NetSuite warehouse for the remote reader, through the same read-only connector the desktop
+ * feed uses. Every reading of data is bound to an owner the warehouse itself names.
+ */
+export function createWarehouseCompanyReader(
+  access: WarehouseAccess,
+  options: Pick<ConnectorFeedOptions, 'allowLoopback' | 'resolveHost'> = {},
+): CompanyReader {
+  const { secret, ...warehouse } = access
+  const configOf = (codes: readonly string[], ownerEmail = ''): WarehouseFeedConfig => ({
+    ...warehouse,
+    ownerEmail,
+    projectCodes: [...codes],
+  })
+  const as = (owner: string): ConnectorFeedOptions => ({
+    ...options,
+    owner: () => ({ email: owner, upn: owner }),
+  })
+  const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work()
+    } catch (error) {
+      throw feedFailure(error)
+    }
+  }
+  return {
+    managers: (codes) =>
+      guarded(() => dwsiConnector.managers(warehouseContext(configOf(codes), secret, options))),
+
+    economics: (codes, owner) =>
+      guarded(async () => {
+        const orders = await dwsiConnector.orders(
+          warehouseContext(configOf(codes, owner), secret, as(owner)),
+        )
+        return orders.map((order) => ({
+          code: order.projectid,
+          name: order.name,
+          ordered: order.ordered,
+          invoiced: order.invoiced,
+          recognized: order.recognized,
+        }))
+      }),
+
+    orders: (codes, owner) =>
+      createWarehouseOrdersReader(as(owner)).read(
+        configOf(codes, owner),
+        secret,
+        new AbortController().signal,
+      ),
+
+    timesheets: (codes, owner, period) =>
+      createWarehouseTimesheetReader(as(owner)).read(
+        configOf(codes, owner),
+        secret,
+        period,
+        new AbortController().signal,
+      ),
+
+    async files(codes, owner) {
+      const config = configOf(codes, owner)
+      const found: Array<{ path: string; content: string }> = []
+      let dataAsOf: Date | null = null
+      // The folder of a shared project is read by its delegates and by the model: what a
+      // person costs stays in the database, for the sheet of who may see it.
+      const reader = createConnectorFeedReader({ ...as(owner), withoutPersonCosts: true })
+      const steps = reader.read('dwsi', config, secret, null, new AbortController().signal)
+      for await (const step of steps) {
+        dataAsOf = step.dataAsOf ?? dataAsOf
+        for (const file of step.files) {
+          found.push({ path: `${config.targetFolder}/${file.relativePath}`, content: file.content })
+        }
+      }
+      // A file says when it was read, which changes at every reading. Published, it says
+      // instead when the warehouse last took the data from the company system: the same data
+      // read twice is the same file, and gets no new revision.
+      const taken = (
+        dataAsOf ?? startOfDay(new Date().toISOString().slice(0, DAY_CHARS))
+      ).toISOString()
+      return found.map((file) => ({
+        ...file,
+        content: file.content.replace(READ_AT, (_line, field) => `${field}: "${taken}"`),
+      }))
     },
   }
 }

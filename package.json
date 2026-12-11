@@ -25,14 +25,14 @@
     "galleria": "pnpm e2e && node e2e/galleria.mjs",
     "e2e:cruscotto": "pnpm build && node e2e/cruscotto.e2e.mjs",
     "e2e:commessa": "pnpm build && node e2e/commessa.e2e.mjs",
-    "e2e:riunioni": "pnpm build && node e2e/riunioni.e2e.mjs",
     "e2e:recinto": "pnpm build && node e2e/recinto.e2e.mjs",
     "e2e:script": "pnpm build && node e2e/script.e2e.mjs",
     "e2e:catalogo": "pnpm build && node e2e/catalogo.e2e.mjs",
     "e2e:memoria": "pnpm build && node e2e/memoria.e2e.mjs",
     "e2e:correggi": "pnpm build && node e2e/correggi.e2e.mjs",
     "e2e:esiti": "pnpm build && node e2e/esiti.e2e.mjs",
-    "e2e:condivisa": "pnpm build && node e2e/condivisa.e2e.mjs"
+    "e2e:condivisa": "pnpm build && node e2e/condivisa.e2e.mjs",
+    "e2e:web": "bash demo/88-interfaccia-condivisa/run.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

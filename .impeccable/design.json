@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-20T15:00:00Z",
+  "generatedAt": "2026-12-05T12:00:00Z",
   "title": "Design System: Octo",
   "extensions": {
     "colorMeta": {
@@ -285,6 +285,10 @@
       {
         "name": "minimum",
         "value": "960px"
+      },
+      {
+        "name": "phone",
+        "value": "720px"
       },
       {
         "name": "touch",

@@ -94,3 +94,9 @@ export function withMeetingChoice(
     ]),
   )
 }
+
+/** The words that name a project: its name, and the words its mail is chosen by. */
+export function projectKeywords(name: string, mailKeywords: readonly string[]): string[] {
+  const words = [name, ...mailKeywords.filter((keyword) => !keyword.includes('@'))]
+  return [...new Set(words.map((word) => word.trim()).filter((word) => word !== ''))]
+}

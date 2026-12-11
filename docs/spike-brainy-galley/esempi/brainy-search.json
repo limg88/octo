@@ -1,0 +1,12 @@
+{
+  "_nota": "Risposta reale di search (2026-12-02), query «migrazione Postgres», workspace DEEM, limit 3. Nomi sostituiti.",
+  "search": "words and meaning",
+  "results": [
+    { "page_id": "01a236af-…", "title": "Aggiornamento navi e migrazione Postgres", "workspace": "DEEM", "workspace_id": "01a153bf-…",
+      "row_of": { "collection_id": "01a23640-…", "name": "Logbook 2026" }, "url": "https://brainy.self-en.uk/w/<workspace_id>/<page_id>",
+      "snippet": "riunione ha fatto il punto sull'aggiornamento delle navi (Nave 1, …) e sulla migrazione da MariaDB a Postgres …", "match": "both" },
+    { "page_id": "01a2366b-…", "title": "CLIENTE-X - Update Navi (Interno)", "workspace": "DEEM", "workspace_id": "01a153bf-…",
+      "row_of": { "collection_id": "01a23640-…", "name": "Logbook 2026" }, "url": "…", "snippet": "… aggiungere giorni per Postgres e per la banda limitata …", "match": "both" },
+    { "page_id": "01a2363b-…", "title": "Untitled", "workspace": "DEEM", "workspace_id": "01a153bf-…", "url": "…", "snippet": "", "match": "meaning" }
+  ]
+}

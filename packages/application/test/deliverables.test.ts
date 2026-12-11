@@ -1,4 +1,5 @@
 import {
+  citedSource,
   type DeckDraft,
   type DeckOutline,
   type Deliverable,
@@ -290,7 +291,8 @@ describe('reviewing a deliverable', () => {
     expect(kept).toContain('## Fonti')
     // The markers of the sources are for the review: the page names the files instead.
     expect(kept).not.toMatch(/\[\d+\]/)
-    for (const citation of made.draft?.citations ?? []) expect(kept).toContain(citation.path)
+    for (const citation of made.draft?.citations ?? [])
+      expect(kept).toContain(citedSource(citation))
     // A kind that is no page of the memory writes none.
     const email = await service.start(project, { kindId: 'email-cliente', inputs })
     await service.approve(project, email.id)
@@ -492,12 +494,15 @@ describe('approving a deliverable', () => {
       timezone: 'Europe/Rome',
       durationSeconds: 2700,
       participants: [],
-      calendarEventUID: null,
-      onlineMeetingURL: null,
-      exportRevision: null,
-      exportedAt: null,
+      url: 'https://brainy.example/p/1',
+      summary: '',
+      editedAt: null,
     }
-    await memory.write(project.folder, `${folder}/_meta.md`, meetingMeta(meeting, 'export', []))
+    await memory.write(
+      project.folder,
+      `${folder}/_meta.md`,
+      meetingMeta(meeting, 'Riunioni', { revision: null, transcriptId: null }),
+    )
 
     const chosen = await service.start(project, { kindId: 'verbale', inputs: { riunione: folder } })
     // A folder of the meetings that holds no meeting is taken as the words it is.

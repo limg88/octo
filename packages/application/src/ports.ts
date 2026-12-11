@@ -1,26 +1,40 @@
 import type {
+  Acquisition,
+  AcquisitionOutcome,
+  Action,
   AdoFeedConfig,
   ArchivedMail,
+  Author,
   Backup,
+  BrainySourceConfig,
+  ClassifiedFile,
+  CodeEconomics,
   ConversationTurn,
   DashboardSettings,
   DeckDraft,
   DeckOutline,
+  Delegation,
   DeliverableDraft,
   DeliverableKind,
+  DomainErrorCode,
   DraftAnswer,
   Evidence,
+  EvidenceChange,
+  EvidenceClass,
+  EvidencePart,
   Extraction,
   FeedChoices,
   FeedConfig,
   FeedIndex,
   FeedName,
   FeedStep,
+  FieldPrecedence,
   ForecastCell,
   ForecastKind,
   ForecastSettings,
   Glossary,
   GlossaryEntry,
+  HistoryEntry,
   HoursPeriod,
   HoursSettings,
   Identity,
@@ -29,7 +43,9 @@ import type {
   MailJudgement,
   MailMessage,
   MeetingPlace,
-  MeetingReading,
+  MeetingReport,
+  MeetingRow,
+  Membership,
   MissingTicket,
   ModelSettings,
   NowRule,
@@ -39,12 +55,18 @@ import type {
   Project,
   ProjectEconomics,
   ProjectTeam,
+  ProjectText,
   QuestionRecord,
   Reader,
   RedTeamReport,
+  RegisteredEvidence,
   Release,
   ReleaseAsset,
   RiskRegister,
+  Role,
+  RunReach,
+  ServerReading,
+  SharedProject,
   SharedReading,
   SheetGrid,
   SheetPlans,
@@ -54,11 +76,21 @@ import type {
   SourceState,
   SourcesConfig,
   StarterFile,
+  StoredText,
+  TextKind,
+  TextPassage,
+  TicketChange,
+  TicketEvent,
   TodayFacts,
   TodaySettings,
   TrackerHours,
   UpdateProgress,
+  UsageBudget,
+  UsageEntry,
+  UsagePurpose,
+  Versioned,
   WarehouseFeedConfig,
+  WritingKind,
 } from '@octo/domain'
 
 /** What the agent is doing right now, in terms a PM can read. */
@@ -68,10 +100,48 @@ export type AgentProgress = {
   target: string
 }
 
+/** What a run of the agent used, as the run itself says: the base of the usage register. */
+export type AgentUsage = {
+  inputTokens: number
+  outputTokens: number
+  /** Tokens written to and read from the cache of the prompt, counted apart by the provider. */
+  cacheWriteTokens: number
+  cacheReadTokens: number
+  /** What the run cost as the CLI estimates it, in dollars; null when it does not say. */
+  costUsd: number | null
+}
+
 export type AgentStatus =
   /** `computes`: it can run calculations inside its fence on this computer. */
   | { available: true; version: string; computes?: boolean }
   | { available: false; reason: 'not_installed' }
+
+/**
+ * A tool of the desk: something the worker reads for a run of the model that asks for it. It
+ * only reads, and it is closed on one project and one person by who builds it.
+ */
+export type DeskTool = {
+  name: string
+  description: string
+  /** What it takes, as a JSON Schema of an object. */
+  input: Record<string, unknown>
+  /** What a run is told it is doing while the tool works; absent: searching. */
+  kind?: AgentProgress['kind']
+  /** What it found, as text for the model. Throws when it could not read. */
+  call(input: Record<string, unknown>): Promise<string>
+}
+
+/**
+ * How one run reaches the desk: where it listens, the credential that is of this run alone and
+ * ends with it, and the names of the tools it was opened with. Never a token of a service.
+ */
+export type DeskAccess = { url: string; credential: string; tools: readonly string[] }
+
+/** The desk of the worker: the only connector a run of the model is given. */
+export interface Desk {
+  /** Opens the desk to one run with these tools; `close` ends its credential. */
+  open(tools: readonly DeskTool[]): { access: DeskAccess; close(): void }
+}
 
 export type AskRequest = {
   projectFolder: string
@@ -86,9 +156,20 @@ export type AskRequest = {
   liveSources?: readonly LiveSource[]
   /** Told which model answers, as soon as the run says it. */
   onModel?: (model: string) => void
+  /** Told what the run used, once it has ended well. */
+  onUsage?: (usage: AgentUsage) => void
   onProgress?: (progress: AgentProgress) => void
   signal?: AbortSignal
+  /** The desk of the worker, when this run may ask it; absent: the files alone. */
+  desk?: DeskAccess | undefined
+  place?: DeskPlace | undefined
 }
+
+/**
+ * On the server: the project a run is of and what it may reach. An engine that reads through the
+ * tools of the desk takes them from here, never from a folder.
+ */
+export type DeskPlace = { projectId: string; reach: RunReach }
 
 /** The model on the PM's own seat. It reads the project folder and proposes an answer. */
 export interface AgentRunner {
@@ -209,33 +290,31 @@ export interface MailArchive {
 }
 
 /**
- * The meetings Verbale exported on this computer, one folder each under a root the PM chose.
+ * The meetings of a project where they are kept: a collection of Brainy, opened as one person.
  * Only read: nothing is ever written there.
  */
-export interface MeetingExports {
-  /** The folder Verbale exports to, when this computer tells it; null when it has to be chosen. */
-  defaultRoot(): Promise<string | null>
+export interface MeetingSource {
   /**
-   * A root in the one form it is kept and compared in: `~` for the home of who uses Octo. Two
-   * projects that read the same folder have the same root, however each was typed.
+   * The rows of the collection of a project: all of them, or with `editedAfter` only those
+   * changed after that instant. Throws a DomainError `feed_*` when Brainy cannot be read.
    */
-  portable(root: string): string
-  /** Whether the root is a folder this computer can open: Verbale exports on one computer. */
-  readable(root: string): Promise<boolean>
+  list(
+    config: BrainySourceConfig,
+    editedAfter: string | null,
+  ): Promise<{ collection: string; rows: MeetingRow[] }>
+  /** The report of a meeting, with its revision and where its transcript is. */
+  report(meetingId: string): Promise<MeetingReport>
+  /** The transcript of a meeting and where it is; null when the page is no longer there. */
+  transcript(transcriptId: string): Promise<MeetingTranscript | null>
   /**
-   * Every export folder under the root, in the order of their names: a finished meeting, or one
-   * left out with its reason. Throws a DomainError `meetings_root_unreadable` when the root
-   * cannot be opened.
+   * The rows of the collection of a project that answer a question, searched in the space of
+   * the client, the best first. Whether a row is of the project is still to be checked.
    */
-  list(root: string): Promise<MeetingReading[]>
-  /**
-   * What one export folder is at this moment, read again; null when it is no longer one of
-   * Verbale's. Asked after the files of a meeting were read, to know they are of one export.
-   */
-  reading(root: string, folder: string): Promise<MeetingReading | null>
-  /** The text of a file of an export folder; null when the export has no such file. */
-  read(root: string, folder: string, file: string): Promise<string | null>
+  search(config: BrainySourceConfig, question: string): Promise<MeetingFound[]>
 }
+
+/** A meeting a search found: its row, and a few words of what matched. */
+export type MeetingFound = { meetingId: string; title: string; snippet: string }
 
 export type WriteOutcome = 'written' | 'unchanged'
 
@@ -266,8 +345,11 @@ export interface SourceSettings {
 
 export type SourceName = 'mail' | 'meetings' | 'documents' | FeedName
 
-/** What takes turns between computers: a source, or the tracker read for the dashboard. */
-export type ReadingName = SourceName | 'tracker'
+/**
+ * What takes turns between computers: a source, the tracker read for the dashboard, or the
+ * documents the server reads from Galley.
+ */
+export type ReadingName = SourceName | 'tracker' | 'galley'
 
 /**
  * What this computer did last with each source, gone well or not, and where the next reading
@@ -301,6 +383,120 @@ export interface TextExtractor {
   /** The name and version written in every text, so a new version converts again. */
   readonly version: string
   extract(bytes: Uint8Array, fileName: string): Promise<Extraction>
+}
+
+/** A passage found, with the text it is of. */
+export type TextHit = { text: StoredText; passage: TextPassage }
+
+/** Which texts a reading may see: by class (a result for the client: `cliente` only). */
+export type TextFilter = {
+  classes?: readonly EvidenceClass[] | undefined
+  limit?: number | undefined
+}
+
+/**
+ * What the server keeps of a project as text, in place of its folder: searched with the full
+ * text search of the database, read whole, never written by a run of the model.
+ */
+export interface ProjectTexts {
+  /** Keeps a text: the same content is the same revision, another is the next one. */
+  put(
+    projectId: string,
+    text: ProjectText,
+    passages: readonly TextPassage[],
+  ): Promise<{ revision: number; outcome: 'added' | 'changed' | 'unchanged' }>
+  search(
+    projectId: string,
+    kinds: readonly TextKind[],
+    query: string,
+    filter?: TextFilter,
+  ): Promise<TextHit[]>
+  read(
+    projectId: string,
+    kind: TextKind,
+    id: string,
+    filter?: TextFilter,
+  ): Promise<{ text: StoredText; passages: TextPassage[] } | null>
+  /** The texts of a kind, the most recent first. */
+  list(projectId: string, kind: TextKind, filter?: TextFilter): Promise<StoredText[]>
+  /**
+   * Every text of a kind dated in a span (`from` included, `to` not, as instants), the most recent
+   * first: what a page sums up of a period, however many there are.
+   */
+  within(
+    projectId: string,
+    kind: TextKind,
+    span: { from: string; to: string },
+  ): Promise<StoredText[]>
+  /** The texts read from a file of the folder, whole, each with its passages in their order. */
+  ofFile(
+    projectId: string,
+    path: string,
+  ): Promise<Array<{ text: StoredText; passages: TextPassage[] }>>
+  /** Forgets the texts read from a file of the folder; how many there were. */
+  removeByPath(projectId: string, path: string): Promise<number>
+  /** Says who the texts of a file may be shown to; how many there were. */
+  classify(projectId: string, path: string, as: EvidenceClass): Promise<number>
+  /** The files the texts of a project were read from, each with who it may be shown to. */
+  files(projectId: string): Promise<ClassifiedFile[]>
+}
+
+/** The rules the PM wrote for a project, in place of the CLAUDE.md of its folder. */
+export interface ProjectRules {
+  /** Empty when there are none. */
+  load(projectId: string): Promise<string>
+  save(projectId: string, rules: string): Promise<void>
+}
+
+/** What a calculation may use at most: each limit has a name, and passing one ends the run. */
+export type CalculationLimits = {
+  timeoutMs: number
+  memoryMb: number
+  /** What the script may print, in bytes: the rest is cut. */
+  outputBytes: number
+  /** The files it may leave, each and all together, in bytes. */
+  fileBytes: number
+}
+
+/** How a calculation ended: `limit` names the limit it passed. */
+export type CalculationExit =
+  | { kind: 'done'; code: number }
+  | { kind: 'limit'; limit: 'time' | 'memory' | 'output' | 'files' }
+
+/**
+ * Runs a Python script of Octo or of the model on the files given, in a sandbox of its own: a
+ * new work folder thrown away at the end, no network, no secret, never the files of another run.
+ * Throws a DomainError `fence_unavailable` when the sandbox cannot start: it never runs without.
+ */
+export interface Calculator {
+  run(request: {
+    script: string
+    files: ReadonlyMap<string, Uint8Array>
+    limits: CalculationLimits
+  }): Promise<{ said: string; files: Map<string, Uint8Array>; exit: CalculationExit }>
+}
+
+/** One original kept for a project: a revision of a file, by its id. */
+export type StoredOriginal = { id: string; revision: number; size: number }
+
+/** What putting an original did: a content already there is not a new revision. */
+export type OriginalPut = {
+  revision: number
+  sha256: string
+  size: number
+  outcome: 'added' | 'changed' | 'unchanged'
+}
+
+/**
+ * The originals of the projects (spreadsheets, attachments, documents as they arrived), kept in
+ * an object storage by project, id and revision. Their text, when they have one, is in the texts.
+ */
+export interface OriginalStore {
+  put(projectId: string, id: string, bytes: Uint8Array): Promise<OriginalPut>
+  /** The latest revision when none is said; null when there is none. */
+  get(projectId: string, id: string, revision?: number): Promise<Uint8Array | null>
+  /** Every revision of every original of the project, by id and revision. */
+  list(projectId: string): Promise<StoredOriginal[]>
 }
 
 /** The files of a project folder as the conversion needs them. Never leaves the folder. */
@@ -366,6 +562,7 @@ export interface LegacyFeedIndexes {
 /** What the writer of a deliverable is given. */
 export type DraftRequest = {
   projectFolder: string
+  place?: DeskPlace | undefined
   kind: DeliverableKind
   /** The instructions the PM added for this kind in this project, or null. */
   projectInstructions: string | null
@@ -379,6 +576,8 @@ export type DraftRequest = {
   /** The words the transcripts hear badly, with their right form: always written in that form. */
   glossary?: readonly GlossaryEntry[]
   liveSources?: readonly LiveSource[]
+  /** The desk of the worker, opened to this draft: the tools it may ask besides reading. */
+  desk?: DeskAccess
   model?: string | null
   onModel?: (model: string) => void
   onProgress?: (progress: AgentProgress) => void
@@ -387,6 +586,7 @@ export type DraftRequest = {
 
 export type RedTeamRequest = {
   projectFolder: string
+  place?: DeskPlace | undefined
   kind: DeliverableKind
   /** The text as the reader would get it. The red team never sees how it was written. */
   text: string
@@ -640,6 +840,7 @@ export interface GlossaryStore {
 export interface GlossaryAdvisor {
   propose(request: {
     projectFolder: string
+    place?: DeskPlace | undefined
     known: readonly GlossaryEntry[]
     model?: string | null
     signal?: AbortSignal
@@ -702,6 +903,22 @@ export interface TodayStore {
   saveEvaluation(projectFolder: string, evaluation: TodayEvaluation): Promise<void>
 }
 
+/**
+ * What one owner keeps of a project, a document per area: read as it was written, null where
+ * nothing was. The owner is a person, or the server itself for what is of no person.
+ */
+export interface KeptDocuments {
+  read(projectId: string, area: string): Promise<unknown>
+  write(projectId: string, area: string, value: unknown): Promise<void>
+  removeProject(projectId: string): Promise<void>
+}
+
+/** The preferences of a person on the server, as they were written; null: never written. */
+export interface PersonPreferences {
+  read(personId: string): Promise<unknown>
+  write(personId: string, value: unknown): Promise<void>
+}
+
 /** The register of the open points of a project, kept with Octo's settings of the project. */
 export interface OpenPointStore {
   load(projectFolder: string): Promise<OpenPointRegister>
@@ -756,10 +973,13 @@ export type ProposedRisk = { title: string; why: string; path: string; quote: st
 
 export type JudgeRequest = {
   projectFolder: string
+  place?: DeskPlace | undefined
   liveSources?: readonly LiveSource[]
   model?: string | null
   onModel?: (model: string) => void
   onProgress?: (progress: AgentProgress) => void
+  /** Told what the run used, where runs are counted. */
+  onUsage?: (usage: AgentUsage) => void
   signal?: AbortSignal
 }
 
@@ -901,7 +1121,12 @@ export interface TrackerAdvisor {
 }
 
 /** What a sign-in gives: who the person is and what renews the sign-in without asking again. */
-export type SignedIn = { identity: Identity; refreshToken: string | null }
+export type SignedIn = {
+  identity: Identity
+  refreshToken: string | null
+  /** The token for the API of Octo, when the sign-in was asked for one; it lasts about an hour. */
+  accessToken?: string | null
+}
 
 /**
  * The organization's own sign-in. Failures are DomainErrors with a `sign_in_*` code; a person of
@@ -922,6 +1147,127 @@ export interface IdentityProvider {
  */
 export interface SignInSetupStore {
   save(setup: SignInSetup): Promise<void>
+}
+
+/** Who calls the server, as a verified token says, with the roles the organization gave them. */
+export type Caller = { identity: Identity; roles: readonly string[] }
+
+/** The roles people have on the shared projects, from whatever gives one. */
+export interface Memberships {
+  /** Every role the person has, on every project: none is a person who sees nothing. */
+  /** `roles`: those of the app the organization gave the person, when a token said them. */
+  of(identity: Identity, roles?: readonly string[]): Promise<Membership[]>
+}
+
+/** One decision of the server on what a person asked to do. */
+export type AuditEvent = {
+  at: Date
+  personId: string
+  personName: string
+  action: Action
+  /** Null when the person asked about no project in particular, as for the list. */
+  projectId: string | null
+  outcome: 'allowed' | 'denied'
+}
+
+/** The record of who asked what and what the server answered: written, never changed. */
+export interface AuditLog {
+  record(event: AuditEvent): Promise<void>
+}
+
+/** The projects that live on the server. */
+export interface SharedProjects {
+  /** The projects with these ids, by name; an id of no project gives nothing. */
+  byIds(ids: readonly string[]): Promise<SharedProject[]>
+  /** Every project not archived, by name: for what the server does by itself, never a person. */
+  all(): Promise<SharedProject[]>
+  /** Archives a project, or brings it back; false: no such project. */
+  archive(projectId: string, archived: boolean): Promise<boolean>
+}
+
+/** The acquisitions of the shared projects and the register of what they published. */
+export interface Acquisitions {
+  find(projectId: string, id: string): Promise<Acquisition | null>
+  /** Keeps a new acquisition, open. */
+  open(acquisition: Acquisition): Promise<void>
+  /** Keeps a part received; the same path sent again replaces what was announced for it. */
+  addPart(projectId: string, acquisitionId: string, part: EvidencePart): Promise<void>
+  parts(projectId: string, acquisitionId: string): Promise<EvidencePart[]>
+  /** Every file of the project as the register knows it now. */
+  register(projectId: string): Promise<RegisteredEvidence[]>
+  /** Says who a file of the project may be shown to; false when the register has no such file. */
+  classify(projectId: string, path: string, evidenceClass: string): Promise<boolean>
+  /** The content a file had at a revision, and the revision it is at now; null: never had it. */
+  revision(
+    projectId: string,
+    path: string,
+    revision: number,
+  ): Promise<{ sha256: string; current: number } | null>
+  /** All or nothing: the revisions enter the register and the acquisition has its outcome. */
+  publish(
+    acquisition: Acquisition,
+    changes: readonly EvidenceChange[],
+    outcome: AcquisitionOutcome,
+    at: Date,
+  ): Promise<void>
+}
+
+/**
+ * The contents of the evidence of a project, kept by what they are (their SHA-256) outside the
+ * folder the agent reads: a content once received stays, whatever replaces it in the folder.
+ */
+export interface EvidenceContents {
+  /** Keeps a content and says what it is; the same content again changes nothing. */
+  keep(projectId: string, content: Uint8Array): Promise<{ sha256: string; size: number }>
+  /** Puts a content kept at a path of the folder of the project, in place of what is there. */
+  place(projectId: string, path: string, sha256: string): Promise<void>
+  /** A content kept; null when it never was. */
+  read(projectId: string, sha256: string): Promise<Uint8Array | null>
+}
+
+/** The kinds of record the people of a project share. */
+export type SharedKind = 'open_point' | 'deliverable' | 'day_closing'
+
+/**
+ * The state the people of a shared project write together, record by record, each with its
+ * version and its history. A writing says the version its author read: it is refused when the
+ * record moved on in the meantime.
+ */
+export interface SharedRecords {
+  list(projectId: string, kind: SharedKind): Promise<Versioned<unknown>[]>
+  /**
+   * Writes the next version when the record is still at `expected` (0: it must not exist yet),
+   * with its line of history; null when it is not, and then nothing was written.
+   */
+  write(
+    projectId: string,
+    kind: SharedKind,
+    record: { id: string; value: unknown; expected: number },
+    by: { author: Author; at: Date; how: WritingKind; over: Author | null },
+  ): Promise<Versioned<unknown> | null>
+  /**
+   * Takes a record away when it is still at `expected`; false when it is not, and then it is
+   * left. Its history stays, and ends with who took it away and what it was.
+   */
+  remove(
+    projectId: string,
+    kind: SharedKind,
+    record: { id: string; expected: number },
+    by: { author: Author; at: Date },
+  ): Promise<boolean>
+  /** Adds a line to the history of a record without changing it: a choice that wrote nothing. */
+  note(
+    projectId: string,
+    kind: SharedKind,
+    entry: Versioned<unknown>,
+    by: { author: Author; at: Date; how: WritingKind; over: Author | null },
+  ): Promise<void>
+  history(projectId: string, kind: SharedKind, id: string): Promise<HistoryEntry<unknown>[]>
+}
+
+/** What the shared state looks like as a text of the project, written after every change. */
+export interface ProjectProjection {
+  write(projectId: string, path: string, text: string): Promise<void>
 }
 
 /** Where the releases of Octo are published. */
@@ -956,4 +1302,391 @@ export interface UpdateApplier {
    * is. When it returns, the running Octo is closing.
    */
   apply(filePath: string): Promise<void>
+}
+
+/** A question a person asked of a shared project, as it waits for its run. */
+export type AskedQuestion = {
+  id: string
+  projectId: string
+  /** Who asked, with the role that let them: the run reaches what that role may consult. */
+  person: Author
+  role: Role
+  question: string
+  conversationId: string | null
+  compute: boolean
+  askedAt: string
+}
+
+/** Where a question asked of the server is: waiting, being answered, or with its outcome. */
+export type AskedState = {
+  asked: AskedQuestion
+  /** `stopping`: who asked wants it stopped, and the worker answering it has not let go yet. */
+  status: 'queued' | 'running' | 'stopping' | 'done'
+  progress: AgentProgress | null
+  record: QuestionRecord | null
+}
+
+/** A question with no outcome yet, as who asked it finds it when the page is opened again. */
+export type PendingQuestion = {
+  id: string
+  question: string
+  conversationId: string | null
+  askedAt: string
+  status: Exclude<AskedState['status'], 'done'>
+  progress: AgentProgress | null
+}
+
+/** The questions people ask of the shared projects: each is of who asked it, and of nobody else. */
+export interface AskedQuestions {
+  queue(asked: AskedQuestion): Promise<void>
+  find(projectId: string, id: string): Promise<AskedState | null>
+  /**
+   * Says the run started, or what it is doing now. False when the question is not there to be
+   * run: it has an outcome, or it is being stopped.
+   */
+  running(projectId: string, id: string, progress: AgentProgress | null): Promise<boolean>
+  /** Writes the outcome of a question that has none: an outcome is never written over. */
+  finish(projectId: string, id: string, record: QuestionRecord): Promise<void>
+  /**
+   * Stops a question: one still in line is closed with `record`, one being answered is marked
+   * for its worker to let go. Null when it already has an outcome.
+   */
+  stop(projectId: string, id: string, record: QuestionRecord): Promise<'closed' | 'stopping' | null>
+  /** The questions of one person on a project that have an outcome, oldest first. */
+  answered(projectId: string, personId: string): Promise<QuestionRecord[]>
+  /** The questions of one person on a project that have no outcome yet, oldest first. */
+  pending(projectId: string, personId: string): Promise<AskedState[]>
+  /** The questions a run left without an outcome: what a worker that stopped was answering. */
+  interrupted(): Promise<AskedQuestion[]>
+}
+
+/** The register of what the runs of the model used, person by person. */
+export interface UsageRegister {
+  /**
+   * Sets aside the reservation of a run for a person, when what they spent and reserved in the
+   * month of `at` leaves room for it: false when it does not, and then nothing is set aside.
+   */
+  reserve(
+    run: { id: string; personId: string; projectId: string; purpose: UsagePurpose; at: Date },
+    budget: UsageBudget,
+  ): Promise<boolean>
+  /** Replaces the reservation of a run with what the run used. */
+  settle(runId: string, used: Omit<UsageEntry, 'personId' | 'projectId' | 'purpose'>): Promise<void>
+  /** Gives back the reservation of a run that used nothing. */
+  release(runId: string): Promise<void>
+  /** What a person spent and has reserved in the month of a moment, in dollars. */
+  spent(personId: string, at: Date): Promise<number>
+}
+
+/** Something a person asked of Claude beside a page of a shared project, waiting in line. */
+export type ModelRequest = {
+  id: string
+  projectId: string
+  /** Who asked, whole: the run reads the project as they would. */
+  person: Identity
+  role: Role
+  /** What is asked, and with what: read by who runs it. */
+  kind: string
+  input: unknown
+  askedAt: string
+}
+
+/** Where a request is: its result when it went well, the code of why not when it did not. */
+export type ModelRequestState = {
+  request: ModelRequest
+  status: 'queued' | 'running' | 'done'
+  result: unknown | null
+  error: DomainErrorCode | null
+}
+
+/** The requests to Claude that are not questions: each is of who made it, and of nobody else. */
+export interface ModelRequests {
+  queue(request: ModelRequest): Promise<void>
+  find(projectId: string, id: string): Promise<ModelRequestState | null>
+  /** Takes a request in line to run it; false when it is no longer in line, and then it is left. */
+  running(projectId: string, id: string): Promise<boolean>
+  finish(
+    projectId: string,
+    id: string,
+    outcome: { result: unknown } | { error: DomainErrorCode },
+  ): Promise<void>
+  /** Those a worker that stopped left running. */
+  interrupted(): Promise<ModelRequest[]>
+  /** The request of a kind for a project that waits or runs, the oldest; null when none does. */
+  pending(projectId: string, kind: string): Promise<ModelRequest | null>
+  /**
+   * Whether a request of a kind for a project is running, or in line since a moment. One in line
+   * from before it was never taken by a worker: it holds nobody back for ever.
+   */
+  waiting(projectId: string, kind: string, since: Date): Promise<boolean>
+  /**
+   * Closes with a failure those still in line that were asked before a moment: no worker ever
+   * took them. Gives back those it closed, and only those: one taken meanwhile is left to its run.
+   */
+  forget(before: Date, error: DomainErrorCode): Promise<ModelRequest[]>
+}
+
+/** The line the runs of the model wait in: few at a time, in the order they were asked. */
+export interface RunQueue {
+  /** `kind`: what is run; absent, a question of «Chiedi». */
+  send(run: { projectId: string; questionId: string; kind?: RunKind }): Promise<void>
+}
+
+/** What a worker runs for a person: a question, the writing of a deliverable, an advice. */
+/** The transcript of a meeting as read now: its text, and the address of its page. */
+export type MeetingTranscript = { text: string; url: string }
+
+export type RunKind = 'ask' | 'deliverable' | 'advice' | 'reading'
+
+/**
+ * The folder a run reads instead of the project: the same files at the same paths, without those
+ * kept out of the run. What is not there cannot be read, quoted or sent.
+ */
+export interface RunViews {
+  open(projectFolder: string, runId: string, excluded: (path: string) => boolean): Promise<RunView>
+}
+
+export type RunView = {
+  folder: string
+  close(): Promise<void>
+}
+
+/**
+ * The credentials of the sources, each of the person who gave it for a project. Kept encrypted;
+ * never given back to a client and never written in a log.
+ */
+export interface SourceCredentials {
+  /** `account`: the name the person enters the system with, when it is not their own address. */
+  set(
+    projectId: string,
+    source: string,
+    person: Identity,
+    secret: string,
+    account: string | null,
+  ): Promise<void>
+  get(projectId: string, source: string, personId: string): Promise<string | null>
+  account(projectId: string, source: string, personId: string): Promise<string | null>
+  remove(projectId: string, source: string, personId: string): Promise<void>
+  /** Who gave a credential for the source of the project, the first who did first. */
+  holders(projectId: string, source: string): Promise<Identity[]>
+}
+
+/** Something a person picks from a list: an id is never typed by hand. */
+export type SourceChoice = { id: string; name: string }
+
+/**
+ * Brainy as who sets a project up uses it, as one person: what there is to choose from, and the
+ * three things Octo writes there. Nothing is ever edited, trashed or deleted.
+ */
+export interface MeetingWorkspace {
+  workspaces(): Promise<SourceChoice[]>
+  spaces(workspaceId: string): Promise<SourceChoice[]>
+  /** The collections right under a page: a space, or a private page. */
+  collections(parentId: string): Promise<SourceChoice[]>
+  /** The collections of the private pages of a workspace: where a recorder publishes. */
+  archives(workspaceId: string): Promise<SourceChoice[]>
+  /** The options of the property «Project» of a collection. */
+  projects(collectionId: string): Promise<string[]>
+  /** A space only the people of a group see; refused when the group does not exist. */
+  createSpace(space: { workspaceId: string; title: string; group: string }): Promise<SourceChoice>
+  /** A collection with the properties of another one, and no rows. */
+  createCollection(made: { parentId: string; title: string; like: string }): Promise<SourceChoice>
+  /** Moves a meeting into a collection, with what it holds. */
+  move(meetingId: string, collectionId: string): Promise<void>
+}
+
+/** A document of a collection of Galley, as its list tells it. */
+export type SourceDocument = {
+  id: string
+  /** Where it is in the collection: it changes when the document is moved or renamed. */
+  path: string
+  /** `pdf`, `docx`, `pptx`… */
+  kind: string
+  size: number
+  /** Only an `indexed` document has a text. */
+  status: string
+  /** When its content arrived. */
+  contentAt: string | null
+  sha256: string
+  version: number
+  warnings: string[]
+}
+
+/** Galley as the documents of a project are read from it, as one person. */
+export interface DocumentSource {
+  collections(): Promise<SourceChoice[]>
+  documents(collectionId: string): Promise<SourceDocument[]>
+  /**
+   * Whether anything changed after a cursor, and the cursor to go on from. `reset`: what changed
+   * is no longer known, and the documents are to be listed whole.
+   */
+  changes(
+    collectionId: string,
+    after: string | null,
+  ): Promise<{ changed: number; cursor: string | null; reset: boolean }>
+  /** The text of a document, divided where its pages start; `page` null where it has none. */
+  parts(documentId: string): Promise<Array<{ page: number | null; text: string }>>
+  /** The passages that answer a question, asked of one collection, the best first. */
+  search(collectionId: string, question: string): Promise<DocumentPassage[]>
+}
+
+/** A passage of a document found for a question: its text, where it is, what opens it. */
+export type DocumentPassage = {
+  documentId: string
+  /** The collection the service says it is of: who asks checks it is the one asked. */
+  collectionId: string
+  title: string
+  path: string
+  pageFrom: number | null
+  pageTo: number | null
+  text: string
+  url: string
+}
+
+/**
+ * The links of the people to the services they sign in to (Brainy, Galley): one per person and
+ * service, whatever the project. What a link keeps is a text only its adapter understands,
+ * sealed wherever it is written.
+ */
+export interface ServiceLinks {
+  load(service: string, personId: string): Promise<string | null>
+  save(
+    service: string,
+    person: Identity,
+    kept: {
+      state: string
+      /** True once the person signed in. */
+      linked: boolean
+      /** What comes back with a sign-in under way; null when there is none. */
+      pending: string | null
+    },
+  ): Promise<void>
+  remove(service: string, personId: string): Promise<void>
+  /** Who signed in to the service, the first who did first. */
+  holders(service: string): Promise<Identity[]>
+  /** Whose sign-in a state that came back is; null when it is nobody's. */
+  signingIn(service: string, state: string): Promise<Identity | null>
+}
+
+/** How the last reading of each feed of a project went on the server. */
+export interface ReadingLog {
+  record(projectId: string, reading: ServerReading): Promise<void>
+  last(projectId: string): Promise<ServerReading[]>
+}
+
+/**
+ * The state of one ticket of the internal Jira, read and changed with the credential of who
+ * confirms. The client it uses may reach that ticket only. Failures are `feed_*` DomainErrors.
+ */
+export interface TicketStates {
+  read(
+    config: JiraFeedConfig,
+    secret: string,
+    key: string,
+  ): Promise<{ state: string; steps: Array<{ id: string; to: string }> }>
+  move(config: JiraFeedConfig, secret: string, key: string, stepId: string): Promise<void>
+}
+
+/** The changes of state the people of a project confirmed, each with what the tracker said. */
+export interface TicketChangeLog {
+  record(projectId: string, change: TicketChange): Promise<void>
+  of(projectId: string): Promise<TicketChange[]>
+}
+
+/** The delegations the owners of the shared projects gave. */
+export interface Delegations {
+  give(projectId: string, delegation: Delegation): Promise<void>
+  takeBack(projectId: string, delegate: string): Promise<void>
+  /** Those that hold: given by somebody who still owns the project. */
+  of(projectId: string): Promise<Delegation[]>
+}
+
+/** What the remote reader of the company system publishes about the shared projects. */
+export interface CompanyRecords {
+  /** Who manages each project code of the project, in place of who did: all or nothing. */
+  setOwners(projectId: string, owners: readonly string[]): Promise<void>
+  /** The economics of the codes of a project for a period, in place of what was there: all or nothing. */
+  setEconomics(
+    projectId: string,
+    period: string,
+    codes: readonly CodeEconomics[],
+    at: Date,
+  ): Promise<void>
+  economics(
+    projectId: string,
+  ): Promise<{ codes: CodeEconomics[]; published: { period: string; at: string } | null }>
+  setUnit(projectId: string, unit: string | null): Promise<void>
+  /**
+   * The rows of the timesheets of a month of a project, with what each cost, in place of what
+   * was there: all or nothing. `whole`: the month is over, and nothing of it is missing. They
+   * are kept here and nowhere else: never in the folder the model reads.
+   */
+  setTimesheets(
+    projectId: string,
+    month: string,
+    rows: readonly unknown[],
+    whole: boolean,
+    at: Date,
+  ): Promise<void>
+  /** Every row kept of a project, and the months held whole; null: none was ever published. */
+  timesheets(projectId: string): Promise<{ rows: unknown[]; wholeMonths: string[] } | null>
+  /** The orders of the codes of a project with their books, in place of those there. */
+  setOrders(projectId: string, orders: readonly ProjectOrder[], at: Date): Promise<void>
+  orders(projectId: string): Promise<ProjectOrder[] | null>
+  /**
+   * Makes a shared project with its first owner, all or nothing; false when one of its codes
+   * is already of another project, and then nothing is made.
+   */
+  create(project: SharedProject, owner: string): Promise<boolean>
+  /** Puts these codes in place of those of a project; false, and nothing changed, for a code of another. */
+  setCodes(projectId: string, codes: readonly string[]): Promise<boolean>
+  /** When the remote reader last published each thing of a project; null: never. */
+  publications(projectId: string): Promise<CompanyPublications>
+}
+
+/** When the remote reader last published the timesheets, the orders and the economics of a project. */
+export type CompanyPublications = {
+  timesheets: string | null
+  orders: string | null
+  economics: string | null
+}
+
+/** A project of this computer that is also shared: where on the server, and what the PM let go. */
+export type SharedLink = {
+  /** The id of the shared project on the server. */
+  sharedId: string
+  /** The mails of no dedicated channel the PM chose to share, as paths of the project. */
+  sharedMail: string[]
+}
+
+/** Which projects of this computer are shared, kept with the app. */
+export interface SharedLinks {
+  get(projectId: string): Promise<SharedLink | null>
+  set(projectId: string, link: SharedLink): Promise<void>
+}
+
+/** The server as the desktop app reaches it for a person: to share a project and publish to it. */
+export interface SharingServer {
+  /** Makes a shared project of the person; gives its id. `project_code_taken` for a code in use. */
+  create(name: string, codes: readonly string[]): Promise<string>
+  /** What the register of a shared project holds now, by path. */
+  register(sharedId: string): Promise<Array<{ path: string; sha256: string }>>
+  /** Publishes files whole or not at all; the same files sent again change nothing. */
+  publish(
+    sharedId: string,
+    files: ReadonlyArray<{ path: string; content: Uint8Array }>,
+  ): Promise<{ added: number; changed: number; unchanged: number }>
+}
+
+/** What the sources said of the tickets of the shared projects, event by event. */
+export interface TicketEvents {
+  /** Keeps the events not yet known; one already there, by origin and id, is not kept twice. */
+  add(projectId: string, events: readonly TicketEvent[]): Promise<number>
+  of(projectId: string): Promise<TicketEvent[]>
+  /** The origins the project believes most, field by field; null: the default. */
+  precedence(projectId: string): Promise<FieldPrecedence | null>
+  setPrecedence(projectId: string, precedence: FieldPrecedence): Promise<void>
+  /** The addresses the project takes the notifications of its tracker from; none: from nobody. */
+  notifiers(projectId: string): Promise<string[]>
+  setNotifiers(projectId: string, notifiers: readonly string[]): Promise<void>
 }

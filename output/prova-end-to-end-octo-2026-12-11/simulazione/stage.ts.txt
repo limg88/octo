@@ -1,0 +1,259 @@
+// Scratch stage of the trial (not part of the repository): the server and the worker of Octo on
+// this computer with fake sign-in, fake provider, fake Jira (slowed on request), fake Brainy,
+// fake Galley and a fake warehouse read by the remote reader. Synthetic data only.
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdir } from 'node:fs/promises'
+import { createServer, request } from 'node:http'
+import { join } from 'node:path'
+
+const REPO = '/Users/giovanni.limatola/dev/octo'
+const at = (path: string): string => `${REPO}/${path}`
+const { importFolderInto, reportLines } = await import(at('apps/server/src/import-folder.ts'))
+const { projectFolderOf } = await import(at('apps/server/src/today.ts'))
+const { startFakeEntra } = await import(at('packages/infrastructure/test/support/fake-entra.ts'))
+const { startFakeDwsi } = await import(at('packages/connectors/test/support/fake-dwsi.ts'))
+const { startFakeBrainy } = await import(at('packages/connectors/test/support/fake-brainy.ts'))
+const { startFakeGalley } = await import(at('packages/connectors/test/support/fake-galley.ts'))
+const { jiraChange, jiraComment, jiraIssue, startFakeJira } = await import(
+  at('packages/connectors/test/support/fake-jira.ts')
+)
+const { createTestDatabase, seedProject } = await import(
+  at('packages/persistence/test/support/test-database.ts')
+)
+
+const HERE = import.meta.dirname
+const TENANT = '11111111-2222-3333-4444-555555555555'
+const WEB_CLIENT = 'octo-web-prova'
+const API = { audience: 'octo-api-prova', scope: 'api://octo-api-prova/octo.access' }
+const PAOLA = { id: 'sim-pm', name: 'Paola Verdi', email: 'pm@example.test' }
+const DARIO = { id: 'sim-delegato', name: 'Dario Delegato', email: 'delegato@example.test' }
+const PORT = 18190
+const PROVIDER_PORT = 18193
+const JIRA_PORT = 18192
+const CONTROL_PORT = 18195
+const origin = `http://localhost:${PORT}`
+const CODE = 'PRJ000101'
+const KEY = randomBytes(24).toString('hex')
+const WAREHOUSE = 'netsuite.demo.test'
+const dataFolder = join(HERE, 'data')
+await mkdir(projectFolderOf(dataFolder, 'aurora'), { recursive: true })
+
+const entra = await startFakeEntra({
+  tenantId: TENANT,
+  clientId: WEB_CLIENT,
+  person: PAOLA,
+  others: [DARIO],
+  api: API,
+  webRedirects: [`${origin}/`],
+})
+const database = await createTestDatabase()
+await seedProject(database.db, { id: 'aurora', name: 'Aurora', codes: [CODE], owners: [PAOLA.email] })
+const report = await importFolderInto(database.db, {
+  project: 'aurora',
+  folder: join(HERE, 'Aurora'),
+  dryRun: false,
+})
+console.log(reportLines(report).slice(0, 4).join(' | '))
+
+const dwsi = await startFakeDwsi()
+await dwsi.exec(`
+  INSERT INTO dwsi.base_employee VALUES
+    (90, '${PAOLA.name}', '${PAOLA.email}', NULL, '1980-01-01', '+39 009', 50.0000, 'PM');
+  UPDATE dwsi.base_project SET "name" = 'Aurora', projectmanager = '${PAOLA.name}'
+    WHERE projectid = '${CODE}';
+`)
+
+// --- fake Jira, with hours logged this month, behind a door that can be slowed
+const AURORA = { id: '10000', key: 'AUR', name: 'Aurora' }
+const DAY_MS = 24 * 60 * 60 * 1000
+const daysAgo = (days: number): string => new Date(Date.now() - days * DAY_MS).toISOString()
+const jiraTime = (days: number): string => daysAgo(days).replace('Z', '+0000')
+const SPECS = [
+  { type: 'Bug', summary: 'Il flusso ordini si ferma senza avviso', created: 40, steps: [[35, 'In corso']], priority: 'High', comment: [3, 'Carla Bianchi', 'Avete una data per la correzione?'], hours: [[2, 'Marco Neri', 6], [1, 'Paola Verdi', 2]] },
+  { type: 'Bug', summary: 'File CSV con separatore sbagliato', created: 30, steps: [[25, 'In corso'], [10, 'In test']], hours: [[3, 'Marco Neri', 4]] },
+  { type: 'Bug', summary: 'Certificato scaduto sul gateway', created: 28, steps: [[27, 'In corso'], [20, 'Completata']], priority: 'Highest', hours: [] },
+  { type: 'Story', summary: 'Catalogo dei flussi di integrazione', created: 45, steps: [[40, 'In corso'], [12, 'Completata']], hours: [[4, 'Anna Riva', 8]] },
+  { type: 'Story', summary: 'Stima della migrazione', created: 20, steps: [], hours: [] },
+] as any[]
+const issues = SPECS.map((spec, index) => {
+  const states = ['Da completare', ...spec.steps.map(([, state]: any) => state)]
+  const changed = spec.steps.at(-1)?.[0] ?? spec.created
+  const issue = jiraIssue(index + 1, `${AURORA.key}-${index + 1}`, AURORA, {
+    type: spec.type,
+    summary: spec.summary,
+    status: states.at(-1),
+    priority: spec.priority ?? 'Medium',
+    created: daysAgo(spec.created),
+    updated: daysAgo(Math.min(changed, 1)),
+    stateChanged: daysAgo(changed),
+    comments: spec.comment ? [jiraComment(1, daysAgo(spec.comment[0]), spec.comment[2], spec.comment[1])] : [],
+    changelog: spec.steps.map(([when, state]: any, step: number) =>
+      jiraChange(daysAgo(when), { field: 'status', from: states[step] ?? null, to: state }),
+    ),
+  })
+  issue.fields.worklog = {
+    worklogs: spec.hours.map(([days, who, hours]: any) => ({
+      started: jiraTime(days),
+      timeSpentSeconds: hours * 3600,
+      author: { displayName: who },
+    })),
+  }
+  return issue
+})
+const jira = await startFakeJira({ email: PAOLA.email, token: 'demo-token', projects: [AURORA], issues })
+let slowMs = 0
+const jiraDoor = createServer((req, res) => {
+  const target = new URL(req.url ?? '/', jira.server.origin)
+  setTimeout(() => {
+    const forward = request(target, { method: req.method, headers: { ...req.headers, host: target.host } }, (answer) => {
+      res.writeHead(answer.statusCode ?? 502, answer.headers)
+      answer.pipe(res)
+    })
+    forward.on('error', () => res.writeHead(502).end())
+    req.pipe(forward)
+  }, slowMs)
+}).listen(JIRA_PORT, '127.0.0.1')
+
+// --- fake Brainy and Galley with something of Aurora in them
+const brainy = await startFakeBrainy({ projects: ['Aurora', 'Borea'] })
+brainy.groups.add('Aurora')
+brainy.addMeeting(brainy.archiveId, {
+  title: 'Comitato guida di dicembre',
+  day: '2026-12-09',
+  time: '10:00',
+  minutes: 45,
+  project: 'Aurora',
+  people: 'Paola Verdi, Carla Bianchi',
+  summary: 'Boreale conferma il collaudo a Bari e chiede un referente unico.',
+  body: '# Comitato guida di dicembre\n\nBoreale Logistica conferma il collaudo a Bari dal 12 gennaio 2027.\nDecisione: il referente unico di Boreale è Carla Bianchi.\n',
+  transcript: '[00:02:10] Carla Bianchi: Confermiamo Bari dal 12 gennaio.\n[00:05:30] Paola Verdi: Ci serve un referente unico.\n',
+})
+brainy.addMeeting(brainy.archiveId, {
+  title: 'Allineamento con Borea',
+  day: '2026-12-08',
+  project: 'Borea',
+  summary: 'Di un altro progetto: non deve entrare in Aurora.',
+  body: '# Allineamento con Borea\n\nNulla che riguardi Aurora.\n',
+})
+const galley = await startFakeGalley({ collection: 'Aurora' })
+galley.put({
+  path: 'Contratti/Capitolato tecnico Aurora.pdf',
+  kind: 'pdf',
+  pages: [
+    { page: 1, text: 'Capitolato tecnico della piattaforma Aurora per Boreale Logistica.' },
+    { page: 2, text: 'I lettori di codici a barre devono leggere il formato GS1-128 a due metri.' },
+  ],
+})
+galley.put({
+  path: 'Verbali/Verbale di collaudo.docx',
+  kind: 'docx',
+  pages: [{ page: null, text: 'Il collaudo richiede due operatori di magazzino per tre giorni.' }],
+})
+
+// --- the processes
+const shared = {
+  PATH: process.env.PATH,
+  HOME: process.env.HOME,
+  OCTO_DATABASE_URL: database.url,
+  OCTO_DATA_FOLDER: dataFolder,
+  OCTO_MASTER_KEY: randomBytes(32).toString('base64'),
+  OCTO_BRAINY_URL: brainy.url,
+  OCTO_GALLEY_URL: galley.url,
+  OCTO_PUBLIC_URL: origin,
+  OCTO_DEV_JIRA_URL: `http://127.0.0.1:${JIRA_PORT}`,
+  OCTO_LLM_BASE_URL: `http://127.0.0.1:${PROVIDER_PORT}/v1`,
+  OCTO_LLM_MONTHLY_CAP_USD: '20',
+  OCTO_ENGINE_ADMINS: PAOLA.id,
+  OCTO_READINGS_CRON: '0 0 1 1 *',
+}
+const started = (entry: string, env: Record<string, string | undefined>): ChildProcess =>
+  spawn(process.execPath, [entry], { env: { ...shared, ...env }, stdio: ['ignore', 'inherit', 'inherit'] })
+const provider = started(join(HERE, 'provider.ts'), { SIM_PORT: String(PROVIDER_PORT), OCTO_SIM_DELAY_MS: '1500' })
+const server = started(at('apps/server/src/main.ts'), {
+  OCTO_ENTRA_AUTHORITY: entra.authority,
+  OCTO_ENTRA_TENANT_ID: TENANT,
+  OCTO_API_AUDIENCE: API.audience,
+  OCTO_WEB_CLIENT_ID: WEB_CLIENT,
+  OCTO_WEB_API_SCOPE: API.scope,
+  OCTO_WEB_FOLDER: at('apps/web/dist'),
+  OCTO_PUBLISHER_KEY: KEY,
+  OCTO_HOST: '127.0.0.1',
+  OCTO_PORT: String(PORT),
+  OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
+})
+const worker = started(at('apps/server/src/worker.ts'), {})
+const processes = [provider, server, worker]
+
+const remoteReader = (period: string): string => {
+  const run = spawnSync(process.execPath, [at('apps/server/src/remote.ts'), period], {
+    env: {
+      PATH: process.env.PATH,
+      OCTO_SERVER_URL: `http://127.0.0.1:${PORT}`,
+      OCTO_PUBLISHER_KEY: KEY,
+      OCTO_DWSI_HOST: WAREHOUSE,
+      OCTO_DWSI_PORT: String(dwsi.port),
+      OCTO_DWSI_DATABASE: dwsi.database,
+      OCTO_DWSI_USER: dwsi.reader.user,
+      OCTO_DWSI_PASSWORD: dwsi.reader.password,
+      OCTO_DWSI_TLS: 'plaintext',
+      OCTO_DWSI_SINCE: '2026-01-01',
+      OCTO_DWSI_ALLOW_LOOPBACK: 'true',
+    },
+    encoding: 'utf8',
+  })
+  return `${run.stdout}${run.stderr}`.trim()
+}
+
+// --- a door for who runs the trial: slow Jira down, publish a period, act as another person
+const control = createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', 'http://x')
+  const say = (text: string) => res.writeHead(200, { 'content-type': 'text/plain' }).end(`${text}\n`)
+  if (url.pathname === '/slow') {
+    slowMs = Number(url.searchParams.get('ms') ?? 0)
+    return say(`jira answers after ${slowMs} ms`)
+  }
+  if (url.pathname === '/publish') return say(remoteReader(url.searchParams.get('period') ?? '2026-11'))
+  if (url.pathname === '/as') {
+    const email = url.searchParams.get('email') ?? DARIO.email
+    const body = url.searchParams.get('body')
+    const answer = await fetch(`${origin}/api/${url.searchParams.get('path')}`, {
+      method: url.searchParams.get('method') ?? 'GET',
+      headers: {
+        authorization: `Bearer ${entra.accessTokenOf(email)}`,
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body ? { body } : {}),
+    })
+    return say(`${answer.status} ${await answer.text()}`)
+  }
+  if (url.pathname === '/calls')
+    return say(JSON.stringify({ brainy: brainy.calls.map((c: any) => c.tool), galley: galley.calls.map((c: any) => c.tool) }))
+  say('slow?ms= | publish?period= | as?email=&method=&path=&body= | calls')
+}).listen(CONTROL_PORT, '127.0.0.1')
+
+let closing = false
+async function close(code: number): Promise<never> {
+  closing = true
+  for (const child of processes) child.kill('SIGTERM')
+  control.close()
+  jiraDoor.close()
+  jira.server.close()
+  await Promise.allSettled([brainy.close(), galley.close(), entra.close(), dwsi.drop()])
+  await database.drop().catch(() => undefined)
+  process.exit(code)
+}
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void close(0))
+for (const child of processes)
+  child.on('exit', (code) => {
+    if (!closing) {
+      console.error(`a process of the stage stopped (exit ${code})`)
+      void close(1)
+    }
+  })
+const deadline = Date.now() + 30_000
+while (!(await fetch(`${origin}/health`).then((r) => r.ok, () => false))) {
+  if (Date.now() > deadline) await close(1)
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
+console.log(`STAGE READY ${origin} control http://127.0.0.1:${CONTROL_PORT}`)

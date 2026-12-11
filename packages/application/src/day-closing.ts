@@ -8,6 +8,7 @@ import {
   type MEETING_TEXT_FILES,
   type ModelSettings,
   meetingEnd,
+  meetingReadKey,
   type OpenPointRegister,
   type Project,
   type ProposedPoint,
@@ -68,7 +69,6 @@ export const MAX_MEETINGS_PER_CLOSING = 8
 /** The files of a meeting Claude is given, the shortest first: the transcript is the last resort. */
 export const MEETING_FILES_TO_READ = [
   'report.md',
-  'notes.md',
   'transcript.md',
 ] as const satisfies ReadonlyArray<(typeof MEETING_TEXT_FILES)[number]>
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -83,7 +83,9 @@ export function createDayClosing(deps: DayClosingDeps): DayClosing {
     const read = new Set(register.readMeetings)
     const recorded = await deps.meetings.imported(project)
     const unread = recorded
-      .filter((meeting) => Date.parse(meeting.started) >= since && !read.has(meeting.id))
+      .filter(
+        (meeting) => Date.parse(meeting.started) >= since && !read.has(meetingReadKey(meeting)),
+      )
       .sort((a, b) => a.started.localeCompare(b.started))
       .slice(-MAX_MEETINGS_PER_CLOSING)
     return { recorded, unread }
@@ -186,7 +188,7 @@ export function createDayClosing(deps: DayClosingDeps): DayClosing {
         day: romeDateString(now),
         at: now.toISOString(),
         model,
-        read: unread.map((meeting) => meeting.id),
+        read: unread.map(meetingReadKey),
         verdicts,
         points,
       })

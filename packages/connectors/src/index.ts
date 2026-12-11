@@ -15,6 +15,7 @@ export type {
   AdoTrackerItem,
   AdoTrackerSnapshot,
 } from './ado/tracker.ts'
+export * from './brainy/brainy.ts'
 export {
   type ConfluenceConfig,
   type ConfluenceEndpoint,
@@ -45,6 +46,7 @@ export {
 } from './errors.ts'
 export * from './folder/sync-file.ts'
 export * from './folder/sync-folder.ts'
+export * from './galley/galley.ts'
 export { type JiraConfig, type JiraEndpoint, jiraRules } from './jira/config.ts'
 export {
   createJiraConnector,
@@ -54,6 +56,19 @@ export {
 } from './jira/connector.ts'
 export type { JiraTrackerItem, JiraTrackerSnapshot } from './jira/tracker.ts'
 export type { JiraWorklog, WorklogPeriod } from './jira/worklogs.ts'
+export {
+  createLink,
+  type Link,
+  type LinkOptions,
+  type LinkState,
+  type LinkStore,
+} from './mcp/link.ts'
+export {
+  createMcpSession,
+  type McpSession,
+  type McpSessionOptions,
+  McpToolError,
+} from './mcp/session.ts'
 export {
   createNetGuard,
   type NetGuard,

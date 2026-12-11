@@ -21,6 +21,7 @@ Data: 15/11/2026. Documento di progetto: nessun file dell'app è stato modificat
 - *Quando si fa*: **con il server previsto dopo T0**, non prima. Una delega che si revoca ha bisogno di un posto che entrambi i computer leggano e di cui si fidino, e Octo oggi non ce l'ha.
 - *Fino ad allora*: chi sostituisce un collega non legge i dati NetSuite di quella commessa, a meno che in NetSuite non cambi il project manager. Il resto del progetto (posta, documenti, Jira, Confluence, Azure DevOps) lo può seguire, con l'avviso.
 - *Da decidere con il server*: dove il PM vede e toglie le deleghe che ha dato, se il delegato vede chi gliel'ha data, che cosa resta sul computer del delegato dopo una revoca (i file già letti sono già nella sua cartella).
+- *Deciso il 21/11/2026* (`architettura-server.md` §4): le deleghe sono l'incremento A8. Per un progetto condiviso il desktop è un client e la cartella sta sul server, quindi dopo una revoca sul computer del delegato non resta nulla da cancellare: ogni lettura (ricerca, cronologia, bozze, citazioni, collegamenti diretti) ripassa dall'autorizzazione del server. Dove il PM vede e toglie le deleghe, e che cosa vede il delegato, si disegna in A8.
 
 ## 1. Che cosa c'è oggi (verificato nel codice)
 

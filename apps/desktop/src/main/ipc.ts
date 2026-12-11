@@ -15,9 +15,9 @@ import type {
   Feeding,
   Feeds,
   Forecasts,
+  HeldMeetings,
   Hours,
   KeepWork,
-  Meetings,
   Models,
   OpenPoints,
   ProjectGlossary,
@@ -27,6 +27,7 @@ import type {
   Risks,
   ScriptedDeliverables,
   Session,
+  Sharing,
   Sources,
   Team,
   Today,
@@ -62,12 +63,16 @@ import {
   templateFormatOf,
   WAREHOUSE_TLS_MODES,
 } from '@octo/domain'
+import { CHANNELS, DELIVERABLE_INPUT_LIMIT, type Result, UNEXPECTED_ERROR } from '@octo/ui/api'
 import { type BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { z } from 'zod'
-import { CHANNELS, DELIVERABLE_INPUT_LIMIT, type Result, UNEXPECTED_ERROR } from '../shared/api.ts'
+import type { DesktopServerBridge } from './server-bridge.ts'
+import { fileToOpen } from './source-file.ts'
 
 export type IpcDeps = {
   window: BrowserWindow
+  sharing: Sharing
+  server: DesktopServerBridge
   agent: AgentRunner
   projects: Projects
   questions: QuestionLog
@@ -78,7 +83,7 @@ export type IpcDeps = {
   scripted: ScriptedDeliverables
   tickets: AlignmentTickets
   sources: Sources
-  meetings: Meetings
+  meetings: HeldMeetings
   documents: Documents
   feeds: Feeds
   feeding: Feeding
@@ -98,7 +103,6 @@ export type IpcDeps = {
   kindTemplateDialogTitle: string
   deckModelDialogTitle: string
   newProjectDialogTitle: string
-  meetingsDialogTitle: string
   backups: Backups
   models: Models
   preferences: AppPreferences
@@ -181,20 +185,8 @@ const mailConfig = z.object({
 })
 const mailSaveInput = byProject.extend({ config: mailConfig.nullable() })
 const mailPreviewInput = byProject.extend({ config: mailConfig })
-const MAX_PATH_LENGTH = 4000
-const meetingsSaveInput = byProject.extend({
-  config: z
-    .object({
-      root: z.string().max(MAX_PATH_LENGTH),
-      since: z.string().max(MAX_RULE_LENGTH).nullable(),
-    })
-    .nullable(),
-})
 const meetingAssignInput = byProject.extend({ meetingId: z.string().min(1).max(MAX_RULE_LENGTH) })
 const meetingPlaceInput = meetingAssignInput.extend({ place: z.enum(['project', 'other']) })
-const meetingMoveInput = meetingAssignInput.extend({
-  targetProjectId: z.string().min(1).max(MAX_RULE_LENGTH).nullable(),
-})
 
 const MAX_SECRET_LENGTH = 4000
 const rule = z.string().max(MAX_RULE_LENGTH)
@@ -439,6 +431,14 @@ const riskUpdateInput = byProject.extend({
     severity: z.enum(IMPORTANCES).nullable().optional(),
   }),
 })
+
+const MAX_CODES = 50
+const sharingShareInput = byProject.extend({ codes: z.array(rule).max(MAX_CODES) })
+const sharingMailInput = byProject.extend({ path: z.string().min(1).max(MAX_QUESTION_LENGTH) })
+const MAX_SERVER_PATH = 2000
+const serverPath = z.string().min(1).max(MAX_SERVER_PATH)
+const serverCallInput = z.object({ method: rule, path: serverPath, body: z.unknown().optional() })
+const serverStreamInput = z.object({ id, path: serverPath })
 
 /**
  * Every request from the interface is validated here, and every failure leaves as a code. But for
@@ -832,9 +832,37 @@ export function registerIpc(deps: IpcDeps): void {
     deps.sources.mail(await deps.projects.get(projectId)),
   )
 
-  /** What is linked changed: every part of the page that shows it reads it again. */
-  const sourcesChanged = (projectId: string) =>
+  /**
+   * What is linked changed: every part of the page that shows it reads it again, and a project
+   * that is shared publishes what the reading brought.
+   */
+  const sourcesChanged = (projectId: string) => {
     deps.window.webContents.send(CHANNELS.sourcesChanged, projectId)
+    void deps.projects
+      .get(projectId)
+      .then((project) => deps.sharing.publish(project))
+      .catch((error: unknown) => console.error('[octo] publishing to the server failed', error))
+  }
+
+  handle(CHANNELS.sharingView, byProject, async ({ projectId }) =>
+    deps.sharing.view(await deps.projects.get(projectId)),
+  )
+  handle(CHANNELS.sharingShare, sharingShareInput, async ({ projectId, codes }) =>
+    deps.sharing.share(await deps.projects.get(projectId), codes),
+  )
+  handle(CHANNELS.sharingMail, sharingMailInput, async ({ projectId, path }) =>
+    deps.sharing.shareMail(await deps.projects.get(projectId), path),
+  )
+  // Asked when the window opens, before anybody is in: where the server is is no secret.
+  open(CHANNELS.serverOrigin, none, () => deps.server.origin())
+  handle(CHANNELS.serverCall, serverCallInput, ({ method, path, body }) =>
+    deps.server.call(method, path, body),
+  )
+  handle(CHANNELS.serverStream, serverStreamInput, ({ id: stream, path }) =>
+    deps.server.stream(path, (text) =>
+      deps.window.webContents.send(CHANNELS.serverChunk, stream, text),
+    ),
+  )
 
   handle(CHANNELS.mailSave, mailSaveInput, async ({ projectId, config }) => {
     const view = await deps.sources.saveMail(await deps.projects.get(projectId), config)
@@ -854,25 +882,6 @@ export function registerIpc(deps: IpcDeps): void {
     deps.meetings.view(await deps.projects.get(projectId)),
   )
 
-  handle(CHANNELS.meetingsSave, meetingsSaveInput, async ({ projectId, config }) => {
-    const view = await deps.meetings.save(await deps.projects.get(projectId), config)
-    sourcesChanged(projectId)
-    return view
-  })
-
-  handle(CHANNELS.meetingsSync, byProject, async ({ projectId }) =>
-    deps.meetings.sync(await deps.projects.get(projectId)),
-  )
-
-  // Verbale exports wherever its user chose: the folder is picked on the whole computer.
-  handle(CHANNELS.meetingsChooseRoot, none, async () => {
-    const choice = await dialog.showOpenDialog(deps.window, {
-      title: deps.meetingsDialogTitle,
-      properties: ['openDirectory'],
-    })
-    return choice.canceled ? null : (choice.filePaths[0] ?? null)
-  })
-
   handle(CHANNELS.meetingsImported, byProject, async ({ projectId }) =>
     deps.meetings.imported(await deps.projects.get(projectId)),
   )
@@ -881,18 +890,6 @@ export function registerIpc(deps: IpcDeps): void {
     const view = await deps.today.placeMeeting(await deps.projects.get(projectId), meetingId, place)
     sourcesChanged(projectId)
     return view
-  })
-
-  handle(CHANNELS.meetingsDestinations, byProject, async ({ projectId }) =>
-    deps.meetings.destinations(await deps.projects.get(projectId)),
-  )
-
-  handle(CHANNELS.meetingsMove, meetingMoveInput, async (input) => {
-    const project = await deps.projects.get(input.projectId)
-    await deps.meetings.move(project, input.meetingId, input.targetProjectId)
-    sourcesChanged(input.projectId)
-    if (input.targetProjectId !== null) sourcesChanged(input.targetProjectId)
-    return deps.meetings.imported(project)
   })
 
   handle(CHANNELS.feedingStatus, byProject, async ({ projectId }) =>
@@ -1203,8 +1200,9 @@ export function registerIpc(deps: IpcDeps): void {
     const found = await deps.evidence.read(project.folder, path)
     if (found.kind !== 'found') return null
     // The file is judged and opened by where it really is: a link named as a document that leads
-    // to a script or a program of a shared folder is never run from a click on a source.
-    const file = await realpath(resolve(project.folder, path))
+    // to a script or a program of a shared folder is never run from a click on a source. A text
+    // extracted from a document opens as the document, when the project still has it.
+    const file = await fileToOpen(project.folder, path)
     if (opensAsDocument(file)) await shell.openPath(file)
     else shell.showItemInFolder(file)
     return null

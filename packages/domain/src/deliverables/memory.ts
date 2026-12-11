@@ -1,4 +1,4 @@
-import type { CheckedCitation } from '../answer.ts'
+import { type CheckedCitation, citedSource } from '../answer.ts'
 import { OCTO_FOLDER } from '../extracted-document.ts'
 
 /**
@@ -26,9 +26,9 @@ export function memoryPageMarkdown(
   citations: readonly CheckedCitation[],
   approvedAt: string,
 ): string {
-  const paths = [...new Set(citations.map((citation) => citation.path))].sort()
+  const paths = [...new Set(citations.map(citedSource))].sort()
   const unverified = new Set(
-    citations.filter((citation) => citation.status !== 'verified').map((citation) => citation.path),
+    citations.filter((citation) => citation.status !== 'verified').map(citedSource),
   )
   const sources =
     paths.length === 0

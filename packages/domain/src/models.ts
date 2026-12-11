@@ -25,3 +25,10 @@ export function cleanModelSettings(settings: Partial<Record<ModelTask, unknown>>
     review: choiceOf(settings.review),
   }
 }
+
+/**
+ * On the server the model is reached through an OpenAI-compatible API: a task asks a tier, never
+ * a model. `strong` with no model of its own is `standard`.
+ */
+export const MODEL_TIERS = ['standard', 'strong'] as const
+export type ModelTier = (typeof MODEL_TIERS)[number]

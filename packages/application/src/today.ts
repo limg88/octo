@@ -119,8 +119,8 @@ export type TodayDeps = {
   deliverables: Pick<Deliverables, 'list'>
   sources: Pick<Sources, 'mail'>
   feeds: Pick<Feeds, 'view'>
-  /** With the meetings, those recorded that no project could be told for wait on the page. */
-  meetings?: Pick<Meetings, 'view' | 'unassigned' | 'imported' | 'assign'>
+  /** The meetings the project holds: what was recorded of the day. */
+  meetings?: Pick<Meetings, 'view' | 'imported'>
   /** With who reads the meetings, Claude adds to each card of the day what to bring. */
   reader?: Pick<MeetingReader, 'prep'>
   team: Pick<Team, 'get'>
@@ -129,6 +129,11 @@ export type TodayDeps = {
   points?: Pick<OpenPoints, 'settle'>
   /** With the closing of the day, the recorded meetings close points and open new ones. */
   closing?: DayClosing
+  /**
+   * The mails of some months (`YYYY-MM`) where the project keeps them outside its folder: on a
+   * server, in the database. Absent: they are the files of the folder the mail is written to.
+   */
+  mails?: (project: Project, months: string[]) => Promise<StoredMail[]>
   files: Pick<ProjectFiles, 'under' | 'readText'>
   store: TodayStore
   judge: TodayJudge
@@ -198,18 +203,15 @@ export type TodayView = {
   addedAddresses: string[]
 }
 
-/** A meeting left out of the page: of the calendar or recorded, with what Claude said of it. */
+/** A meeting of the calendar left out of the page, with what Claude said of it. */
 export type MeetingAside = {
   id: string
   title: string
   start: string
-  recorded: boolean
   /** What Claude said when it was asked, with the sentence it stands on; null when not asked. */
   said: Pick<MeetingChoice, 'place' | 'reason'> | null
   /** True when others take part and nobody of the team: Octo says it, Claude is not asked. */
   outside: boolean
-  /** The other project its people point to, when one stands out. */
-  elsewhere: string | null
 }
 
 /** The meetings the PM prepares: those of today, and those of the next working day. */
@@ -284,7 +286,7 @@ const TREND_WEEKS = 8
 /** The signals of a project shown in the page of all the projects. */
 export const OVERVIEW_ITEMS = 3
 /** The meetings as the page of the day names their source. */
-export const MEETINGS_SOURCE = 'Riunioni (Verbale)'
+export const MEETINGS_SOURCE = 'Riunioni (Brainy)'
 /** The last recording of the series of a meeting, with its files that are there. */
 type LastFiles = (StoredMeeting & { files: string[] }) | null
 const NOTHING = (): void => {}
@@ -331,6 +333,25 @@ async function attempt<T>(compute: () => Promise<T[]>, onUnread: () => void): Pr
 }
 
 /** What a project shows in brief: what comes first now, then the page in its order. */
+/** The row of the overview of all the projects for one project and its page of the day. */
+export function overviewOf(project: Project, page: TodayView): ProjectOverview {
+  const counts = Object.fromEntries(TODAY_BANDS.map((band) => [band, 0])) as Record<
+    TodayBand,
+    number
+  >
+  for (const item of page.items) counts[item.band] += 1
+  return { project, counts, first: firstOf(page), evaluatedAt: page.evaluation.at, failed: false }
+}
+
+/** The row of a project whose page of the day could not be computed at all. */
+export function failedOverviewOf(project: Project): ProjectOverview {
+  const counts = Object.fromEntries(TODAY_BANDS.map((band) => [band, 0])) as Record<
+    TodayBand,
+    number
+  >
+  return { project, counts, first: [], evaluatedAt: null, failed: true }
+}
+
 function firstOf(page: TodayView): TodayItem[] {
   const first = page.now.map((entry) => entry.item)
   const keys = new Set(first.map((item) => item.key))
@@ -357,11 +378,11 @@ export function createToday(deps: TodayDeps): Today {
     return found
   }
 
-  /** The mail of the project of this month and of the one before: older mail waits for nobody. */
-  async function recentMail(project: Project, today: string): Promise<StoredMail[]> {
+  /** The mails of some months, from where they are kept if the project has such a place, else from its folder. */
+  async function mailsOf(project: Project, months: string[]): Promise<StoredMail[]> {
+    if (deps.mails) return deps.mails(project, months)
     const folder = (await deps.sources.mail(project)).config?.targetFolder
     if (!folder) return []
-    const months = [previousMonth(today), monthOf(today)]
     const mails: StoredMail[] = []
     for (const month of months) {
       for (const path of await deps.files.under(project.folder, `${folder}/${month}`)) {
@@ -373,24 +394,22 @@ export function createToday(deps: TodayDeps): Today {
     return mails
   }
 
+  /** The mail of the project of this month and of the one before: older mail waits for nobody. */
+  const recentMail = (project: Project, today: string): Promise<StoredMail[]> =>
+    mailsOf(project, [previousMonth(today), monthOf(today)])
+
   /**
    * The invitations older than the mail that can still wait for somebody: a meeting that repeats
    * is invited once, months before the day it is held.
    */
   async function olderInvites(project: Project, today: string): Promise<StoredMail[]> {
-    const folder = (await deps.sources.mail(project)).config?.targetFolder
-    if (!folder) return []
-    const invites: StoredMail[] = []
+    const months: string[] = []
     let month = previousMonth(today)
     for (let back = 2; back <= INVITE_MONTHS; back += 1) {
       month = previousMonth(`${month}-01`)
-      for (const path of await deps.files.under(project.folder, `${folder}/${month}`)) {
-        const content = await deps.files.readText(project.folder, path)
-        const mail = content === null ? null : parseMailDocument(path, content)
-        if (mail?.meeting) invites.push(mail)
-      }
+      months.push(month)
     }
-    return invites
+    return (await mailsOf(project, months)).filter((mail) => mail.meeting)
   }
 
   /** The files of a recorded meeting that are there, the shortest first. */
@@ -470,12 +489,8 @@ export function createToday(deps: TodayDeps): Today {
       today: ofProject(invited.today),
       next: { day: nextDay, meetings: ofProject(invited.next) },
     }
-    const recordedAside = await attempt(
-      async () => (await deps.meetings?.unassigned(project)) ?? [],
-      NOTHING,
-    )
-    const toAssign: MeetingAside[] = [
-      ...[...invited.today, ...invited.next].flatMap((meeting): MeetingAside[] => {
+    const toAssign: MeetingAside[] = [...invited.today, ...invited.next].flatMap(
+      (meeting): MeetingAside[] => {
         const { place, why, reason } = placed(meeting)
         // What the PM said is not of the project is not asked again.
         if (place === 'project' || why === 'pm') return []
@@ -484,35 +499,17 @@ export function createToday(deps: TodayDeps): Today {
             id: asideId(meeting),
             title: meeting.subject,
             start: meeting.start,
-            recorded: false,
             said: why === 'claude' ? { place, reason } : null,
             outside: why === 'outside',
-            elsewhere: null,
           },
         ]
-      }),
-      ...recordedAside.flatMap((meeting): MeetingAside[] => {
-        const choice = said[meeting.id]
-        if (choice?.by === 'pm') return []
-        return [
-          {
-            id: meeting.id,
-            title: meeting.title,
-            start: meeting.started,
-            recorded: true,
-            said: choice ? { place: choice.place, reason: choice.reason } : null,
-            outside: meeting.outside,
-            elsewhere: meeting.elsewhere,
-          },
-        ]
-      }),
-    ]
-    const asideParticipants = new Map<string, readonly string[]>([
-      ...[...invited.today, ...invited.next].map(
+      },
+    )
+    const asideParticipants = new Map<string, readonly string[]>(
+      [...invited.today, ...invited.next].map(
         (meeting) => [asideId(meeting), meeting.attendees] as const,
       ),
-      ...recordedAside.map((meeting) => [meeting.id, meeting.participants] as const),
-    ])
+    )
     const sprint = await deps.sprint(project).catch((error: unknown) => {
       if (!isDomainError(error)) throw error
       return ''
@@ -523,17 +520,21 @@ export function createToday(deps: TodayDeps): Today {
     const lastDay = sprintEnd(sprint, team)
 
     const openRisks: Risk[] = []
+    /** The sources the tracker of the project was read from, by the name they have here. */
+    const readAsTracker = new Set<string>()
+    const fromTracker = attempt(async () => {
+      const { settings: dashboard, view } = await tracker(project, now)
+      freshness.push({ source: trackerSourceName(view.tracker), readAt: view.exportedAt })
+      if (view.tracker && view.exportedAt !== null) readAsTracker.add(feedLabel(view.tracker))
+      return [
+        ...trackerAgeItems(view.exportedAt, view.age, now),
+        ...bugItems(view.bugs.open, dashboard.stuckDays, view.exportedAt),
+        ...requirementItems(view.requirements, view.exportedAt, sprintEnding),
+      ]
+    }, unread(TRACKER_KINDS))
     const groups = await Promise.all([
-      Promise.resolve(sourceItems(sources, now)),
-      attempt(async () => {
-        const { settings: dashboard, view } = await tracker(project, now)
-        freshness.push({ source: trackerSourceName(view.tracker), readAt: view.exportedAt })
-        return [
-          ...trackerAgeItems(view.exportedAt, view.age, now),
-          ...bugItems(view.bugs.open, dashboard.stuckDays, view.exportedAt),
-          ...requirementItems(view.requirements, view.exportedAt, sprintEnding),
-        ]
-      }, unread(TRACKER_KINDS)),
+      fromTracker.then(() => sourceItems(sources, now, readAsTracker)),
+      fromTracker,
       attempt(async () => {
         const view = await deps.hours.view(project, monthPeriod(lastMonth))
         return hoursItems(lastMonth, view.reconciliation, today)
@@ -633,7 +634,10 @@ export function createToday(deps: TodayDeps): Today {
       },
       openRisks,
       sprintEnd: lastDay !== null && lastDay > today ? lastDay : null,
-      freshness,
+      // A source the tracker was read from is not shown as never read: that reading stands for it.
+      freshness: freshness.filter(
+        (entry) => entry.readAt !== null || !readAsTracker.has(entry.source),
+      ),
       own,
     }
   }
@@ -931,9 +935,6 @@ export function createToday(deps: TodayDeps): Today {
         by: 'claude',
         reason: verdict.reason,
       })
-      if (meeting.recorded && verdict.place === 'project') {
-        await deps.meetings?.assign(project, meeting.id)
-      }
     }
     const settings = await deps.store.load(project.folder)
     await deps.store.save(project.folder, { ...settings, meetings: choices })
@@ -946,11 +947,6 @@ export function createToday(deps: TodayDeps): Today {
       const computed = await compute(project)
       const meeting = computed.toAssign.find((candidate) => candidate.id === id)
       if (!meeting) throw new DomainError('meeting_not_found', id)
-      // A recording of the project is taken in; one that is not is only no longer asked about.
-      if (meeting.recorded && place === 'project') {
-        await deps.meetings?.assign(project, id)
-        return view(project)
-      }
       const meetings = withMeetingChoice(computed.settings.meetings ?? {}, id, {
         place,
         by: 'pm',
@@ -1114,23 +1110,11 @@ export function createToday(deps: TodayDeps): Today {
     async overview(projects) {
       const rows: ProjectOverview[] = []
       for (const project of projects) {
-        const counts = Object.fromEntries(TODAY_BANDS.map((band) => [band, 0])) as Record<
-          TodayBand,
-          number
-        >
         try {
-          const page = await view(project)
-          for (const item of page.items) counts[item.band] += 1
-          rows.push({
-            project,
-            counts,
-            first: firstOf(page),
-            evaluatedAt: page.evaluation.at,
-            failed: false,
-          })
+          rows.push(overviewOf(project, await view(project)))
         } catch (error) {
           if (!isDomainError(error)) throw error
-          rows.push({ project, counts, first: [], evaluatedAt: null, failed: true })
+          rows.push(failedOverviewOf(project))
         }
       }
       return rows

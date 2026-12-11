@@ -1,0 +1,12 @@
+# The reverse proxy of deploy/compose.proxy.yml: TLS in front of the server of Octo, and nothing
+# else. The name and the certificate come from the environment (deploy/.env.example).
+{
+	admin off
+}
+
+{$OCTO_HOSTNAME} {
+	tls {$OCTO_TLS}
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy server:8080
+}

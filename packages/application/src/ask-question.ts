@@ -4,6 +4,7 @@ import {
   type CheckedAnswer,
   type ConversationTurn,
   checkAnswer,
+  citedPath,
   cleanQuestion,
   DomainError,
   type DomainErrorCode,
@@ -19,6 +20,7 @@ import {
 import type {
   AgentProgress,
   AgentRunner,
+  AgentUsage,
   Clock,
   EvidenceReader,
   IdGenerator,
@@ -52,6 +54,10 @@ export type AskQuestionInput = {
   conversationId?: string | null
   /** True to let the agent run calculations inside its fence, writing in a work folder. */
   compute?: boolean
+  /** The id the question was already given by who queued it; without, a new one. */
+  id?: string
+  /** Told what the run used, once it has ended well. */
+  onUsage?: (usage: AgentUsage) => void
   onProgress?: (progress: AgentProgress) => void
   signal?: AbortSignal
 }
@@ -74,7 +80,7 @@ export function createAskQuestion(deps: AskQuestionDeps): AskQuestion {
     draft: DraftAnswer,
     workFiles: readonly string[] = [],
   ): Promise<CheckedAnswer> {
-    const cited = draft.citations.map((citation) => citation.path)
+    const cited = draft.citations.flatMap((citation) => citedPath(citation) ?? [])
     const computedFrom = (draft.tables ?? []).flatMap((table) => table.sources)
     const paths = [...new Set([...cited, ...computedFrom])]
     const entries = await Promise.all(
@@ -85,7 +91,7 @@ export function createAskQuestion(deps: AskQuestionDeps): AskQuestion {
         ],
       ),
     )
-    return checkAnswer(draft, new Map(entries), workFiles)
+    return checkAnswer(draft, new Map(entries), workFiles, draft.read ?? [])
   }
 
   async function outcome(
@@ -109,6 +115,7 @@ export function createAskQuestion(deps: AskQuestionDeps): AskQuestion {
         onModel: (used: string) => {
           model = used
         },
+        ...(input.onUsage ? { onUsage: input.onUsage } : {}),
         ...(input.onProgress ? { onProgress: input.onProgress } : {}),
         ...(input.signal ? { signal: input.signal } : {}),
       }
@@ -138,7 +145,7 @@ export function createAskQuestion(deps: AskQuestionDeps): AskQuestion {
   return async function askQuestion(input) {
     const question = cleanQuestion(input.question)
     const startedAt = deps.clock.now()
-    const id = deps.ids.next()
+    const id = input.id ?? deps.ids.next()
     const conversationId = input.conversationId ?? deps.ids.next()
     // A conversation just started has nothing before it: the history is not even read.
     const history = input.conversationId

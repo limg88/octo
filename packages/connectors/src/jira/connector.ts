@@ -17,9 +17,11 @@ import { inPool } from '../shared/pool.ts'
 import { bad, isRecord, uniquePeople } from '../shared/values.ts'
 import {
   apiUrl,
+  JIRA_ISSUE_KEY,
   type JiraConfig,
   type JiraEndpoint,
   jiraRules,
+  jiraStateRules,
   jiraWriteRules,
   parseJiraConfig,
   publicEndpoint,
@@ -201,6 +203,23 @@ export interface JiraConnector extends Connector<JiraConfig, JiraCursor> {
    * ever writes; it changes and deletes nothing. Gives the key of the new issue.
    */
   createIssue(ctx: ConnectorContext<JiraConfig>, issue: NewJiraIssue): Promise<string>
+  /** The rules of the client that changes the state of one issue: that issue, and nothing else. */
+  stateRules(config: JiraConfig, key: string): HttpRule[]
+  /** The state an issue is in, and the states it may go to with the step that leads to each. */
+  issueState(ctx: ConnectorContext<JiraConfig>, key: string): Promise<JiraIssueState>
+  /** Moves an issue by one of its steps, because the PM confirmed exactly this one. */
+  moveIssue(ctx: ConnectorContext<JiraConfig>, key: string, stepId: string): Promise<void>
+}
+
+/** Where an issue is and where it may go. */
+export type JiraIssueState = { state: string; steps: Array<{ id: string; to: string }> }
+
+const nameOf = (value: unknown): string | null =>
+  isRecord(value) && typeof value.name === 'string' ? value.name : null
+
+function checkedKey(key: string): string {
+  if (!JIRA_ISSUE_KEY.test(key)) throw new ConnectorError('source_not_found')
+  return key
 }
 
 /** An issue to create: where, of which type, and what it says. */
@@ -484,6 +503,40 @@ export function createJiraConnector(options: JiraConnectorOptions = {}): JiraCon
     parseCursor,
     rules: (config) => jiraRules(endpointOf(config)),
     writeRules: (config) => jiraWriteRules(endpointOf(config)),
+
+    stateRules: (config, key) => jiraStateRules(endpointOf(config), checkedKey(key)),
+
+    async issueState(ctx, key) {
+      const endpoint = endpointOf(ctx.config)
+      const issue = await getJson(
+        ctx,
+        apiUrl(endpoint, ['issue', checkedKey(key)], [['fields', 'status']]),
+      )
+      const state = isRecord(issue) && isRecord(issue.fields) ? nameOf(issue.fields.status) : null
+      const listed = await getJson(ctx, apiUrl(endpoint, ['issue', key, 'transitions']))
+      const steps =
+        isRecord(listed) && Array.isArray(listed.transitions) ? listed.transitions : null
+      if (state === null || steps === null) throw new ConnectorError('source_bad_response')
+      return {
+        state,
+        steps: steps.flatMap((step) => {
+          const to = isRecord(step) ? nameOf(step.to) : null
+          return isRecord(step) && typeof step.id === 'string' && to !== null
+            ? [{ id: step.id, to }]
+            : []
+        }),
+      }
+    },
+
+    async moveIssue(ctx, key, stepId) {
+      await sendJson(
+        ctx.http,
+        'POST',
+        apiUrl(endpointOf(ctx.config), ['issue', checkedKey(key), 'transitions']),
+        basicAuthorization(ctx.config.email, ctx.secret),
+        { transition: { id: stepId } },
+      )
+    },
 
     async createIssue(ctx, issue) {
       const text = issue.description.trim()

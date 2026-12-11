@@ -1,0 +1,175 @@
+# The server of Octo, its worker, their Postgres and the storage of the originals, as containers that run the same on any host.
+# Who installs does not call compose by hand: deploy/install.sh and deploy/octo.sh do, with the
+# values of deploy/.env.example in a file outside the repository (docs/installazione-server.md).
+# By hand, from the root of the repository:
+#   docker compose --env-file <file> -f deploy/compose.yml up -d --build --wait
+# TLS is not here: deploy/compose.proxy.yml adds a reverse proxy, or the host puts its own in
+# front of the published port.
+name: octo
+
+# The logs stay on the host, turned over before they fill its disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: ${OCTO_LOG_MAX_SIZE:-20m}
+    max-file: '${OCTO_LOG_MAX_FILES:-5}'
+
+# What every container of Octo's own code runs with: no way to gain privileges, no capability,
+# a root that cannot be written. What they write is in their volumes and in /tmp.
+x-confined: &confined
+  restart: unless-stopped
+  logging: *logging
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+  tmpfs:
+    - /tmp
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: octo
+      POSTGRES_PASSWORD: ${OCTO_DB_PASSWORD:?set OCTO_DB_PASSWORD}
+      POSTGRES_DB: octo
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U octo -d octo']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    # What Postgres shares among its processes: the 64 MB of Docker are few for a sort.
+    shm_size: 256m
+    mem_limit: ${OCTO_DB_MEMORY:-2g}
+    stop_grace_period: 1m
+
+  # The originals of the projects (spreadsheets, attachments, documents as they arrived) in an
+  # S3-compatible storage: SeaweedFS, Apache-2.0. Reached only by the server and the worker, and
+  # only through its S3 gateway, which asks for the keys: its master, volume and filer listen
+  # inside the container alone, and its catalogs (Iceberg, Lance) are off.
+  objects:
+    image: chrislusf/seaweedfs:4.56
+    command: server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -metricsIp=127.0.0.1 -s3 -s3.port=8333 -s3.ip.bind=0.0.0.0 -s3.port.iceberg=0 -s3.port.lance=0
+    environment:
+      AWS_ACCESS_KEY_ID: ${OCTO_S3_ACCESS_KEY:-octo}
+      AWS_SECRET_ACCESS_KEY: ${OCTO_S3_SECRET_KEY:?set OCTO_S3_SECRET_KEY}
+    volumes:
+      - objects:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -s -o /dev/null http://127.0.0.1:8333/']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${OCTO_OBJECTS_MEMORY:-1g}
+
+  server:
+    <<: *confined
+    image: octo-server:${OCTO_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/server/Dockerfile
+    mem_limit: ${OCTO_SERVER_MEMORY:-1g}
+    pids_limit: 512
+    environment:
+      # The password travels inside an address: letters and digits only, or percent-encoded.
+      OCTO_DATABASE_URL: postgres://octo:${OCTO_DB_PASSWORD}@db:5432/octo
+      OCTO_S3_URL: http://objects:8333
+      OCTO_S3_ACCESS_KEY: ${OCTO_S3_ACCESS_KEY:-octo}
+      OCTO_S3_SECRET_KEY: ${OCTO_S3_SECRET_KEY}
+      OCTO_ENTRA_AUTHORITY: ${OCTO_ENTRA_AUTHORITY:?set OCTO_ENTRA_AUTHORITY}
+      OCTO_ENTRA_TENANT_ID: ${OCTO_ENTRA_TENANT_ID:?set OCTO_ENTRA_TENANT_ID}
+      OCTO_API_AUDIENCE: ${OCTO_API_AUDIENCE:?set OCTO_API_AUDIENCE}
+      OCTO_API_SCOPE: ${OCTO_API_SCOPE:-octo.access}
+      # Without these two the server answers the API and no browser can sign in.
+      OCTO_WEB_CLIENT_ID: ${OCTO_WEB_CLIENT_ID:-}
+      OCTO_WEB_API_SCOPE: ${OCTO_WEB_API_SCOPE:-}
+      # The same budget the worker counts with: the server refuses a question over the cap.
+      OCTO_LLM_MONTHLY_CAP_USD: ${OCTO_LLM_MONTHLY_CAP_USD:-}
+      OCTO_LLM_RESERVATION_USD: ${OCTO_LLM_RESERVATION_USD:-}
+      # The provider, asked here only for the models it serves, and who may choose among them on
+      # «Modello del server»: without the address and an admin the engine never has a model.
+      OCTO_LLM_BASE_URL: ${OCTO_LLM_BASE_URL:?set OCTO_LLM_BASE_URL}
+      OCTO_LLM_API_KEY: ${OCTO_LLM_API_KEY:-}
+      OCTO_LLM_OAUTH_TOKEN: ${OCTO_LLM_OAUTH_TOKEN:-}
+      OCTO_ENGINE_ADMINS: ${OCTO_ENGINE_ADMINS:-}
+      # The main key of the credentials of the sources: the server seals them, the worker opens
+      # them. Without it nobody can give a credential and no source is read.
+      OCTO_MASTER_KEY: ${OCTO_MASTER_KEY:-}
+      # Where Brainy and Galley are (their MCP endpoints) and the address of this server as a
+      # browser reaches it: a sign-in to them comes back there. Without them nothing is linked.
+      OCTO_BRAINY_URL: ${OCTO_BRAINY_URL:-}
+      OCTO_GALLEY_URL: ${OCTO_GALLEY_URL:-}
+      OCTO_PUBLIC_URL: ${OCTO_PUBLIC_URL:-}
+      OCTO_READINGS_CRON: ${OCTO_READINGS_CRON:-}
+      # The key of the remote reader of the company system; without it none publishes.
+      OCTO_PUBLISHER_KEY: ${OCTO_PUBLISHER_KEY:-}
+    volumes:
+      - data:/data
+    ports:
+      # On this computer only, unless the host says otherwise: the reverse proxy reaches it here.
+      - '${OCTO_PUBLISHED_ADDRESS:-127.0.0.1:8080}:8080'
+    extra_hosts:
+      # A gateway of the model that runs on the host itself is reached as host.docker.internal.
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      db:
+        condition: service_healthy
+      objects:
+        condition: service_healthy
+
+  # The only container that runs the model and reads the sources. It reaches the provider and the
+  # trackers of the projects, and nothing listens on it.
+  worker:
+    <<: *confined
+    image: octo-worker:${OCTO_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/server/Dockerfile
+      target: worker
+    mem_limit: ${OCTO_WORKER_MEMORY:-2g}
+    pids_limit: 512
+    # A run that is being answered is given the time to end before the container is stopped.
+    stop_grace_period: 1m
+    environment:
+      OCTO_DATABASE_URL: postgres://octo:${OCTO_DB_PASSWORD}@db:5432/octo
+      OCTO_S3_URL: http://objects:8333
+      OCTO_S3_ACCESS_KEY: ${OCTO_S3_ACCESS_KEY:-octo}
+      OCTO_S3_SECRET_KEY: ${OCTO_S3_SECRET_KEY}
+      OCTO_LLM_BASE_URL: ${OCTO_LLM_BASE_URL:?set OCTO_LLM_BASE_URL}
+      OCTO_LLM_API_KEY: ${OCTO_LLM_API_KEY:-}
+      OCTO_LLM_OAUTH_TOKEN: ${OCTO_LLM_OAUTH_TOKEN:-}
+      OCTO_LLM_MONTHLY_CAP_USD: ${OCTO_LLM_MONTHLY_CAP_USD:-}
+      OCTO_LLM_RESERVATION_USD: ${OCTO_LLM_RESERVATION_USD:-}
+      OCTO_RUN_CONCURRENCY: ${OCTO_RUN_CONCURRENCY:-}
+      OCTO_MASTER_KEY: ${OCTO_MASTER_KEY:-}
+      # Where Brainy and Galley are (their MCP endpoints) and the address of this server as a
+      # browser reaches it: a sign-in to them comes back there. Without them nothing is linked.
+      OCTO_BRAINY_URL: ${OCTO_BRAINY_URL:-}
+      OCTO_GALLEY_URL: ${OCTO_GALLEY_URL:-}
+      OCTO_PUBLIC_URL: ${OCTO_PUBLIC_URL:-}
+      OCTO_READINGS_CRON: ${OCTO_READINGS_CRON:-}
+    volumes:
+      - data:/data
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  db: {}
+  # The originals, by project, id and revision.
+  objects: {}
+  # The folders of the shared projects and what is of each person.
+  data: {}

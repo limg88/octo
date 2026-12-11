@@ -69,6 +69,10 @@ describe('files of a project to convert', () => {
     expect(await files.readText(folder, 'raw/assente.md')).toBeNull()
     expect(await files.under(folder, 'assente')).toEqual([])
   })
+
+  it('finds no file under a project whose folder is not there yet', async () => {
+    expect(await files.under(join(root, 'mai-scritto'), 'raw')).toEqual([])
+  })
 })
 
 describe('converting the documents of a project', () => {

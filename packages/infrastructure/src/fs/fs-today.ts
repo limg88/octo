@@ -189,6 +189,35 @@ const pointsSchema = z.object({
   closedBy: z.string().nullable().default(null),
 })
 
+/** The page of the day as it was kept; a page that cannot be read starts over. */
+export function todaySettingsOf(raw: unknown): TodaySettings {
+  const parsed = settingsSchema.safeParse(raw ?? {})
+  if (!parsed.success) return NO_TODAY_SETTINGS
+  return cleanTodaySettings({
+    ...parsed.data,
+    decisions: parsed.data.decisions.map((decision) => ({
+      ...decision,
+      kind: decision.kind as TodayKind,
+    })),
+    mutedKinds: parsed.data.mutedKinds as TodayKind[],
+    present: parsed.data.present.map((signal) => ({
+      ...signal,
+      kind: signal.kind as TodayKind,
+    })),
+    resolved: parsed.data.resolved.map((signal) => ({
+      ...signal,
+      kind: signal.kind as TodayKind,
+    })),
+    seen: parsed.data.seen.map((signal) => ({ ...signal, kind: signal.kind as TodayKind })),
+  })
+}
+
+/** What the model judged of the day, as it was kept; nothing where it cannot be read. */
+export function todayEvaluationOf(raw: unknown): TodayEvaluation {
+  const parsed = evaluationSchema.safeParse(raw ?? {})
+  return parsed.success ? parsed.data : NO_EVALUATION
+}
+
 /**
  * What one PM decided on the page of the day and what Claude judged for that PM: kept with the
  * app, by project. The page of the day is of who reads it; the folder of a project is of
@@ -203,33 +232,12 @@ export function createJsonTodayStore(dataFolder: string, projectOf: ProjectOfFol
   return {
     async load(projectFolder): Promise<TodaySettings> {
       // A file that cannot be read as settings loses nothing of the project: the page starts over.
-      const file = await settingsFile(projectFolder)
-      const parsed = settingsSchema.safeParse(await readJsonOr(file, {}))
-      if (!parsed.success) return NO_TODAY_SETTINGS
-      return cleanTodaySettings({
-        ...parsed.data,
-        decisions: parsed.data.decisions.map((decision) => ({
-          ...decision,
-          kind: decision.kind as TodayKind,
-        })),
-        mutedKinds: parsed.data.mutedKinds as TodayKind[],
-        present: parsed.data.present.map((signal) => ({
-          ...signal,
-          kind: signal.kind as TodayKind,
-        })),
-        resolved: parsed.data.resolved.map((signal) => ({
-          ...signal,
-          kind: signal.kind as TodayKind,
-        })),
-        seen: parsed.data.seen.map((signal) => ({ ...signal, kind: signal.kind as TodayKind })),
-      })
+      return todaySettingsOf(await readJsonOr(await settingsFile(projectFolder), {}))
     },
     save: async (projectFolder, settings) =>
       writeJson(await settingsFile(projectFolder), settings, PRIVATE_FILE_MODE),
     async loadEvaluation(projectFolder): Promise<TodayEvaluation> {
-      const file = await evaluationFile(projectFolder)
-      const parsed = evaluationSchema.safeParse(await readJsonOr(file, {}))
-      return parsed.success ? parsed.data : NO_EVALUATION
+      return todayEvaluationOf(await readJsonOr(await evaluationFile(projectFolder), {}))
     },
     saveEvaluation: async (projectFolder, evaluation) =>
       writeJson(await evaluationFile(projectFolder), evaluation, PRIVATE_FILE_MODE),

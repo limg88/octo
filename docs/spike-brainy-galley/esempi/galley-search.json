@@ -1,0 +1,43 @@
+{
+  "_nota": "Risposte reali (2026-12-02), collection DEEM. search con limit 3, per_document 1; poi list_versions, list_changes senza cursore e get_digest. Persone, clienti e cifre sostituiti, testi accorciati con «…».",
+  "search": {
+    "query": "PI4 Activity Status open points next steps",
+    "answer": {
+      "search": "words and meaning",
+      "results": [
+        {
+          "chunkId": "01a2362f-fd84-…", "documentId": "01a2362d-46be-…", "collectionId": "01a2362b-…",
+          "title": "<TITOLO DEL MASTER>", "path": ".uploads/SAL Docs & Deliverables/PI4/DEEM PI4 - Activity Status.pptx",
+          "section": null, "pageFrom": 1, "pageTo": 2, "sheet": null, "timeFrom": null, "timeTo": null,
+          "text": "<CLIENTE> Digital Ecosystem\nDEEM — PI4\nActivity Status\nMarch 2026\n## PI4 Overview — Progress Status\nCurrent Sprint\n…",
+          "snippet": "<CLIENTE> Digital Ecosystem DEEM — PI4 Activity Status March 2026 PI4 Overview — Progress Status …",
+          "match": "meaning", "score": 0.0325,
+          "url": "https://galley.self-en.uk/documents/01a2362d-46be-…?page=1&q=…&qe=…"
+        },
+        {
+          "chunkId": "01a2364a-3cdb-…", "documentId": "01a2362e-2df4-…",
+          "title": "Partecipanti:", "path": ".uploads/SOW/PI4/DEEM PI4 - Verbale di Consegna_COMPILED.pdf",
+          "section": "VERBALE DI CONSEGNA", "pageFrom": 1, "pageTo": 2, "sheet": null,
+          "text": "## VERBALE DI CONSEGNA\n## Firme:\nSezione firme per le società coinvolte al verbale della consegna.\n- Per azienda <FORNITORE 1>:\n- Per azienda <CLIENTE>:",
+          "match": "both", "score": 0.0484,
+          "url": "https://galley.self-en.uk/documents/01a2362e-2df4-…?page=1&q=…"
+        },
+        {
+          "_altro": "docx: section null, pageFrom/pageTo null",
+          "documentId": "01a2362d-877c-…", "path": ".uploads/Other Documents/TEMPLATE VERBALE DI CONSEGNA.docx",
+          "section": null, "pageFrom": null, "pageTo": null, "sheet": null, "match": "both", "score": 0.0487
+        }
+      ]
+    }
+  },
+  "list_versions": {
+    "current": { "version": 1, "filename": "Deliverable PI4 - Sprint 19.pptx", "size": 17297377, "title": "<TITOLO DEL MASTER>", "pageCount": 4, "createdAt": "2026-12-02T09:54:26.738Z", "createdBy": "<PERSONA 1>" },
+    "versions": []
+  },
+  "list_changes_senza_cursore": { "changes": [], "cursor": "01a23714-69a4-…", "more": false, "reset": true },
+  "get_digest": {
+    "computedAt": "2026-12-02T14:06:56.358Z", "cursor": "01a23714-6999-…",
+    "prefixes": [ { "prefix": "", "digest": "f5cd9cbb37823ef4573e5b95bfe4e25b", "documents": 96, "bytes": 262507082 } ]
+  },
+  "get_document_vectors": { "pptx 4 diapositive": { "chunks": 1, "embedded": 1 }, "protection": null }
+}

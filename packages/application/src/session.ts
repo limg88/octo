@@ -1,5 +1,5 @@
 import { DomainError, type Identity, isDomainError, signInSetupOf } from '@octo/domain'
-import type { IdentityProvider, SecretVault, SignInSetupStore } from './ports.ts'
+import type { Clock, IdentityProvider, SecretVault, SignInSetupStore } from './ports.ts'
 
 export type SessionDeps = {
   provider: IdentityProvider
@@ -7,6 +7,8 @@ export type SessionDeps = {
   secrets: SecretVault
   /** With it, an Octo just installed can be told where its organization signs in. */
   setup?: SignInSetupStore
+  /** The clock a token for the server is aged by; the system's, unless a test says otherwise. */
+  clock?: Clock
 }
 
 /** What the interface is told about who is using Octo. */
@@ -37,13 +39,26 @@ export type Session = {
   /** Stops a sign-in that waits for the browser. */
   cancelSignIn(): void
   signOut(): Promise<SessionView>
+  /**
+   * A token for the server of Octo, renewed without asking when the one kept is old; null when
+   * nobody is signed in, the organization gave Octo no API, or the sign-in cannot be renewed.
+   */
+  serverToken(): Promise<string | null>
 }
 
 export const SESSION_SECRET_KEY = 'session/refresh-token'
+/** A token for the server is used this long before a new one is asked: well inside its life. */
+const SERVER_TOKEN_FRESH_MS = 10 * 60 * 1000
 
 export function createSession(deps: SessionDeps): Session {
   let identity: Identity | null = null
   let waiting: AbortController | null = null
+  /** The token for the server last given by the sign-in, and when. */
+  let forServer: { token: string; at: number } | null = null
+  const now = (): number => (deps.clock ?? { now: () => new Date() }).now().getTime()
+  const remember = (token: string | null): void => {
+    forServer = token === null ? null : { token, at: now() }
+  }
 
   /** The renewal of the kept sign-in while it goes: who asks meanwhile waits for its outcome. */
   let resuming: Promise<void> | null = null
@@ -82,6 +97,7 @@ export function createSession(deps: SessionDeps): Session {
         try {
           const signedIn = await deps.provider.renew(kept)
           identity = signedIn.identity
+          remember(signedIn.accessToken ?? null)
           await keep(signedIn.refreshToken ?? kept)
         } catch (error) {
           if (!isDomainError(error)) throw error
@@ -114,11 +130,28 @@ export function createSession(deps: SessionDeps): Session {
       try {
         const signedIn = await deps.provider.signIn(abort.signal)
         identity = signedIn.identity
+        remember(signedIn.accessToken ?? null)
         await keep(signedIn.refreshToken)
         return view()
       } finally {
         if (waiting === abort) waiting = null
       }
+    },
+
+    async serverToken() {
+      if (identity === null) return null
+      if (forServer !== null && now() - forServer.at < SERVER_TOKEN_FRESH_MS) return forServer.token
+      const kept = await deps.secrets.get(SESSION_SECRET_KEY).catch(() => null)
+      if (kept === null) return forServer?.token ?? null
+      try {
+        const renewed = await deps.provider.renew(kept)
+        remember(renewed.accessToken ?? null)
+        await keep(renewed.refreshToken ?? kept)
+      } catch (error) {
+        if (!isDomainError(error)) throw error
+        forServer = null
+      }
+      return forServer?.token ?? null
     },
 
     cancelSignIn() {
@@ -127,6 +160,7 @@ export function createSession(deps: SessionDeps): Session {
 
     async signOut() {
       identity = null
+      forServer = null
       await keep(null)
       return view()
     },
