@@ -44,6 +44,8 @@ type Props = {
 
 const text = messages.hours
 const NO_CANDIDATES: HoursCandidates = { timesheets: [], worklogs: [] }
+/** Room for a name and a surname on one line: with less, the table scrolls sideways. */
+const PERSON_WIDTH = '200px'
 
 const dayOf = (date: Date): string => date.toISOString().slice(0, 10)
 
@@ -473,6 +475,7 @@ function Comparison({
               {
                 key: 'person',
                 label: text.columnPerson,
+                width: PERSON_WIDTH,
                 cell: (row) => row.person,
                 sort: (row) => row.person,
                 text: (row) => row.person,

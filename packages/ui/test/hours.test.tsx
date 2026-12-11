@@ -140,6 +140,12 @@ describe('hours', () => {
     render(<HoursView api={api} project={project} now={now} />)
     expect(await screen.findByText('Bianchi Anna', { selector: 'td' })).toBeTruthy()
     expect(api.hoursView).toHaveBeenCalledWith('p-1', JUNE)
+    // Every column says its width: on a narrow page the table scrolls, and no name is broken.
+    const widths = [...document.querySelectorAll('table.data col')].map(
+      (col) => (col as HTMLElement).style.width,
+    )
+    expect(widths.length).toBeGreaterThan(0)
+    expect(widths.every((width) => width !== '')).toBe(true)
     expect(screen.getByText(text.tieOutOk('260'))).toBeTruthy()
     expect(screen.getByText(text.status.outlier)).toBeTruthy()
     expect(screen.getByText('12,5')).toBeTruthy()
