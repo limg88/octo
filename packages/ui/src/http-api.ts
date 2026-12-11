@@ -120,6 +120,7 @@ export type ServerApi = Pick<
   | 'feedingStatus'
   | 'fill'
   | 'readTrackerSnapshot'
+  | 'trackerReading'
   | 'readTrackerHours'
   | 'team'
   | 'saveTeam'
@@ -509,6 +510,12 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     // and who has a credential of their own for it may read it now.
     refreshTrackerSnapshot: (projectId) => call('POST', `${of(projectId)}/dashboard/refresh`),
     readTrackerSnapshot: (projectId) => call('POST', `${of(projectId)}/dashboard/readings`),
+    async trackerReading(projectId) {
+      const told = await get<{ reading: { by: string } | null }>(
+        `${of(projectId)}/dashboard/readings`,
+      )
+      return told.ok ? { ok: true, value: told.value.reading } : told
+    },
     readTrackerHours: (projectId, period) =>
       call('POST', `${of(projectId)}/hours/readings`, period),
     dashboardCandidates: async () => ({ ok: true, value: { exports: [], histories: [] } }),

@@ -49,7 +49,10 @@ type DashboardApi = Pick<
   | 'draftReminder'
   | 'onSourcesChanged'
   | 'feed'
+  | 'trackerReading'
 >
+
+const REREAD_MS = 3000
 
 type Props = {
   api: DashboardApi
@@ -67,6 +70,8 @@ type Props = {
   onFocus?: (focus: DashboardFocus) => void
   /** False while the page stays mounted out of sight: back in sight, it reads again. */
   active?: boolean
+  /** How often a reading somebody else started on the server is asked about, until it ends. */
+  rereadMs?: number
   /**
    * False for a shared project: the server keeps the reading, and where it is kept is not set
    * here. A reading is asked for only where the server takes it, with one's own credential.
@@ -95,6 +100,7 @@ export function DashboardView({
   focus: givenFocus,
   onFocus,
   active = true,
+  rereadMs = REREAD_MS,
 }: Props) {
   const [ownFocus, setOwnFocus] = useState<DashboardFocus>(NO_DASHBOARD_FOCUS)
   const focus = givenFocus ?? ownFocus
@@ -259,6 +265,42 @@ export function DashboardView({
   /** The reading was asked while no tracker is linked. */
   const [unlinked, setUnlinked] = useState(false)
 
+  /** The reading points the dashboard at the file it wrote: the settings are read again. */
+  async function showWhatWasRead() {
+    const saved = await api.dashboardSettings(project.id)
+    if (!saved.ok) return setError(saved.code)
+    setSettings(saved.value)
+    await loadView(shownRange.current)
+  }
+
+  // On a server one reading of a tracker runs at a time, whoever asks: who finds one running
+  // waits for it, since what it reads is for everybody.
+  const otherReading = servedFor(api, project.id, 'trackerReading') ? api.trackerReading : undefined
+  const [waited, setWaitingOther] = useState<{ by: string; projectId: string } | null>(null)
+  // A reading waited for on another project is not this page's to show.
+  const waitingOther = waited?.projectId === project.id ? waited : null
+  const waitsOther = waitingOther !== null
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what is asked again is of the page as it is when the reading ends.
+  useEffect(() => {
+    if (!waitsOther || !otherReading) return
+    const projectId = project.id
+    let current = true
+    const timer = setInterval(() => {
+      void otherReading(projectId).then((now) => {
+        if (!current || (now.ok && now.value !== null)) return
+        // Over, or nobody can say any more: either way the page shows what there is.
+        current = false
+        clearInterval(timer)
+        setWaitingOther(null)
+        void showWhatWasRead()
+      })
+    }, rereadMs)
+    return () => {
+      current = false
+      clearInterval(timer)
+    }
+  }, [waitsOther, otherReading, project.id, rereadMs])
+
   async function readTracker() {
     setReading(true)
     setError(null)
@@ -267,19 +309,19 @@ export function DashboardView({
     const result = await api.readTrackerSnapshot(project.id)
     setReading(false)
     if (!result.ok && result.code === 'source_not_configured') return setUnlinked(true)
+    if (!result.ok && result.code === 'source_busy' && otherReading) {
+      return setWaitingOther({ by: '', projectId: project.id })
+    }
     if (!result.ok) return setError(result.code)
     setRun(result.value)
-    // The reading points the dashboard at the file it wrote: the settings are read again.
-    const saved = await api.dashboardSettings(project.id)
-    if (!saved.ok) return setError(saved.code)
-    setSettings(saved.value)
-    await loadView(range)
+    await showWhatWasRead()
   }
 
   /** How the reading asked from Azure DevOps is going, or how it went. */
   const reader = (
     <>
       {reading && <Waiting>{text.readingTracker(trackerName)}</Waiting>}
+      {waitingOther && <Waiting>{text.otherReading(trackerName)}</Waiting>}
       {unlinked && <Unlinked text={text.trackerUnlinked} onOpenSources={onOpenSources} />}
       {run && (
         <p className="badge badge-ok">
@@ -293,7 +335,7 @@ export function DashboardView({
   const readButton = (main: boolean) => (
     <BusyButton
       {...(main ? { className: 'primary' } : {})}
-      busy={reading}
+      busy={reading || waitsOther}
       busyLabel={messages.wait.reading}
       onClick={() => void readTracker()}
     >

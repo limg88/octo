@@ -373,6 +373,11 @@ export type OctoApi = {
    * On the computer a failed writing is asked again from its form.
    */
   retryDeliverable?(projectId: string, deliverableId: string): Promise<Result<Deliverable>>
+  /**
+   * On a server: who is reading the tracker of the project now, whoever asked; null when nobody
+   * is. A page that found a reading running asks until it is over.
+   */
+  trackerReading?(projectId: string): Promise<Result<{ by: string } | null>>
   /** On a server: takes away a deliverable with no draft to keep, failed or still being written. */
   removeDeliverable?(projectId: string, deliverableId: string): Promise<Result<null>>
   /**

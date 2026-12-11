@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OctoApi, Result } from '../src/api.ts'
 import { DashboardView } from '../src/DashboardView.tsx'
 import { presetRange, wholeDays } from '../src/dashboard-range.ts'
-import { messages } from '../src/messages.ts'
+import { errorText, messages } from '../src/messages.ts'
 
 const project: Project = { id: 'p-1', name: 'Aurora', folder: '/progetti/Aurora', addedAt: '' }
 const NOW = new Date('2026-06-30T10:00:00.000Z')
@@ -269,6 +269,7 @@ type Api = Pick<
   | 'draftReminder'
   | 'onSourcesChanged'
   | 'feed'
+  | 'trackerReading'
 >
 
 function fakeApi(overrides: Partial<Api> = {}) {
@@ -444,6 +445,49 @@ describe('dashboard', () => {
     // Where the reading is kept stays the server's to say.
     fireEvent.click(screen.getByRole('button', { name: text.settings }))
     expect(screen.queryByLabelText(text.exportPath)).toBeNull()
+  })
+
+  it('waits for the reading somebody else started on the server, then shows what it read', async () => {
+    const reading = vi
+      .fn(async () => ok<{ by: string } | null>(null))
+      .mockResolvedValueOnce(ok({ by: 'Dario Delegato' }))
+      .mockResolvedValueOnce(ok({ by: 'Dario Delegato' }))
+    const api = fakeApi({
+      readTrackerSnapshot: vi.fn(async () => ({
+        ok: false as const,
+        code: 'source_busy' as const,
+      })),
+      trackerReading: reading,
+    })
+    render(<DashboardView api={api} project={project} now={now} local={false} rereadMs={5} />)
+    await screen.findByRole('button', { name: /8 settimane/ })
+    const shown = vi.mocked(api.dashboardView).mock.calls.length
+
+    fireEvent.click(screen.getByRole('button', { name: /Leggi da/ }))
+
+    // Not a failure to read about: the page says it waits, and for whom.
+    expect(await screen.findByText(/aspetto che finisca/)).toBeTruthy()
+    expect(screen.queryByText(errorText('source_busy'))).toBeNull()
+    // When that reading is over the figures are asked again, with nobody reloading.
+    await waitFor(() => expect(screen.queryByText(/aspetto che finisca/)).toBeNull())
+    await waitFor(() =>
+      expect(vi.mocked(api.dashboardView).mock.calls.length).toBeGreaterThan(shown),
+    )
+    const asked = reading.mock.calls.length
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(reading.mock.calls.length).toBe(asked)
+  })
+
+  it('says a reading is already running where nobody can tell when it ends', async () => {
+    const api = fakeApi({
+      readTrackerSnapshot: vi.fn(async () => ({
+        ok: false as const,
+        code: 'source_busy' as const,
+      })),
+    })
+    render(<DashboardView api={api} project={project} now={now} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Leggi da/ }))
+    expect(await screen.findByText(errorText('source_busy'))).toBeTruthy()
   })
 
   it('asks for no reading on a shared project, and sets everything but where the export is', async () => {

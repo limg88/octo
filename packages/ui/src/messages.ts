@@ -1433,6 +1433,8 @@ export const messages = {
     waitingForServer:
       'Il cruscotto di un progetto condiviso si calcola da ciò che il server legge dal tracker. Non c’è ancora una lettura: dai la tua credenziale del tracker in «Impostazioni», e arriva con la prossima.',
     readingTracker: (tracker: string) => `Sto leggendo ${tracker}…`,
+    otherReading: (tracker: string) =>
+      `Una lettura da ${tracker} è già in corso: aspetto che finisca e aggiorno la pagina.`,
     trackerRead: (items: number, withHistory: number, when: string) =>
       `Lette ${items} voci, ${withHistory} con la cronologia, alle ${when}`,
     exportPath: 'File dell’esportazione',

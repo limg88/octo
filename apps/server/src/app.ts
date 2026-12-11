@@ -869,6 +869,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     async (request) =>
       trackerNow().snapshot(await grantedProject(request), callerOf(request).identity),
   )
+  // Who found a reading running asks until it is over, then shows what it read.
+  app.get(
+    `${TRACKER_NOW}/dashboard/readings`,
+    { config: { action: 'project.work' } },
+    async (request) => ({ reading: trackerNow().reading(await grantedProject(request)) }),
+  )
   app.post(
     `${TRACKER_NOW}/dashboard/refresh`,
     { config: { action: 'project.work' } },

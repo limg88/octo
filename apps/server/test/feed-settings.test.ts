@@ -295,6 +295,8 @@ describe('what a feed of the server reads, set from the web on a project with no
     expect(picture.body).toMatchObject({ tracker: 'jira', items: 2 })
     const kept = join(projectFolderOf(dataFolder, 'boreale'), '_octo/cruscotto/jira.json')
     expect(JSON.parse(await readFile(kept, 'utf8'))).toHaveProperty('exported_at')
+    // With no reading running, nobody is said to be reading.
+    expect((await call(PAOLA, 'GET', 'dashboard/readings')).body).toEqual({ reading: null })
     // A page that asks by itself finds the reading just made: the tracker is not read again.
     expect((await call(PAOLA, 'POST', 'dashboard/refresh')).body).toBeNull()
     // Two who ask at once: one reading of the tracker of a project at a time, whoever asks.

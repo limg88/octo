@@ -73,6 +73,7 @@ import {
 } from '@octo/persistence'
 import { classesFromRegister } from './import-folder.ts'
 import { contentsFolderOf, projectFolderOf, projectOnServer } from './today.ts'
+import { createTurns, type TurnHolder } from './turns.ts'
 
 /** What the server does with the sources of the projects: it reads them, and changes one thing. */
 /** A day as it is written: `YYYY-MM-DD`. */
@@ -100,6 +101,8 @@ export type TrackerNow = {
   /** Null when there was nothing to do: no tracker, no credential of one's own, a fresh reading. */
   refresh(shared: SharedProject, person: Identity): Promise<TrackerSnapshotRun | null>
   hours(shared: SharedProject, person: Identity, period: HoursPeriod): Promise<TrackerHoursRun>
+  /** Who is reading the tracker of the project now, whoever asked; null when nobody is. */
+  reading(shared: SharedProject): TurnHolder | null
 }
 
 /**
@@ -280,26 +283,18 @@ export function serverReadingsOf(
 
   // A reading is made as one person, so its service is built for each request: what holds for
   // the project whoever asks (one reading at a time) is kept here, once for the server.
-  const busy = new Set<string>()
-  async function oneAtATime<T>(what: string, project: Project, read: () => Promise<T>): Promise<T> {
-    const turn = `${what}:${project.id}`
-    if (busy.has(turn)) throw new DomainError('source_busy', what)
-    busy.add(turn)
-    try {
-      return await read()
-    } finally {
-      busy.delete(turn)
-    }
-  }
+  const turns = createTurns()
   /** What a reading that found another one running answers: nothing, the other one will do. */
   const unlessBusy = (error: unknown): null => {
     if (isDomainError(error) && error.code === 'source_busy') return null
     throw error
   }
   const readSnapshot = (project: Project, person: Identity) =>
-    oneAtATime(TRACKER_TURN, project, () => snapshotsOf(person).read(project))
+    turns.take(TRACKER_TURN, project.id, person.name, () => snapshotsOf(person).read(project))
   const readHours = (project: Project, person: Identity, period: HoursPeriod) =>
-    oneAtATime(HOURS_TURN, project, () => hoursOf(person).readFromTracker(project, period))
+    turns.take(HOURS_TURN, project.id, person.name, () =>
+      hoursOf(person).readFromTracker(project, period),
+    )
 
   /** The tracker as it is now, read as one person, for the dashboard. */
   const snapshotsOf = (person: Identity) =>
@@ -393,9 +388,12 @@ export function serverReadingsOf(
     snapshot: (shared, person) => readSnapshot(onServer(shared), person),
     // A page that asks by itself while a reading runs waits for that one.
     refresh: (shared, person) =>
-      oneAtATime(TRACKER_TURN, onServer(shared), () =>
-        snapshotsOf(person).refresh(onServer(shared)),
-      ).catch(unlessBusy),
+      turns
+        .take(TRACKER_TURN, shared.id, person.name, () =>
+          snapshotsOf(person).refresh(onServer(shared)),
+        )
+        .catch(unlessBusy),
+    reading: (shared) => turns.running(TRACKER_TURN, shared.id),
     hours: (shared, person, period) => readHours(onServer(shared), person, period),
   }
   return { readings, tickets, linked, questionTools, people, trackerNow }
