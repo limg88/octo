@@ -194,7 +194,8 @@ export function ServerEngineView({ api }: Props) {
               min={MIN_CONTEXT_WINDOW}
               step={WINDOW_STEP}
               disabled={locked}
-              value={settings.contextWindow}
+              // An emptied field stays empty: a zero shown there ends up in front of what is typed.
+              value={settings.contextWindow === 0 ? '' : settings.contextWindow}
               onChange={(event) => change({ contextWindow: Number(event.target.value) })}
             />
           </label>

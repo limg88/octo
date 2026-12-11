@@ -59,6 +59,18 @@ describe('the model of the server', () => {
     expect(tier(text.strong).queryByLabelText(text.effort)).toBeNull()
   })
 
+  it('leaves the window empty while it is being written again, with no zero put in front', async () => {
+    const api: Api = {
+      engineSettings: vi.fn(async () => ok(view())),
+      saveEngineSettings: vi.fn(async (settings: EngineSettings) => ok(view({ settings }))),
+    }
+    render(<ServerEngineView api={api} />)
+    await screen.findByText(text.notSet)
+    const field = screen.getByLabelText<HTMLInputElement>(text.window)
+    fireEvent.change(field, { target: { value: '' } })
+    expect(field.value).toBe('')
+  })
+
   it('shows a kept model the provider no longer lists, read-only for who may not change it', async () => {
     const settings: EngineSettings = {
       standard: { model: 'modello-ritirato', effort: 'low' },
