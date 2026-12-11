@@ -480,7 +480,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     })
   }
 
-  app.addHook('preHandler', async (request) => {
+  // Who calls, and what they may do, is asked before anything they send is read: a body is
+  // never held in memory for someone who may not send it.
+  app.addHook('onRequest', async (request) => {
     const { action, signedIn, publisher } = request.routeOptions.config
     if (publisher) return publishing(request)
     if (!action && !signedIn) return
@@ -716,10 +718,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   })
 
   // A folder sent from a page, as a zip: brought into the project for who may configure it.
-  app.addContentTypeParser(
-    'application/zip',
-    { parseAs: 'buffer', bodyLimit: MAX_ARCHIVE_BYTES },
-    (_request, body, done) => done(null, body),
+  // A zip is as big as the server takes a body, but on the route of the import.
+  app.addContentTypeParser('application/zip', { parseAs: 'buffer' }, (_request, body, done) =>
+    done(null, body),
   )
   app.post(
     `${API}projects/:projectId/import`,

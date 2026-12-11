@@ -186,6 +186,32 @@ describe('a project made and brought in from a page', () => {
     expect(restored.body.archived).toBeUndefined()
   })
 
+  it('asks who is calling before it reads what is sent, and takes a big zip only to import', async () => {
+    const made = await call(PAOLA, 'POST', 'projects', { name: 'Brina', codes: ['PRJ000912'] })
+    const id: string = made.body.id
+    const anonymous = await fetch(`${origin}/api/projects/${id}/import`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{ non è json',
+    })
+    expect(anonymous.status).toBe(401)
+
+    const big = zipSync({ 'grande.bin': crypto.getRandomValues(new Uint8Array(60_000)) })
+    const padded = new Uint8Array(2 * 1024 * 1024)
+    padded.set(big)
+    // Through the app itself: on a socket the server answers and closes before the body is sent.
+    const elsewhere = await app.inject({
+      method: 'POST',
+      url: '/api/projects',
+      headers: {
+        authorization: `Bearer ${entra.accessTokenOf(PAOLA.email)}`,
+        'content-type': 'application/zip',
+      },
+      payload: Buffer.from(padded),
+    })
+    expect(elsewhere.statusCode).toBe(413)
+  })
+
   it('is brought in only by who configures it, and only from an archive it can read', async () => {
     const made = await call(PAOLA, 'POST', 'projects', { name: 'Strato', codes: ['PRJ000910'] })
     const id: string = made.body.id
