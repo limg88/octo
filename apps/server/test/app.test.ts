@@ -342,6 +342,24 @@ describe('the API of the server', () => {
     expect(config.headers['content-security-policy']).toBeUndefined()
   })
 
+  it('never lets a browser keep the page, so that its policy is always the one of today', async () => {
+    for (const address of ['/', '/progetti/aurora/oggi']) {
+      const first = await call(address)
+      const again = await app.inject({
+        method: 'GET',
+        url: address,
+        headers: {
+          'if-none-match': String(first.headers.etag ?? '*'),
+          'if-modified-since': new Date().toUTCString(),
+        },
+      })
+      expect(first.headers['cache-control']).toBe('no-store')
+      expect([first.headers.etag, first.headers['last-modified']]).toEqual([undefined, undefined])
+      expect(again.statusCode).toBe(200)
+      expect(again.headers['content-security-policy']).toContain("script-src 'self';")
+    }
+  })
+
   it('answers an address of no operation without asking who calls', async () => {
     const response = await call('/api/nulla')
 

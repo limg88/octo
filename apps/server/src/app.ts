@@ -247,6 +247,7 @@ const returnSchema = z.object({
 /** Where the web app writes its places, and the page that opens them. */
 const WEB_PLACES = '/progetti/'
 const WEB_PAGE = 'index.html'
+const PAGE_NOT_KEPT = 'no-store'
 
 const credentialSchema = z.object({
   secret: z.string().min(1).max(MAX_SECRET_CHARS),
@@ -1912,10 +1913,21 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   })
 
   if (deps.webFolder !== null) {
-    void app.register(fastifyStatic, { root: deps.webFolder })
+    // The page is never kept by a browser: what it may load (the sign-in of the organization,
+    // the services) is said with it and changes with the configuration, not with the file.
+    const page = (request: FastifyRequest, reply: FastifyReply) => {
+      // A browser that kept it before asks whether it changed: the answer is always the page.
+      delete request.raw.headers['if-none-match']
+      delete request.raw.headers['if-modified-since']
+      return reply
+        .header('cache-control', PAGE_NOT_KEPT)
+        .sendFile(WEB_PAGE, { cacheControl: false, etag: false, lastModified: false })
+    }
+    void app.register(fastifyStatic, { root: deps.webFolder, index: false })
+    app.get('/', page)
     // A place of the web app (a project, a section, what is open in it) is an address of its
     // own: the page answers it and opens there, so that a reload and a link lead to it.
-    app.get(`${WEB_PLACES}*`, (_request, reply) => reply.sendFile(WEB_PAGE))
+    app.get(`${WEB_PLACES}*`, page)
   }
 
   return app
