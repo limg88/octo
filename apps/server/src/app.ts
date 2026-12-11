@@ -57,6 +57,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { z } from 'zod'
 import type { AdviceAsk, SharedAdvice } from './advice.ts'
 import type { WebSignInConfig } from './config.ts'
+import { CONTENT_SECURITY_HEADER, contentSecurityPolicy } from './content-security.ts'
 import { loggedRequest } from './logging.ts'
 import type { ProjectPeople, TrackerNow } from './readings.ts'
 import { returnPage } from './return-page.ts'
@@ -499,6 +500,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (!request.caller) throw new DomainError('not_signed_in')
     return request.caller
   }
+
+  // Every page this server sends says what the browser may load and run with it.
+  const pagePolicy = contentSecurityPolicy(deps.web?.authority ?? null)
+  app.addHook('onSend', async (_request, reply) => {
+    if (String(reply.getHeader('content-type') ?? '').startsWith('text/html')) {
+      void reply.header(CONTENT_SECURITY_HEADER, pagePolicy)
+    }
+  })
 
   /** What a browser needs to sign in, told to anyone: none of it is a secret. */
   app.get('/web-config', async () => deps.web ?? {})

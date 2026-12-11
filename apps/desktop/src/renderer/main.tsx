@@ -35,6 +35,8 @@ async function apiOfWindow(): Promise<OctoApi> {
       start: async () => undefined,
       complete: async () => null,
       signOut: () => undefined,
+      adopt: async () => true,
+      onEnded: () => () => undefined,
     },
   })
   return createCombinedApi(window.octo, server)

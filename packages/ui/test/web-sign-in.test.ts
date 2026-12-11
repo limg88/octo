@@ -138,6 +138,8 @@ describe('OctoApi over HTTP', () => {
       signOut: () => {
         held = null
       },
+      adopt: async () => true,
+      onEnded: () => () => undefined,
     }
     const api = createHttpApi({
       origin: 'https://octo.example',
@@ -282,6 +284,8 @@ describe('OctoApi over HTTP', () => {
         start: async () => undefined,
         complete: async () => null,
         signOut: () => undefined,
+        adopt: async () => true,
+        onEnded: () => () => undefined,
       },
       fetch: async (input, init) => {
         const method = init?.method ?? 'GET'
@@ -347,6 +351,8 @@ describe('OctoApi over HTTP', () => {
         start: async () => undefined,
         complete: async () => null,
         signOut: () => undefined,
+        adopt: async () => true,
+        onEnded: () => () => undefined,
       },
       fetch: async (input, init) => {
         const path = String(input)
@@ -409,6 +415,8 @@ describe('OctoApi over HTTP', () => {
         start: async () => undefined,
         complete: async () => null,
         signOut: () => undefined,
+        adopt: async () => true,
+        onEnded: () => () => undefined,
       },
       fetch: async (input, init) => {
         const path = String(input).replace('/api/projects/aurora/', '')
@@ -460,5 +468,89 @@ describe('OctoApi over HTTP', () => {
     expect(started()).toBe(true)
     expect(await api.signOut()).toEqual({ ok: true, value: { identity: null, configured: true } })
     expect(token()).toBeNull()
+  })
+})
+
+/** The tabs of one browser on the site: what one posts, the others hear, never itself. */
+function tabsOfBrowser() {
+  const hearing: Array<(message: unknown) => void> = []
+  const posted: unknown[] = []
+  const tab = (token: string | null = null) => {
+    const kept = new Map<string, string>(token === null ? [] : [['octo.token', token]])
+    let mine: ((message: unknown) => void) | null = null
+    const signIn = createWebSignIn({
+      config: { authority: 'https://login.example', clientId: 'octo-web', scope: 's' },
+      redirectUri: HERE,
+      storage: {
+        getItem: (key) => kept.get(key) ?? null,
+        setItem: (key, value) => void kept.set(key, value),
+        removeItem: (key) => void kept.delete(key),
+      },
+      fetch,
+      leave: () => undefined,
+      tabs: {
+        post: (message) => {
+          posted.push(message)
+          for (const heard of hearing) if (heard !== mine) queueMicrotask(() => heard(message))
+        },
+        listen: (handler) => {
+          mine = handler
+          hearing.push(handler)
+        },
+      },
+    })
+    return { signIn, kept }
+  }
+  return { tab, posted }
+}
+
+describe('the sign-in among the tabs of a browser', () => {
+  it('gives a new tab the token of a tab that is signed in, and keeps it off the disk', async () => {
+    const { tab } = tabsOfBrowser()
+    tab('token-di-paola')
+    const second = tab()
+
+    expect(second.signIn.token()).toBeNull()
+    expect(await second.signIn.adopt()).toBe(true)
+    expect(second.signIn.token()).toBe('token-di-paola')
+  })
+
+  it('waits a moment and no more when no tab is signed in, or the browser has no channel', async () => {
+    const { tab } = tabsOfBrowser()
+    tab()
+    expect(await tab().signIn.adopt(20)).toBe(false)
+
+    const alone = browser({ authority: 'https://login.example' } as FakeEntra)
+    expect(await alone.signIn.adopt(20)).toBe(false)
+  })
+
+  it('takes no token it did not ask for, and none that is not one', async () => {
+    const { tab } = tabsOfBrowser()
+    const first = tab('token-di-paola')
+    const idle = tab()
+    // Another tab asks: the answer is for who asked, not for a tab that sits at the sign-in.
+    await tab().signIn.adopt()
+    expect(idle.signIn.token()).toBeNull()
+    expect(first.signIn.token()).toBe('token-di-paola')
+  })
+
+  it('signs every tab out when one signs out, and tells each page its sign-in ended', async () => {
+    const { tab } = tabsOfBrowser()
+    const first = tab('token-di-paola')
+    const second = tab('token-di-paola')
+    let ended = 0
+    second.signIn.onEnded(() => {
+      ended += 1
+    })
+
+    first.signIn.signOut()
+    await new Promise((done) => setTimeout(done, 0))
+
+    expect(second.signIn.token()).toBeNull()
+    expect(ended).toBe(1)
+    // A tab that was signed out already is told nothing more.
+    first.signIn.signOut()
+    await new Promise((done) => setTimeout(done, 0))
+    expect(ended).toBe(1)
   })
 })

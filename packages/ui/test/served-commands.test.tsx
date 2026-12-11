@@ -25,7 +25,14 @@ describe('the commands of what a server does not serve', () => {
   it('are said by the api over HTTP, operation by operation', () => {
     const api = createHttpApi({
       origin: '',
-      signIn: { token: () => 't', start: async () => {}, complete: async () => null, signOut() {} },
+      signIn: {
+        token: () => 't',
+        start: async () => {},
+        complete: async () => null,
+        signOut() {},
+        adopt: async () => true,
+        onEnded: () => () => undefined,
+      },
       fetch: async () => new Response('{}'),
     })
 
@@ -38,7 +45,14 @@ describe('the commands of what a server does not serve', () => {
     const asked: Array<[string, string, unknown]> = []
     const api = createHttpApi({
       origin: '',
-      signIn: { token: () => 't', start: async () => {}, complete: async () => null, signOut() {} },
+      signIn: {
+        token: () => 't',
+        start: async () => {},
+        complete: async () => null,
+        signOut() {},
+        adopt: async () => true,
+        onEnded: () => () => undefined,
+      },
       fetch: async (path, init) => {
         asked.push([init?.method ?? 'GET', String(path), JSON.parse(String(init?.body ?? 'null'))])
         return new Response('{}')

@@ -5,4 +5,9 @@ export { createHttpApi } from './http-api.ts'
 export { sayServerWords } from './messages.ts'
 export { type Addresses, browserAddresses } from './place.ts'
 export { SERVED_BY_SERVER, SERVED_ON_DESKTOP, type Served } from './sections.ts'
-export { createWebSignIn, type WebSignIn, type WebSignInConfig } from './web-sign-in.ts'
+export {
+  createWebSignIn,
+  type TabChannel,
+  type WebSignIn,
+  type WebSignInConfig,
+} from './web-sign-in.ts'

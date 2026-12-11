@@ -202,6 +202,10 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
   const versions = new Map<string, Record<string, number>>()
   /** Who is told that the sign-in ended while the person was working. */
   const watchingSession = new Set<() => void>()
+  // Signed out in another tab: the pages of this one close as when the server refuses the token.
+  deps.signIn.onEnded(() => {
+    for (const told of watchingSession) told()
+  })
 
   /** What the server answers, or the reason nothing was asked or nothing came back. */
   async function send(

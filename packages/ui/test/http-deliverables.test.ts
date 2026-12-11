@@ -58,6 +58,8 @@ function server() {
       start: async () => undefined,
       complete: async () => null,
       signOut: () => undefined,
+      adopt: async () => true,
+      onEnded: () => () => undefined,
     },
   })
   return { api, kept, asked }
@@ -162,6 +164,8 @@ describe('the deliverables of a shared project, as the interface asks for them',
         start: async () => undefined,
         complete: async () => null,
         signOut: () => undefined,
+        adopt: async () => true,
+        onEnded: () => () => undefined,
       },
     })
     expect(api.serves?.('p-1', 'deliverableWord')).toBe(true)

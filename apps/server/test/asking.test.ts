@@ -125,6 +125,8 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
         start: async () => undefined,
         complete: async () => null,
         signOut: () => undefined,
+        adopt: async () => true,
+        onEnded: () => () => undefined,
       },
     })
 

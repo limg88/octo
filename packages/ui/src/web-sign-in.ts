@@ -1,6 +1,7 @@
 // The sign-in of the organization from a browser: authorization code with PKCE, as a public
 // client. The page leaves for the sign-in and comes back with a code, changed here for the token
-// the server asks for. The token lives as long as the tab: closing it signs the person out.
+// the server asks for. The token lives as long as the tabs of the site: a new tab asks the open
+// ones for it, nothing is written to the disk, and closing the last tab signs the person out.
 
 /** What the server tells a browser to sign in; none of it is a secret. */
 export type WebSignInConfig = { authority: string; clientId: string; scope: string }
@@ -16,6 +17,14 @@ export type WebSignInDeps = {
   leave: (address: string) => void
   /** The path the person is at when the sign-in starts: the page comes back there. */
   here?: () => string
+  /** The other tabs of this site in the same browser; absent: each tab signs in by itself. */
+  tabs?: TabChannel
+}
+
+/** What a tab says to the other tabs of the site, and hears from them: never from itself. */
+export type TabChannel = {
+  post(message: unknown): void
+  listen(handler: (message: unknown) => void): void
 }
 
 export type WebSignIn = {
@@ -29,7 +38,28 @@ export type WebSignIn = {
    * Throws when the sign-in did not hold.
    */
   complete(address: string): Promise<string | null>
+  /**
+   * Without a token, asks the other tabs for theirs and waits a moment for an answer; true when
+   * the tab is signed in, by itself or by what another tab gave.
+   */
+  adopt(waitMs?: number): Promise<boolean>
+  /** Signs out here and in every other tab of the site. */
   signOut(): void
+  /** Tells when another tab signed out, after the token is forgotten here too. */
+  onEnded(listener: () => void): () => void
+}
+
+/** How long a new tab waits for a tab that is signed in to answer. */
+const ADOPT_WAIT_MS = 300
+type TabMessage = { kind: 'ask' } | { kind: 'token'; token: string } | { kind: 'out' }
+/** What another tab said, when it is one of the things tabs say; anything else is not heard. */
+function heardOf(message: unknown): TabMessage | null {
+  if (typeof message !== 'object' || message === null || !('kind' in message)) return null
+  if (message.kind === 'ask' || message.kind === 'out') return { kind: message.kind }
+  if (message.kind === 'token' && 'token' in message && typeof message.token === 'string') {
+    return message.token === '' ? null : { kind: 'token', token: message.token }
+  }
+  return null
 }
 
 const TOKEN_KEY = 'octo.token'
@@ -61,8 +91,44 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
     return (await response.json()) as Discovery
   }
 
+  const ended = new Set<() => void>()
+  /** Set while this tab waits for the token of another: an answer nobody waits for is dropped. */
+  let given: ((token: string) => void) | null = null
+  const say = (message: TabMessage): void => deps.tabs?.post(message)
+  deps.tabs?.listen((message) => {
+    const heard = heardOf(message)
+    const mine = storage.getItem(TOKEN_KEY)
+    if (heard?.kind === 'ask' && mine !== null) say({ kind: 'token', token: mine })
+    if (heard?.kind === 'token') given?.(heard.token)
+    if (heard?.kind === 'out' && mine !== null) {
+      storage.removeItem(TOKEN_KEY)
+      for (const told of ended) told()
+    }
+  })
+
   return {
     token: () => storage.getItem(TOKEN_KEY),
+    adopt(waitMs = ADOPT_WAIT_MS) {
+      if (storage.getItem(TOKEN_KEY) !== null) return Promise.resolve(true)
+      if (!deps.tabs) return Promise.resolve(false)
+      return new Promise((done) => {
+        const close = (signedIn: boolean) => {
+          given = null
+          clearTimeout(waiting)
+          done(signedIn)
+        }
+        const waiting = setTimeout(() => close(false), waitMs)
+        given = (token) => {
+          storage.setItem(TOKEN_KEY, token)
+          close(true)
+        }
+        say({ kind: 'ask' })
+      })
+    },
+    onEnded(listener) {
+      ended.add(listener)
+      return () => ended.delete(listener)
+    },
     async start() {
       const pending = { state: random(), verifier: random(), from: deps.here?.() ?? null }
       storage.setItem(PENDING_KEY, JSON.stringify(pending))
@@ -113,6 +179,9 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
         ? new URL(from, deps.redirectUri).toString()
         : deps.redirectUri
     },
-    signOut: () => storage.removeItem(TOKEN_KEY),
+    signOut() {
+      storage.removeItem(TOKEN_KEY)
+      say({ kind: 'out' })
+    },
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createHttpApi } from '../src/http-api.ts'
 
-const signIn = { token: () => 't', session: async () => null } as never
+const signIn = { token: () => 't', onEnded: () => () => undefined } as never
 const never = async (): Promise<Response> => {
   throw new Error('the preferences of a browser ask nothing of the server')
 }

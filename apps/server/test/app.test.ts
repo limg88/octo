@@ -271,6 +271,12 @@ describe('the API of the server', () => {
 
     expect(config.json()).toEqual(WEB)
     expect([page.statusCode, page.body]).toEqual([200, '<!doctype html><title>Octo</title>'])
+    // The page comes with what it may load and run: the scripts of the site and no other.
+    const policy = String(page.headers['content-security-policy'])
+    expect(policy).toContain("script-src 'self';")
+    expect(policy).toContain("connect-src 'self' https://login.example;")
+    // What is not a page carries none: an answer of the API is data.
+    expect(config.headers['content-security-policy']).toBeUndefined()
   })
 
   it('answers an address of no operation without asking who calls', async () => {
@@ -285,6 +291,7 @@ describe('the API of the server', () => {
     const written = await app.inject({ method: 'POST', url: '/progetti/aurora/chiedi' })
 
     expect([place.statusCode, place.body]).toEqual([200, '<!doctype html><title>Octo</title>'])
+    expect(place.headers['content-security-policy']).toContain("script-src 'self';")
     expect(place.headers['content-type']).toContain('text/html')
     expect(missing.statusCode).toBe(404)
     expect(written.statusCode).toBe(404)
@@ -295,6 +302,7 @@ describe('the API of the server', () => {
 
     expect(back.statusCode).toBe(400)
     expect(back.body).toContain('<a href="/">Torna a Octo</a>')
+    expect(back.headers['content-security-policy']).toContain("script-src 'self';")
   })
 
   it('does not start with an operation that names no action', () => {
