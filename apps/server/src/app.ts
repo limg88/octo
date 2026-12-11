@@ -6,11 +6,14 @@ import {
   type Caller,
   type Company,
   type EngineSettingsCase,
+  failedOverviewOf,
   type ImportReport,
   type Ingestion,
   type LinkedSources,
   MAX_PROJECT_RULES_CHARS,
+  overviewOf,
   type ProjectOrder,
+  type ProjectOverview,
   type ProjectRules,
   type ReadingRequest,
   type RequestedReadings,
@@ -436,6 +439,15 @@ function tokenOf(request: FastifyRequest): string {
  * action, the policy is asked, for the project the address names or for all of them. A handler
  * never decides who may do what.
  */
+/** A project of the server as a list of projects shows it: it has no folder on this computer. */
+const listedOf = ({ id, name, role }: SharedProjectView) => ({
+  id,
+  name,
+  folder: '',
+  addedAt: '',
+  role,
+})
+
 /** The projects as their owners archive them; a server built without them does not archive. */
 const archivesOf = (
   projects: Partial<Pick<SharedProjects, 'archive'>>,
@@ -604,6 +616,23 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const INVALID_POINT = 'open_point_invalid'
 
   app.get(`${API}projects/:projectId/today`, { config: { action: 'project.work' } }, todayOf)
+
+  // «Tutti i progetti»: the page of the day of every project the person works on, none archived.
+  app.get(`${API}today/overview`, { config: { action: 'project.work' } }, async (request) => {
+    const { identity } = callerOf(request)
+    const working = await sharedProjectsOf(deps.projects, request.granted ?? [])
+    const rows: ProjectOverview[] = []
+    for (const shared of working.filter((project) => !project.archived)) {
+      const project = { ...listedOf(shared), shared: true }
+      try {
+        rows.push(overviewOf(project, await deps.today(identity, shared)))
+      } catch (error) {
+        if (!isDomainError(error)) throw error
+        rows.push(failedOverviewOf(project))
+      }
+    }
+    return rows
+  })
 
   // What a person says of their own page of the day: put away, for later, silenced. It is
   // theirs alone, kept for them on the server and the same from the phone and the computer.

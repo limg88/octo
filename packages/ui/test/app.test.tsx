@@ -272,6 +272,28 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: messages.addProject })).toBeNull()
   })
 
+  it('offers all the projects of the server on one page, as the server gives them', async () => {
+    const shared = { ...aurora, folder: '', shared: true, role: 'owner' as const }
+    const row = {
+      project: shared,
+      counts: { alert: 0, due: 2, waiting: 0, numbers: 0, watch: 1 },
+      first: [],
+      evaluatedAt: null,
+      failed: false,
+    }
+    const other = { ...shared, id: 'boreale', name: 'Boreale' }
+    const { api } = fakeApi({
+      listProjects: async () => ok([shared, other]),
+      todayOverview: vi.fn(async () => ok([row])),
+    })
+    render(<App api={api} served={SERVED_BY_SERVER} />)
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: messages.overview.open }))
+
+    expect(await screen.findByRole('heading', { name: messages.overview.title })).toBeTruthy()
+    expect(await screen.findByText(messages.overview.counts(2, 1))).toBeTruthy()
+  })
+
   it('opens a project its owner brings back when no other project was open', async () => {
     const shared = { ...aurora, folder: '', shared: true, role: 'owner' as const }
     const { api } = fakeApi({

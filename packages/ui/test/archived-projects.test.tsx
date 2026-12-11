@@ -72,3 +72,18 @@ describe('the projects a person archives on the server', () => {
     ])
   })
 })
+
+describe('all the projects of the server on one page', () => {
+  it('is asked of the server in one call', async () => {
+    const asked: string[] = []
+    const fetch = async (address: string | URL | Request) => {
+      asked.push(String(address))
+      return new Response(JSON.stringify([]), { status: 200 })
+    }
+    const signIn = { token: () => 't', onEnded: () => () => undefined } as never
+    const api = createHttpApi({ origin: '', signIn, fetch })
+
+    expect(await api.todayOverview()).toEqual({ ok: true, value: [] })
+    expect(asked).toEqual(['/api/today/overview'])
+  })
+})

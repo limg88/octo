@@ -333,6 +333,25 @@ async function attempt<T>(compute: () => Promise<T[]>, onUnread: () => void): Pr
 }
 
 /** What a project shows in brief: what comes first now, then the page in its order. */
+/** The row of the overview of all the projects for one project and its page of the day. */
+export function overviewOf(project: Project, page: TodayView): ProjectOverview {
+  const counts = Object.fromEntries(TODAY_BANDS.map((band) => [band, 0])) as Record<
+    TodayBand,
+    number
+  >
+  for (const item of page.items) counts[item.band] += 1
+  return { project, counts, first: firstOf(page), evaluatedAt: page.evaluation.at, failed: false }
+}
+
+/** The row of a project whose page of the day could not be computed at all. */
+export function failedOverviewOf(project: Project): ProjectOverview {
+  const counts = Object.fromEntries(TODAY_BANDS.map((band) => [band, 0])) as Record<
+    TodayBand,
+    number
+  >
+  return { project, counts, first: [], evaluatedAt: null, failed: true }
+}
+
 function firstOf(page: TodayView): TodayItem[] {
   const first = page.now.map((entry) => entry.item)
   const keys = new Set(first.map((item) => item.key))
@@ -1091,23 +1110,11 @@ export function createToday(deps: TodayDeps): Today {
     async overview(projects) {
       const rows: ProjectOverview[] = []
       for (const project of projects) {
-        const counts = Object.fromEntries(TODAY_BANDS.map((band) => [band, 0])) as Record<
-          TodayBand,
-          number
-        >
         try {
-          const page = await view(project)
-          for (const item of page.items) counts[item.band] += 1
-          rows.push({
-            project,
-            counts,
-            first: firstOf(page),
-            evaluatedAt: page.evaluation.at,
-            failed: false,
-          })
+          rows.push(overviewOf(project, await view(project)))
         } catch (error) {
           if (!isDomainError(error)) throw error
-          rows.push({ project, counts, first: [], evaluatedAt: null, failed: true })
+          rows.push(failedOverviewOf(project))
         }
       }
       return rows

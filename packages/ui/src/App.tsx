@@ -716,9 +716,11 @@ export function App({
                 onManage: () => openDialog('manage'),
                 onOverview: () => setOverview(true),
               }
-            : canCreateShared
-              ? { onAdd: () => openDialog('shared'), onManage: () => openDialog('manageShared') }
-              : {})}
+            : {
+                ...(canCreateShared ? { onAdd: () => openDialog('shared') } : {}),
+                ...(api.archivedProjects ? { onManage: () => openDialog('manageShared') } : {}),
+                onOverview: () => setOverview(true),
+              })}
         />
         {selected && !overview && (
           <SectionNav

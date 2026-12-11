@@ -67,6 +67,7 @@ describe('the API of the server', () => {
   let events: AuditEvent[]
   let asked: Array<[Identity, string]>
   let webFolder: string
+  let page: TodayView
 
   const call = (url: string, token?: string) =>
     app.inject({ url, ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}) })
@@ -103,7 +104,7 @@ describe('the API of the server', () => {
       projects: { byIds: async (ids) => projects.filter((project) => ids.includes(project.id)) },
       today: async (person, project) => {
         asked.push([person, project.id])
-        return PAGE
+        return page
       },
       ingestion: NO_INGESTION,
       points: {
@@ -133,6 +134,7 @@ describe('the API of the server', () => {
     projects = PROJECTS
     events = []
     asked = []
+    page = PAGE
   })
 
   it('says it is up to anyone, without a token', async () => {
@@ -252,6 +254,32 @@ describe('the API of the server', () => {
     expect(asked.map(([person, projectId]) => [person.id, projectId])).toEqual([
       ['u-paola', 'aurora'],
     ])
+  })
+
+  it('gives all the projects a person works on in one overview, none archived or only seen', async () => {
+    held = {
+      'u-paola': [
+        { projectId: 'aurora', role: 'owner' },
+        { projectId: 'boreale', role: 'bu_manager' },
+        { projectId: 'cirro', role: 'delegate' },
+      ],
+    }
+    projects = [...PROJECTS, { id: 'cirro', name: 'Cirro', codes: [], archived: true }]
+    page = { items: [], now: [], evaluation: { at: '2026-11-21T09:00:00.000Z' } } as never
+
+    const response = await call('/api/today/overview', entra.accessTokenOf())
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject([
+      {
+        project: { id: 'aurora', name: 'Aurora', folder: '', shared: true, role: 'owner' },
+        first: [],
+        evaluatedAt: '2026-11-21T09:00:00.000Z',
+        failed: false,
+      },
+    ])
+    expect(response.json()).toHaveLength(1)
+    expect((await call('/api/today/overview', entra.accessTokenOf(MARCO.email))).json()).toEqual([])
   })
 
   it('does not give the page of the day to who only sees the project, or has no role', async () => {
