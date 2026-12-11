@@ -1942,7 +1942,13 @@ export const messages = {
     title: 'Glossario: sigle e nomi sentiti male',
     short: 'la forma giusta di ciò che le trascrizioni scrivono come lo sentono',
     intro:
-      'Le trascrizioni delle riunioni scrivono sigle e nomi come li sentono. Qui dici la forma giusta: Octo la mette nelle trascrizioni quando entrano nel progetto e la dà a chi scrive i deliverable. Claude propone le coppie, tu le approvi.',
+      'Le trascrizioni delle riunioni scrivono sigle e nomi come li sentono. Qui dici la forma giusta: Octo la mette nelle trascrizioni quando entrano nel progetto e la dà a chi scrive i deliverable.',
+    introPropose: 'Claude propone le coppie, tu le approvi.',
+    nothingToSave: 'Non c’è nessuna coppia da salvare: scrivi le due forme.',
+    halfPair: (rows: number[]) =>
+      rows.length === 1
+        ? `Alla coppia ${rows[0]} manca una delle due forme: completala o toglila.`
+        : `Alle coppie ${rows.join(', ')} manca una delle due forme: completale o toglile.`,
     heard: 'Come viene scritta',
     right: 'Forma giusta',
     add: 'Aggiungi una coppia',

@@ -80,6 +80,47 @@ describe('the glossary of a project, in its settings', () => {
     expect(await screen.findByRole('list', { name: text.proposed })).toBeTruthy()
   })
 
+  it('saves no empty or half pair, and says what is missing instead of «Salvato.»', async () => {
+    const api = {
+      glossary: vi.fn(async () => ok<Glossary>({ entries: [], proposed: [] })),
+      saveGlossary: vi.fn(async (_id: string, glossary: Glossary) => ok(glossary)),
+      serves: () => false,
+    }
+    render(<GlossarySection api={api as never} project={project} />)
+    fireEvent.click(await screen.findByRole('button', { name: text.title }))
+
+    // Nothing written at all.
+    fireEvent.click(screen.getByRole('button', { name: text.save }))
+    expect((await screen.findByRole('alert')).textContent).toBe(text.nothingToSave)
+    // One form only.
+    fireEvent.change(field(text.heard, 1), { target: { value: 'sal' } })
+    fireEvent.click(screen.getByRole('button', { name: text.save }))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(text.halfPair([1])))
+    expect(api.saveGlossary).not.toHaveBeenCalled()
+
+    fireEvent.change(field(text.right, 1), { target: { value: 'SAL' } })
+    fireEvent.click(screen.getByRole('button', { name: text.save }))
+    await waitFor(() => expect(api.saveGlossary).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('promises the pairs of the model only where they can be asked for', async () => {
+    const base = {
+      glossary: vi.fn(async () => ok(kept)),
+      saveGlossary: vi.fn(async (_id: string, glossary: Glossary) => ok(glossary)),
+      proposeGlossary: vi.fn(async () => ok(kept)),
+    }
+    const { unmount } = render(
+      <GlossarySection api={{ ...base, serves: () => false } as never} project={project} />,
+    )
+    await screen.findByText(text.intro)
+    expect(screen.queryByText(text.introPropose)).toBeNull()
+    unmount()
+
+    render(<GlossarySection api={base} project={project} />)
+    expect(await screen.findByText(text.introPropose, { exact: false })).toBeTruthy()
+  })
+
   it('says why it cannot read the glossary', async () => {
     const api = {
       glossary: vi.fn(async () => ({ ok: false as const, code: 'unexpected' as const })),

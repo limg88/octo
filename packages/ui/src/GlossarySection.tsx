@@ -17,6 +17,7 @@ const COLUMNS: RowsColumn<PairKey>[] = [
   { key: 'heard', label: text.heard },
   { key: 'right', label: text.right },
 ]
+const halfRow = (row: Row<PairKey>): boolean => row.heard.trim() === '' || row.right.trim() === ''
 const rowsOf = (entries: readonly GlossaryEntry[]): Row<PairKey>[] =>
   orOneRow([...entries], COLUMNS)
 
@@ -33,8 +34,13 @@ export function GlossarySection({ api, project }: Props) {
   /** Whether the PM opened or closed the glossary; null: it follows what it holds. */
   const [wanted, setWanted] = useState<boolean | null>(null)
   const savedNote = useSavedNote()
+  /** How many pairs the glossary holds where it is kept: emptying it is a change, too. */
+  const [kept, setKept] = useState(0)
+  /** Why what is typed was not saved. */
+  const [refused, setRefused] = useState<string | null>(null)
 
   const show = (glossary: Glossary) => {
+    setKept(glossary.entries.length)
     setRows(rowsOf(glossary.entries))
     setProposed(glossary.proposed)
   }
@@ -50,6 +56,7 @@ export function GlossarySection({ api, project }: Props) {
   /** Keeps the pairs as they are now; `left` are the proposals still to decide. */
   async function save(entries: readonly GlossaryEntry[], left: readonly GlossaryEntry[]) {
     setError(null)
+    setRefused(null)
     const result = await api.saveGlossary(project.id, {
       entries: [...entries],
       proposed: [...left],
@@ -59,6 +66,13 @@ export function GlossarySection({ api, project }: Props) {
     savedNote.saved()
   }
   const typed = (): GlossaryEntry[] => rows.filter((row) => !blankRow(row))
+  /** Saves what is typed, unless a pair has one form only or there is nothing to keep. */
+  function saveTyped() {
+    const half = rows.flatMap((row, at) => (!blankRow(row) && halfRow(row) ? [at + 1] : []))
+    if (half.length > 0) return setRefused(text.halfPair(half))
+    if (typed().length === 0 && kept === 0) return setRefused(text.nothingToSave)
+    void save(typed(), proposed)
+  }
   const without = (pair: GlossaryEntry): GlossaryEntry[] =>
     proposed.filter((other) => other.heard !== pair.heard)
 
@@ -103,7 +117,10 @@ export function GlossarySection({ api, project }: Props) {
       )}
       {open && (
         <div className="panel-body">
-          <p className="hint">{text.intro}</p>
+          <p className="hint">
+            {text.intro}
+            {servedFor(api, project.id, 'proposeGlossary') && ` ${text.introPropose}`}
+          </p>
           <RowsField
             label={text.title}
             columns={COLUMNS}
@@ -114,11 +131,16 @@ export function GlossarySection({ api, project }: Props) {
             removeLabel={text.remove}
           />
           <div className="actions">
-            <button type="button" onClick={() => void save(typed(), proposed)}>
+            <button type="button" onClick={saveTyped}>
               {text.save}
             </button>
             {savedNote.note}
           </div>
+          {refused && (
+            <p className="warning" role="alert">
+              {refused}
+            </p>
+          )}
           {proposed.length > 0 && (
             <ul className="today-muted" aria-label={text.proposed}>
               {proposed.map((pair) => (
