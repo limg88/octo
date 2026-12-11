@@ -1,7 +1,7 @@
 # Prossima sessione
 
 Aggiornato l'11/12/2026, dopo la sessione «decisioni piccole dopo la prova» (prima, stesso giorno: «prova end-to-end dal browser e correzioni» e «installabile su un server Linux»).
-Branch `feat/fonti-e-funzioni-vere` (da `fix/usabilita-web`), su origin fino a `a8e2d26`; **i commit successivi non sono pushati** (da `0483a73` in poi), nessuna pull request. Obiettivo: parità della web app del server con il desktop. **Inventario, comando per comando, con l'ordine degli incrementi: `output/fonti-e-funzioni.md`**; scelte fatte in autonomia: `output/decisioni.md`. Esiti di A14: `docs/esiti-a14.md`. Usabilità: `output/usabilita-web.md`.
+Branch `feat/fonti-e-funzioni-vere` (da `fix/usabilita-web`), su origin fino a `0b62c09` (push dell'11/12/2026, tutto il lavoro delle sessioni dell'11/12); un commit venuto dopo va ancora pushato; nessuna pull request. Obiettivo: parità della web app del server con il desktop. **Inventario, comando per comando, con l'ordine degli incrementi: `output/fonti-e-funzioni.md`**; scelte fatte in autonomia: `output/decisioni.md`. Esiti di A14: `docs/esiti-a14.md`. Usabilità: `output/usabilita-web.md`.
 
 ## Stato
 
