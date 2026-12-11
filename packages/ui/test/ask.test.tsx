@@ -146,6 +146,29 @@ describe('a source beside the answer that cites it', () => {
     opened.mockRestore()
   })
 
+  it('does not invite to read the context of a source that cannot be opened from here', () => {
+    const read: CheckedAnswer = {
+      text: 'Il collaudo parte dal magazzino [1].',
+      citations: [
+        {
+          kind: 'document',
+          n: 1,
+          document: 'SAL di novembre',
+          quote: 'Partiamo dal magazzino.',
+          status: 'verified',
+          modifiedAt: null,
+        },
+      ],
+      missing: [],
+      markersWithoutCitation: [],
+    }
+    render(<AnswerView answer={read} onOpenSource={async () => ok(null)} />)
+
+    expect(panel().textContent).toContain('«Partiamo dal magazzino.»')
+    expect(within(panel()).queryByRole('button', { name: text.open })).toBeNull()
+    expect(within(panel()).queryByText(text.foundNote)).toBeNull()
+  })
+
   it('says so when the answer cites nothing', () => {
     const bare: CheckedAnswer = {
       text: 'Non lo so.',

@@ -132,6 +132,14 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
   const verified = citation.status === 'verified'
   const { origin } = citation
   const path = citedPath(citation)
+  // Reading the context is asked only where the source can be opened from here.
+  const advice = origin
+    ? text.readForAnswer(origin.name)
+    : !verified
+      ? text.notFoundNote
+      : path === null
+        ? null
+        : text.foundNote
   const others = citations
     .filter((other) => citedSource(other) === citedSource(citation) && other.n !== citation.n)
     .map((other) => `[${other.n}]`)
@@ -190,9 +198,7 @@ export function CitationPanel({ citations, selected, onSelect, onOpen, note, pic
             {citationStatusText(citation.status, path === null)}
           </span>
         </p>
-        <p className="hint">
-          {origin ? text.readForAnswer(origin.name) : verified ? text.foundNote : text.notFoundNote}
-        </p>
+        {advice !== null && <p className="hint">{advice}</p>}
         {others.length > 0 && (
           <p className="hint">
             {(path === null ? text.sameSource : text.sameFile)(others.join(', '))}
