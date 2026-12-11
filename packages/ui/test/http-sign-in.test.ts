@@ -27,8 +27,14 @@ describe('the sign-in of a browser, through the server', () => {
       return api.signInFailure?.()
     }
 
-    expect(await answered('turned_down')).toBe('sign_in_turned_down')
-    expect(await answered('cancelled')).toBe('sign_in_cancelled')
+    expect(await answered({ kind: 'turned_down', reason: 'AADSTS500011' })).toEqual({
+      code: 'sign_in_turned_down',
+      reason: 'AADSTS500011',
+    })
+    expect(await answered({ kind: 'cancelled', reason: null })).toEqual({
+      code: 'sign_in_cancelled',
+      reason: null,
+    })
     expect(await answered(null)).toBeNull()
   })
 })

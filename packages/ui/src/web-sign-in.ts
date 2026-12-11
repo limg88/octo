@@ -28,7 +28,11 @@ export type TabChannel = {
 }
 
 /** Why the sign-in the page came back from did not hold. */
-export type SignInFailure = 'turned_down' | 'cancelled'
+export type SignInFailure = {
+  kind: 'turned_down' | 'cancelled'
+  /** The code the organization answered (AADSTS…, or the kind of error), for who looks after it. */
+  reason: string | null
+}
 
 export type WebSignIn = {
   /** The token for the server; null when nobody is signed in. */
@@ -74,6 +78,17 @@ const VERIFIER_BYTES = 32
 const OWN_PATH = /^\/(?!\/)/
 /** What the organization answers when the person stopped the sign-in. */
 const STOPPED_BY_PERSON = 'access_denied'
+/** The code of the organization inside its description; the rest is its own words, not shown. */
+const ORGANIZATION_CODE = /AADSTS\d+/
+/** The kind of an error as OAuth names them; anything else is not repeated on the page. */
+const ERROR_KIND = /^[a-z_]{1,40}$/
+
+/** What the organization said, reduced to a code that is safe to show. */
+function reasonOf(error: unknown, description: unknown): string | null {
+  const code = typeof description === 'string' ? ORGANIZATION_CODE.exec(description) : null
+  if (code) return code[0]
+  return typeof error === 'string' && ERROR_KIND.test(error) ? error : null
+}
 
 const base64Url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes))
@@ -169,7 +184,10 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
         throw new Error('sign-in not asked from here')
       }
       if (code === null) {
-        failed = error === STOPPED_BY_PERSON ? 'cancelled' : 'turned_down'
+        failed = {
+          kind: error === STOPPED_BY_PERSON ? 'cancelled' : 'turned_down',
+          reason: reasonOf(error, back.searchParams.get('error_description')),
+        }
         throw new Error('sign-in turned down')
       }
       const response = await deps.fetch((await discover()).token_endpoint, {
@@ -183,9 +201,13 @@ export function createWebSignIn(deps: WebSignInDeps): WebSignIn {
           code_verifier: pending.verifier,
         }),
       })
-      const tokens = (await response.json()) as { access_token?: unknown }
+      const tokens = (await response.json()) as {
+        access_token?: unknown
+        error?: unknown
+        error_description?: unknown
+      }
       if (!response.ok || typeof tokens.access_token !== 'string') {
-        failed = 'turned_down'
+        failed = { kind: 'turned_down', reason: reasonOf(tokens.error, tokens.error_description) }
         throw new Error('sign-in refused')
       }
       storage.setItem(TOKEN_KEY, tokens.access_token)

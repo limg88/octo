@@ -111,7 +111,7 @@ describe('the sign-in from a browser', () => {
     const asked = JSON.parse(turnedDown.kept.get('octo.sign-in') ?? '{}') as { state: string }
     const refused = `${HERE}?error=invalid_resource&error_description=AADSTS500011&state=${asked.state}`
     await expect(turnedDown.signIn.complete(refused)).rejects.toThrow('sign-in turned down')
-    expect(turnedDown.signIn.failure()).toBe('turned_down')
+    expect(turnedDown.signIn.failure()).toEqual({ kind: 'turned_down', reason: 'AADSTS500011' })
     expect(turnedDown.kept.has('octo.sign-in')).toBe(false)
 
     const stopped = browser(entra)
@@ -120,7 +120,7 @@ describe('the sign-in from a browser', () => {
     await expect(
       stopped.signIn.complete(`${HERE}?error=access_denied&state=${its.state}`),
     ).rejects.toThrow()
-    expect(stopped.signIn.failure()).toBe('cancelled')
+    expect(stopped.signIn.failure()).toEqual({ kind: 'cancelled', reason: 'access_denied' })
 
     // An error this page did not ask for says nothing of its own sign-in.
     const stranger = browser(entra)

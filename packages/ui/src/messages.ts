@@ -70,6 +70,7 @@ export const messages = {
     waiting: 'Ti aspetto nel browser: completa l’accesso e torna qui…',
     cancel: 'Annulla',
     checking: 'Controllo chi sei…',
+    reason: (code: string) => `Codice per chi gestisce l’accesso aziendale: ${code}.`,
     notConfigured:
       'Questo Octo non sa ancora dove farti entrare. Scrivi qui i due identificativi dell’accesso aziendale: te li dà chi usa già Octo. Non sono segreti.',
     tenantId: 'Identificativo dell’organizzazione (tenant)',

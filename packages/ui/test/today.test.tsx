@@ -2031,11 +2031,17 @@ describe('Octo opened by a person', () => {
   it('says on the way in why the sign-in it came back from did not hold', async () => {
     const api = appApi({
       session: vi.fn(async () => ok<SessionView>({ identity: null, configured: true })),
-      signInFailure: vi.fn(async () => 'sign_in_turned_down' as const),
+      signInFailure: vi.fn(async () => ({
+        code: 'sign_in_turned_down' as const,
+        reason: 'AADSTS500011',
+      })),
     })
     render(<App api={api} />)
 
-    expect((await screen.findByRole('alert')).textContent).toBe(errorText('sign_in_turned_down'))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain(errorText('sign_in_turned_down'))
+    // Who looks after the sign-in of the organization is told what the organization answered.
+    expect(alert.textContent).toContain(messages.session.reason('AADSTS500011'))
     expect(screen.getByRole('button', { name: messages.session.signIn })).toBeTruthy()
   })
 

@@ -513,7 +513,8 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     async signInFailure() {
       const failure = deps.signIn.failure?.() ?? null
       if (failure === null) return null
-      return failure === 'cancelled' ? 'sign_in_cancelled' : 'sign_in_turned_down'
+      const code = failure.kind === 'cancelled' ? 'sign_in_cancelled' : 'sign_in_turned_down'
+      return { code, reason: failure.reason }
     },
     // What its owner archived is off the list, and given apart to bring it back.
     listProjects: () => projectsWhere((project) => project.archived !== true),

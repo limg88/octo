@@ -100,6 +100,8 @@ export function App({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [agent, setAgent] = useState<AgentStatus | null>(null)
   const [error, setError] = useState<ErrorCode | null>(null)
+  /** What the organization answered to a sign-in that did not hold, for who looks after it. */
+  const [reason, setReason] = useState<string | null>(null)
   const [tab, setTabNow] = useState<Section>('today')
   const [session, setSession] = useState<SessionView | null>(null)
   /** The page above the projects, shown in place of a project. */
@@ -174,7 +176,9 @@ export function App({
       if (!result.ok) return setError(result.code)
       setSession(result.value)
       // Back from a sign-in that did not hold: the way in says why.
-      if (result.value.identity == null) setError((await api.signInFailure?.()) ?? null)
+      const failure = result.value.identity == null ? await api.signInFailure?.() : null
+      setError(failure?.code ?? null)
+      setReason(failure?.reason ?? null)
     })
   }, [api])
 
@@ -678,6 +682,7 @@ export function App({
         api={api}
         session={session}
         error={error}
+        reason={reason}
         ended={ended}
         onSignedIn={(next) => {
           setEnded(false)
