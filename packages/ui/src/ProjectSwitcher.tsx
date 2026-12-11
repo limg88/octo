@@ -64,8 +64,11 @@ export function ProjectSwitcher({
               onClick={choose(() => onSelect(project.id))}
             >
               <span aria-hidden="true">{project.id === selectedId ? '✓' : ''}</span>
-              {project.name}
-              {project.shared && <span className="hint"> · {messages.sharedProject}</span>}
+              {/* One cell of the row: apart, the name and what is said of it go on lines of their own. */}
+              <span>
+                {project.name}
+                {project.shared && <span className="hint"> · {messages.sharedProject}</span>}
+              </span>
             </button>
           ))}
           {projects.length > 0 && (onAdd || onManage) && <hr />}

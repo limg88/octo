@@ -285,6 +285,9 @@ describe('App', () => {
     const menu = screen.getByRole('menu', { name: messages.projects })
     const item = within(menu).getByRole('menuitemradio', { name: /Boreale/ })
     expect(item.textContent).toContain(messages.sharedProject)
+    // The mark and the name with what is said of it: two cells, so the row stays one line.
+    expect(item.children).toHaveLength(2)
+    expect(item.childNodes).toHaveLength(2)
     fireEvent.click(item)
 
     // The section in view is not one the server serves: the project opens on the page of the day.
