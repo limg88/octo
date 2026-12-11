@@ -19,7 +19,10 @@ export type FakeEntraOptions = {
   tenantId: string
   clientId: string
   person: FakeEntraPerson
-  /** Other people of the organization: the sign-in is theirs when it is asked with their address. */
+  /**
+   * Other people of the organization: the sign-in is theirs when it is asked with their address,
+   * or when they are chosen on its page (`interactive`).
+   */
   others?: readonly FakeEntraPerson[]
   /**
    * True: the page of the sign-in shows a button the person presses, as in a demo. False: the
@@ -193,23 +196,37 @@ export async function startFakeEntra(options: FakeEntraOptions): Promise<FakeEnt
       if (wrongClient || !registered) {
         return response.writeHead(400).end('richiesta non valida')
       }
-      const code = randomUUID()
-      codes.set(code, {
-        challenge: url.searchParams.get('code_challenge') ?? '',
-        nonce: url.searchParams.get('nonce') ?? '',
-        redirectUri,
-        scope: url.searchParams.get('scope') ?? '',
-        person: personOf(url.searchParams.get('login_hint')),
-      })
-      const back = new URL(redirectUri)
-      back.searchParams.set('code', code)
-      back.searchParams.set('state', url.searchParams.get('state') ?? '')
-      if (!options.interactive) return response.writeHead(302, { location: back.toString() }).end()
+      /** The address the sign-in comes back to for one person, with a code that is theirs. */
+      const backFor = (person: FakeEntraPerson): string => {
+        const code = randomUUID()
+        codes.set(code, {
+          challenge: url.searchParams.get('code_challenge') ?? '',
+          nonce: url.searchParams.get('nonce') ?? '',
+          redirectUri,
+          scope: url.searchParams.get('scope') ?? '',
+          person,
+        })
+        const back = new URL(redirectUri)
+        back.searchParams.set('code', code)
+        back.searchParams.set('state', url.searchParams.get('state') ?? '')
+        return back.toString()
+      }
+      if (!options.interactive) {
+        const person = personOf(url.searchParams.get('login_hint'))
+        return response.writeHead(302, { location: backFor(person) }).end()
+      }
+      // Who is in front of the page chooses the person: the web app names none.
+      const choices = people
+        .map(
+          (person) =>
+            `<p><a href="${backFor(person).replaceAll('&', '&amp;')}" style="font-size:1.2rem">Entra come ${person.name}</a></p>`,
+        )
+        .join('\n')
       return response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(
         `<!doctype html><html lang="it"><meta charset="utf-8"><title>Accesso (finto)</title>
 <body style="font-family:system-ui;margin:3rem"><h1>Accesso dell’organizzazione (finto)</h1>
 <p>Questa pagina sta al posto dell’accesso aziendale: nessuna password viene chiesta.</p>
-<p><a href="${back.toString().replaceAll('&', '&amp;')}" style="font-size:1.2rem">Entra come ${options.person.name}</a></p></body></html>`,
+${choices}</body></html>`,
       )
     }
     if (url.pathname === `${path}/token` && request.method === 'POST') {

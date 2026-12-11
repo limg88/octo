@@ -392,7 +392,7 @@ I log di `server` sono righe JSON (una per richiesta, senza ciò che segue il `?
 
 ## 20. Appendice: la simulazione su un computer senza Entra
 
-Per provare tutta la procedura su un portatile con Docker, senza toccare nulla di reale. `deploy/compose.sim.yml` aggiunge un accesso finto e un fornitore finto (che elenca due modelli e non risponde a nessuna domanda). In una cartella vuota:
+Per provare tutta la procedura su un portatile con Docker, senza toccare nulla di reale. `deploy/compose.sim.yml` aggiunge un accesso finto e un fornitore finto (che elenca due modelli e risponde senza nessun modello dietro: cerca nei testi del progetto e ne riporta le frasi, citandole). In una cartella vuota:
 
 ```bash
 git clone <indirizzo del repository> octo-sim && cd octo-sim
@@ -428,7 +428,9 @@ deploy/install.sh
 
 Le porte 18080 (web) e 18081 (accesso finto) si possono cambiare: la prima in `OCTO_PUBLIC_URL` e `OCTO_PUBLISHED_ADDRESS`, la seconda in `OCTO_ENTRA_AUTHORITY` **e** in `OCTO_SIM_ENTRA_PORT=<porta>`, che va aggiunta al file: senza, l'accesso finto resta sulla 18081 e l'entrata non riesce.
 
-Limiti della simulazione: l'accesso finto offre una sola persona (l'amministratore) e il fornitore finto elenca i modelli ma non risponde alle domande. Bastano a provare installazione, controlli, copie e aggiornamento; non bastano a provare «Chiedi», i deliverable o i permessi per ruolo.
+Altre persone finte, per provare i permessi per ruolo: `OCTO_SIM_OTHERS=<id>|<nome>|<indirizzo>;<id>|<nome>|<indirizzo>` nel file; la pagina dell'accesso finto le offre tutte («Entra come …»). Un ruolo lo dà poi il progetto: titolare in `create-project`, delegato da «Impostazioni».
+
+Limiti della simulazione: il fornitore finto non ha un modello dietro. «Chiedi» e i deliverable si provano nel loro percorso (coda, avanzamento, fonti citate, approvazione), non nella qualità di ciò che è scritto. Una domanda che contiene `[lenta]` risponde dopo un minuto per chiamata, una che contiene `[errore]` fallisce: servono a vedere attese ed errori. Per una scena più ricca senza Docker (Jira, Brainy, Galley e sistema aziendale finti): `demo/126-scena-di-prova`.
 
 Atteso: `octo: all the controls passed`. Poi `http://localhost:18080`: «Entra con l'utente aziendale» › «Entra come Amministratore di prova» (indirizzo `admin@example.test`, ID oggetto `sim-admin`). Da qui valgono i §9, §12, §13 e §14 senza `sudo`. Per «Chiedi» con un modello vero si aggiunge in fondo al file l'indirizzo di un fornitore vero e si rilancia lo script; la credenziale può restare fuori dal file, nell'ambiente di chi lancia. Per un gateway sul computer, in ascolto sulla porta 8080:
 

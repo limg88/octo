@@ -27,13 +27,15 @@ services:
       OCTO_SIM_PERSON_ID: ${OCTO_SIM_PERSON_ID:-sim-admin}
       OCTO_SIM_PERSON_NAME: ${OCTO_SIM_PERSON_NAME:-Amministratore di prova}
       OCTO_SIM_PERSON_EMAIL: ${OCTO_SIM_PERSON_EMAIL:-admin@example.test}
+      # More synthetic people to sign in as: «id|name|address», separated by «;».
+      OCTO_SIM_OTHERS: ${OCTO_SIM_OTHERS:-}
     depends_on:
       server:
         condition: service_started
     restart: unless-stopped
 
-  # A provider that only lists models, for a simulation with no real one: OCTO_LLM_BASE_URL is
-  # then http://provider:8080/v1, and «Chiedi» does not answer.
+  # A provider with no model behind it, for a simulation with no real one: OCTO_LLM_BASE_URL is
+  # then http://provider:8080/v1, and «Chiedi» answers with sentences of the texts it found.
   provider:
     build:
       context: ..
