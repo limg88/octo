@@ -115,6 +115,8 @@ export type ServerApi = Pick<
   | 'mailRules'
   | 'saveMailRules'
   | 'uploadMail'
+  | 'uploadDocument'
+  | 'uploadMeeting'
   | 'saveProjectCodes'
   | 'risks'
   | 'addRisk'
@@ -209,9 +211,12 @@ const isDomainCode = (code: unknown): code is DomainErrorCode =>
 const ARCHIVE_TYPE = 'application/zip'
 /** A mail as a mail program saves it. */
 const MAIL_TYPE = 'message/rfc822'
+/** A document as it is: the server reads its text. */
+const BYTES_TYPE = 'application/octet-stream'
 
 /** A file goes as a mail when it was made one, as a zip otherwise: whatever the browser guessed. */
-const fileTypeOf = (file: Blob): string => (file.type === MAIL_TYPE ? MAIL_TYPE : ARCHIVE_TYPE)
+const fileTypeOf = (file: Blob): string =>
+  file.type === MAIL_TYPE || file.type === BYTES_TYPE ? file.type : ARCHIVE_TYPE
 
 const listed = (project: Pick<SharedProjectView, 'id' | 'name' | 'role'>): Project => ({
   id: project.id,
@@ -698,6 +703,13 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     projectCompany: (projectId) => get(`${of(projectId)}/company`),
     mailRules: (projectId) => get(`${of(projectId)}/mail/rules`),
     saveMailRules: (projectId, rules) => call('PUT', `${of(projectId)}/mail/rules`, rules),
+    uploadDocument: (projectId, file) =>
+      call(
+        'POST',
+        `${of(projectId)}/documents?name=${encodeURIComponent(file.name)}`,
+        new Blob([file], { type: BYTES_TYPE }),
+      ),
+    uploadMeeting: (projectId, meeting) => call('POST', `${of(projectId)}/meetings`, meeting),
     uploadMail: (projectId, file) =>
       call('POST', `${of(projectId)}/mail`, new Blob([file], { type: MAIL_TYPE })),
     saveProjectCodes: (projectId, codes) => call('PUT', `${of(projectId)}/codes`, { codes }),

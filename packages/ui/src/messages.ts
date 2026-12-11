@@ -2067,6 +2067,22 @@ export const messages = {
     save: 'Salva',
     saved: 'Salvate',
   },
+  textsUpload: {
+    title: 'Documenti e riunioni caricati',
+    intro:
+      'Per ciò che non sta in Galley o in Brainy. I documenti entrano con il loro testo; da qui si aggiunge soltanto, non si sostituisce ciò che il progetto ha già.',
+    documents: 'Documenti da caricare (PDF, Word, PowerPoint, Excel)',
+    documentTaken: (name: string) => `${name}: preso, con il suo testo.`,
+    meetingTitleHead: 'Una riunione',
+    meetingTitle: 'Titolo della riunione',
+    meetingDay: 'Giorno',
+    meetingKind: 'Che cosa carichi',
+    transcript: 'La trascrizione',
+    report: 'Il resoconto',
+    meetingFile: 'File di testo (.md, .txt, .vtt)',
+    meetingSend: 'Carica la riunione',
+    meetingTaken: (title: string) => `«${title}» è fra le riunioni del progetto.`,
+  },
   mailUpload: {
     title: 'Posta',
     intro:

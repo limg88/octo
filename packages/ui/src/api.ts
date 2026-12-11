@@ -19,6 +19,7 @@ import type {
   LinkedChoiceAsk,
   LinkedSourcesView,
   MailSourceView,
+  MeetingSent,
   MeetingsSourceView,
   NewClientSpace,
   PendingQuestion,
@@ -752,6 +753,12 @@ export type OctoApi = {
   saveMailRules?(projectId: string, rules: ProjectMailRules): Promise<Result<ProjectMailRules>>
   /** Only on a shared project: a mail as a mail program saves it, taken if its rules want it. */
   uploadMail?(projectId: string, file: Blob): Promise<Result<MailUploaded>>
+  /** Only on a shared project: a document kept with its text; a meeting, for who has no Brainy. */
+  uploadDocument?(
+    projectId: string,
+    file: File,
+  ): Promise<Result<{ name: string; warnings: string[] }>>
+  uploadMeeting?(projectId: string, meeting: MeetingSent): Promise<Result<{ folder: string }>>
   /** Only on a shared project: its codes, and when the remote reader last published by them. */
   projectCompany?(projectId: string): Promise<Result<ProjectCompany>>
   saveProjectCodes?(projectId: string, codes: string[]): Promise<Result<{ codes: string[] }>>

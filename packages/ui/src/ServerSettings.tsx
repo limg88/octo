@@ -13,6 +13,7 @@ import { ServerSourcesView } from './ServerSourcesView.tsx'
 import { ServerTicketsView } from './ServerTicketsView.tsx'
 import { ServerUnitsView } from './ServerUnitsView.tsx'
 import { TeamSection } from './TeamSection.tsx'
+import { TextsUploadView } from './TextsUploadView.tsx'
 import { type ItemAt, useItemAt } from './use-item-at.ts'
 
 const text = messages.serverSettingsParts
@@ -106,6 +107,12 @@ export function ServerSettings({ api, project, ownAddress, at, onAt }: Props) {
             }}
             projectId={project.id}
             editable={editable}
+          />
+        )}
+        {api.uploadDocument && api.uploadMeeting && (
+          <TextsUploadView
+            api={{ uploadDocument: api.uploadDocument, uploadMeeting: api.uploadMeeting }}
+            projectId={project.id}
           />
         )}
         {api.projectCompany && api.saveProjectCodes && (
