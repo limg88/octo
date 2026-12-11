@@ -50,6 +50,7 @@ type DashboardApi = Pick<
   | 'onSourcesChanged'
   | 'feed'
   | 'trackerReading'
+  | 'serverFeeds'
 >
 
 const REREAD_MS = 3000
@@ -262,6 +263,23 @@ export function DashboardView({
   const tracker = run?.tracker ?? view?.tracker ?? linkedTracker
   const trackerName = text.trackerNames[tracker]
 
+  // On a server each reads the tracker with a credential of their own: who gave it is not asked
+  // for it again.
+  const [credentialOf, setCredentialOf] = useState<string | null>(null)
+  useEffect(() => {
+    let current = true
+    void api.serverFeeds?.(project.id).then((feeds) => {
+      if (!current || !feeds.ok) return
+      if (feeds.value.some((feed) => feed.feed === tracker && feed.mine)) {
+        setCredentialOf(`${project.id}/${tracker}`)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [api, project.id, tracker])
+  const credentialGiven = credentialOf === `${project.id}/${tracker}`
+
   /** The reading was asked while no tracker is linked. */
   const [unlinked, setUnlinked] = useState(false)
 
@@ -310,7 +328,15 @@ export function DashboardView({
     setReading(false)
     if (!result.ok && result.code === 'source_not_configured') return setUnlinked(true)
     if (!result.ok && result.code === 'source_busy' && otherReading) {
-      return setWaitingOther({ by: '', projectId: project.id })
+      const projectId = project.id
+      setWaitingOther({ by: '', projectId })
+      // Whose reading it is, as soon as the server says.
+      const now = await otherReading(projectId)
+      if (now.ok && now.value !== null) {
+        const { by } = now.value
+        setWaitingOther((waited) => (waited?.projectId === projectId ? { by, projectId } : waited))
+      }
+      return
     }
     if (!result.ok) return setError(result.code)
     setRun(result.value)
@@ -321,7 +347,7 @@ export function DashboardView({
   const reader = (
     <>
       {reading && <Waiting>{text.readingTracker(trackerName)}</Waiting>}
-      {waitingOther && <Waiting>{text.otherReading(trackerName)}</Waiting>}
+      {waitingOther && <Waiting>{text.otherReading(trackerName, waitingOther.by)}</Waiting>}
       {unlinked && <Unlinked text={text.trackerUnlinked} onOpenSources={onOpenSources} />}
       {run && (
         <p className="badge badge-ok">
@@ -392,14 +418,18 @@ export function DashboardView({
     return (
       <div className="dashboard">
         {error && !unread && <Failure code={error} />}
-        <p className="hint">
-          {text.waitingForServer}{' '}
-          {onOpenSources && (
-            <button type="button" className="quiet" onClick={onOpenSources}>
-              {messages.openSources}
-            </button>
-          )}
-        </p>
+        {readable && credentialGiven ? (
+          <p className="hint">{text.waitingForReading(trackerName)}</p>
+        ) : (
+          <p className="hint">
+            {text.waitingForServer}{' '}
+            {onOpenSources && (
+              <button type="button" className="quiet" onClick={onOpenSources}>
+                {messages.openSources}
+              </button>
+            )}
+          </p>
+        )}
         {readable && (
           <>
             {reader}

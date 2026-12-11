@@ -270,6 +270,7 @@ type Api = Pick<
   | 'onSourcesChanged'
   | 'feed'
   | 'trackerReading'
+  | 'serverFeeds'
 >
 
 function fakeApi(overrides: Partial<Api> = {}) {
@@ -467,6 +468,7 @@ describe('dashboard', () => {
 
     // Not a failure to read about: the page says it waits, and for whom.
     expect(await screen.findByText(/aspetto che finisca/)).toBeTruthy()
+    expect(await screen.findByText(/^Dario Delegato sta già leggendo da /)).toBeTruthy()
     expect(screen.queryByText(errorText('source_busy'))).toBeNull()
     // When that reading is over the figures are asked again, with nobody reloading.
     await waitFor(() => expect(screen.queryByText(/aspetto che finisca/)).toBeNull())
@@ -503,6 +505,31 @@ describe('dashboard', () => {
     expect(screen.getByRole('region', { name: text.settings })).toBeTruthy()
     expect(screen.queryByLabelText(text.exportPath)).toBeNull()
     expect(screen.queryByLabelText(text.historyPath)).toBeNull()
+  })
+
+  it('does not ask for a credential the person already gave: it says to read now', async () => {
+    const feedOf = (mine: boolean) => ({
+      feed: 'ado' as const,
+      configured: true,
+      mine,
+      holders: mine ? ['Paola Verdi'] : [],
+      last: null,
+    })
+    const open = (mine: boolean) => {
+      cleanup()
+      const api = fakeApi({
+        dashboardSettings: async () => ok({ ...configured, exportPath: '' }),
+        serverFeeds: async () => ok([feedOf(mine)]),
+      })
+      render(<DashboardView api={api} project={project} now={now} local={false} />)
+    }
+    open(true)
+    expect(await screen.findByText(text.waitingForReading('Azure DevOps'))).toBeTruthy()
+    expect(screen.queryByText(text.waitingForServer)).toBeNull()
+    expect(screen.queryByRole('button', { name: messages.openSources })).toBeNull()
+
+    open(false)
+    expect(await screen.findByText(text.waitingForServer)).toBeTruthy()
   })
 
   it('says how the dashboard of a shared project will come, while the server has read no tracker', async () => {
