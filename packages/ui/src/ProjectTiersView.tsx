@@ -27,17 +27,19 @@ export function ProjectTiersView({ api, projectId, editable }: Props) {
   const formId = useId()
   const [error, setError] = useState<ErrorCode | null>(null)
 
+  // The page around may pass a new object each time it is drawn: what is read depends on the function.
+  const load = api.projectTiers
   useEffect(() => {
     setLoaded(false)
     setSaved(false)
     setError(null)
-    void api.projectTiers(projectId).then((result) => {
+    void load(projectId).then((result) => {
       if (!result.ok) return setError(result.code)
       setTiers(result.value)
       setKept(JSON.stringify(result.value))
       setLoaded(true)
     })
-  }, [api, projectId])
+  }, [load, projectId])
 
   async function save() {
     setError(null)

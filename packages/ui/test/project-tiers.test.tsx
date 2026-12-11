@@ -32,6 +32,28 @@ describe('the tier of the model each task of a project of the server runs on', (
     expect(await screen.findByText(text.saved)).toBeTruthy()
   })
 
+  it('keeps a choice when the page around it is drawn again', async () => {
+    const projectTiers = vi.fn(async () => ({ ok: true as const, value: NONE }))
+    const saveProjectTiers = vi.fn(async (_id: string, tiers: typeof NONE) => ({
+      ok: true as const,
+      value: tiers,
+    }))
+    // The page around passes a new object each time it is drawn, with the same functions.
+    const { rerender } = render(
+      <ProjectTiersView api={{ projectTiers, saveProjectTiers }} projectId="aurora" editable />,
+    )
+    fireEvent.change(await screen.findByLabelText(text.task.write), {
+      target: { value: 'strong' },
+    })
+    rerender(
+      <ProjectTiersView api={{ projectTiers, saveProjectTiers }} projectId="aurora" editable />,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(projectTiers).toHaveBeenCalledTimes(1)
+    expect((screen.getByLabelText(text.task.write) as HTMLSelectElement).value).toBe('strong')
+  })
+
   it('is only shown to who works on it without configuring it', async () => {
     const api = {
       projectTiers: async () => ({ ok: true as const, value: { ...NONE, ask: 'strong' as const } }),
