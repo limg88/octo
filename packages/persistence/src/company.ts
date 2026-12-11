@@ -226,6 +226,44 @@ export function createPgCompanyRecords(db: OctoDatabase): CompanyRecords {
       })
     },
 
+    setCodes(projectId, codes) {
+      return db.transaction().execute(async (transaction) => {
+        // As a project is made: two people cannot both take the same code.
+        await sql`LOCK TABLE shared_project IN SHARE ROW EXCLUSIVE MODE`.execute(transaction)
+        const taken = await transaction
+          .selectFrom('shared_project')
+          .select('id')
+          .where('id', '!=', projectId)
+          .where(sql<boolean>`codes && ${sql.val([...codes])}::text[]`)
+          .executeTakeFirst()
+        if (taken) return false
+        await transaction
+          .updateTable('shared_project')
+          .set({ codes: [...codes] })
+          .where('id', '=', projectId)
+          .execute()
+        return true
+      })
+    },
+
+    async publications(projectId) {
+      const latest = async (
+        table: 'company_timesheet' | 'company_orders' | 'project_economics',
+      ) => {
+        const row = await db
+          .selectFrom(table)
+          .select((select) => select.fn.max('at').as('at'))
+          .where('project_id', '=', projectId)
+          .executeTakeFirst()
+        return row?.at ? new Date(row.at as Date).toISOString() : null
+      }
+      return {
+        timesheets: await latest('company_timesheet'),
+        orders: await latest('company_orders'),
+        economics: await latest('project_economics'),
+      }
+    },
+
     async setUnit(projectId, unit) {
       await db.updateTable('shared_project').set({ bu: unit }).where('id', '=', projectId).execute()
     },

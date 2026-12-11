@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { type OctoApi, servedFor } from './api.ts'
 import { GlossarySection } from './GlossarySection.tsx'
 import { messages } from './messages.ts'
+import { ProjectCodesView } from './ProjectCodesView.tsx'
 import { ProjectRulesView } from './ProjectRulesView.tsx'
 import { ProjectTiersView } from './ProjectTiersView.tsx'
 import { ServerEngineView } from './ServerEngineView.tsx'
@@ -91,7 +92,18 @@ export function ServerSettings({ api, project, ownAddress, at, onAt }: Props) {
 
   const editable = configures(project)
   const bodies: Record<ServerSettingsPart, () => ReactNode> = {
-    fonti: () => <ServerSourcesView api={api} project={project} ownAddress={ownAddress} />,
+    fonti: () => (
+      <>
+        <ServerSourcesView api={api} project={project} ownAddress={ownAddress} />
+        {api.projectCompany && api.saveProjectCodes && (
+          <ProjectCodesView
+            api={{ projectCompany: api.projectCompany, saveProjectCodes: api.saveProjectCodes }}
+            projectId={project.id}
+            editable={editable}
+          />
+        )}
+      </>
+    ),
     persone: () => (
       <>
         <TeamSection api={api} project={project} />

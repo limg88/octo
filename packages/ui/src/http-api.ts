@@ -111,6 +111,8 @@ export type ServerApi = Pick<
   | 'hoursSettings'
   | 'saveHoursSettings'
   | 'hoursCandidates'
+  | 'projectCompany'
+  | 'saveProjectCodes'
   | 'risks'
   | 'addRisk'
   | 'updateRisk'
@@ -685,6 +687,8 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       call('PUT', `${of(projectId)}/hours/settings`, settings),
     // Where the hours are is the server's to know: nothing is proposed.
     hoursCandidates: async () => ({ ok: true, value: { timesheets: [], worklogs: [] } }),
+    projectCompany: (projectId) => get(`${of(projectId)}/company`),
+    saveProjectCodes: (projectId, codes) => call('PUT', `${of(projectId)}/codes`, { codes }),
     forecastView: (projectId, month) => get(`${of(projectId)}/forecast?month=${month}`),
     forecastSettings: (projectId) => get(`${of(projectId)}/forecast/settings`),
     saveForecastSettings: (projectId, settings) =>

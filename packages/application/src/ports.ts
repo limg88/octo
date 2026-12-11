@@ -1638,6 +1638,17 @@ export interface CompanyRecords {
    * is already of another project, and then nothing is made.
    */
   create(project: SharedProject, owner: string): Promise<boolean>
+  /** Puts these codes in place of those of a project; false, and nothing changed, for a code of another. */
+  setCodes(projectId: string, codes: readonly string[]): Promise<boolean>
+  /** When the remote reader last published each thing of a project; null: never. */
+  publications(projectId: string): Promise<CompanyPublications>
+}
+
+/** When the remote reader last published the timesheets, the orders and the economics of a project. */
+export type CompanyPublications = {
+  timesheets: string | null
+  orders: string | null
+  economics: string | null
 }
 
 /** A project of this computer that is also shared: where on the server, and what the PM let go. */

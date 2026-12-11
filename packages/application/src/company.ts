@@ -13,7 +13,14 @@ import {
   signInAddressOf,
   slugOf,
 } from '@octo/domain'
-import type { Clock, CompanyRecords, Delegations, ProjectOrder, SharedProjects } from './ports.ts'
+import type {
+  Clock,
+  CompanyPublications,
+  CompanyRecords,
+  Delegations,
+  ProjectOrder,
+  SharedProjects,
+} from './ports.ts'
 
 export type CompanyDeps = {
   projects: Pick<SharedProjects, 'all'>
@@ -43,6 +50,13 @@ export type Company = {
    * or no code; `project_code_taken` for a code another shared project has.
    */
   createProject(person: Identity, name: string, codes: readonly string[]): Promise<SharedProject>
+  /**
+   * Puts these codes in place of those of a project. `shared_project_invalid` for no code or one
+   * that is not a project code; `project_code_taken` for a code of another project.
+   */
+  setCodes(projectId: string, codes: readonly string[]): Promise<string[]>
+  /** When the remote reader last published each thing of the project. */
+  publications(projectId: string): Promise<CompanyPublications>
   /** For the remote reader: the projects and their codes, and nothing else of them. */
   toPublish(): Promise<Array<Pick<SharedProject, 'id' | 'codes'>>>
   /** For the remote reader: who manages the codes of a project now. */
@@ -68,6 +82,11 @@ const MAX_UNIT_CHARS = 80
 const MAX_NAME_CHARS = 120
 const PROJECT_CODE = /^PRJ\d{6}$/
 const isProjectCode = (code: string): boolean => PROJECT_CODE.test(code)
+/** The codes as the company system writes them, each once; null for none or one that is not a code. */
+function projectCodesOf(codes: readonly string[]): string[] | null {
+  const listed = [...new Set(codes.map((code) => code.trim().toUpperCase()))]
+  return listed.length > 0 && listed.every(isProjectCode) ? listed : null
+}
 const authorOf = (person: Identity): Author => ({ id: person.id, name: person.name })
 
 export function createCompany(deps: CompanyDeps): Company {
@@ -106,14 +125,25 @@ export function createCompany(deps: CompanyDeps): Company {
     async createProject(person, name, codes) {
       const named = name.trim().slice(0, MAX_NAME_CHARS)
       const owner = signInAddressOf(person)
-      const listed = [...new Set(codes.map((code) => code.trim().toUpperCase()))]
-      if (named === '' || owner === null || listed.length === 0 || !listed.every(isProjectCode)) {
+      const listed = projectCodesOf(codes)
+      if (named === '' || owner === null || listed === null) {
         throw new DomainError('shared_project_invalid')
       }
       const project = { id: `${slugOf(named)}-${deps.suffix()}`, name: named, codes: listed }
       if (!(await deps.records.create(project, owner))) throw new DomainError('project_code_taken')
       return project
     },
+
+    async setCodes(projectId, codes) {
+      const listed = projectCodesOf(codes)
+      if (listed === null) throw new DomainError('shared_project_invalid')
+      if (!(await deps.records.setCodes(projectId, listed))) {
+        throw new DomainError('project_code_taken')
+      }
+      return listed
+    },
+
+    publications: (projectId) => deps.records.publications(projectId),
 
     async toPublish() {
       return (await deps.projects.all()).map(({ id, codes }) => ({ id, codes }))

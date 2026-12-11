@@ -106,6 +106,12 @@ export const servedFor = (
 ): boolean => api.serves?.(projectId, operation) !== false
 
 /** Where a question with no outcome is: in line, taken by a worker, or being stopped. */
+/** The codes of a shared project and when the remote reader last published each thing; null: never. */
+export type ProjectCompany = {
+  codes: string[]
+  published: { timesheets: string | null; orders: string | null; economics: string | null }
+}
+
 export type AskStanding = Pick<PendingQuestion, 'status' | 'askedAt'>
 
 export type ErrorCode = DomainErrorCode | typeof UNEXPECTED_ERROR | typeof SERVER_UNREACHABLE
@@ -737,6 +743,9 @@ export type OctoApi = {
   /** Only on the server: the model of its engine, the menu of the provider, who may change it. */
   engineSettings?(): Promise<Result<EngineSettingsView>>
   saveEngineSettings?(settings: EngineSettings): Promise<Result<EngineSettingsView>>
+  /** Only on a shared project: its codes, and when the remote reader last published by them. */
+  projectCompany?(projectId: string): Promise<Result<ProjectCompany>>
+  saveProjectCodes?(projectId: string, codes: string[]): Promise<Result<{ codes: string[] }>>
   /** Only on a shared project: the rules every run of the server engine respects. */
   projectRules?(projectId: string): Promise<Result<{ rules: string }>>
   saveProjectRules?(projectId: string, rules: string): Promise<Result<{ rules: string }>>

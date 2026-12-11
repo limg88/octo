@@ -531,6 +531,42 @@ describe('the company system on the server: owners, delegates, the unit and its 
     })
   })
 
+  it('lets who configures a project change its codes, never to a code of another project', async () => {
+    const made = await call(LUCIA, 'POST', 'projects', { name: 'Cumulo', codes: ['PRJ000404'] })
+    const id: string = made.body.id
+    expect((await call(LUCIA, 'GET', `projects/${id}/company`)).body).toEqual({
+      codes: ['PRJ000404'],
+      published: { timesheets: null, orders: null, economics: null },
+    })
+
+    const changed = await call(LUCIA, 'PUT', `projects/${id}/codes`, {
+      codes: ['prj000404', ' PRJ000405 '],
+    })
+    expect(changed.status).toBe(200)
+    expect(changed.body).toEqual({ codes: ['PRJ000404', 'PRJ000405'] })
+    expect((await call(LUCIA, 'GET', `projects/${id}/company`)).body.codes).toEqual([
+      'PRJ000404',
+      'PRJ000405',
+    ])
+    // A code of another project would show its figures: it is refused, and nothing changes.
+    const taken = await call(LUCIA, 'PUT', `projects/${id}/codes`, { codes: [CODE] })
+    expect(taken.body).toEqual({ error: 'project_code_taken' })
+    expect((await call(LUCIA, 'PUT', `projects/${id}/codes`, { codes: [] })).status).toBe(400)
+    expect((await call(LUCIA, 'PUT', `projects/${id}/codes`, { codes: ['X1'] })).status).toBe(400)
+    expect(
+      (await call(PAOLA, 'PUT', `projects/${id}/codes`, { codes: ['PRJ000406'] })).status,
+    ).toBe(403)
+    expect((await call(LUCIA, 'GET', `projects/${id}/company`)).body.codes).toHaveLength(2)
+  })
+
+  it('says when the remote reader last published each thing of a project', async () => {
+    await publishCompany(createHttpPublishingServer(origin, KEY), warehouse, PERIOD, ['2026-10'])
+    const { published } = (await call(PAOLA, 'GET', 'projects/aurora/company')).body
+    expect(Number.isNaN(Date.parse(published.timesheets))).toBe(false)
+    expect(Number.isNaN(Date.parse(published.orders))).toBe(false)
+    expect(Number.isNaN(Date.parse(published.economics))).toBe(false)
+  })
+
   it('lets a delegation fall when who gave it no longer owns the project', async () => {
     await call(PAOLA, 'POST', 'projects/aurora/delegations', { delegate: LUCIA.email })
     expect(await visibleTo(LUCIA)).toEqual(['aurora'])

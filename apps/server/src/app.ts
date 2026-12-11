@@ -255,10 +255,12 @@ const FEED_CONFIG_SCHEMAS = {
 const feedSecret = z.string().max(MAX_SECRET_CHARS).nullable()
 const stateAskedSchema = z.object({ to: state })
 const stateConfirmedSchema = z.object({ from: state, to: state })
+const projectCodesSchema = z.array(z.string().max(MAX_STATE_CHARS)).max(MAX_OWNERS)
 const newProjectSchema = z.object({
   name: z.string().max(MAX_PATH_CHARS),
-  codes: z.array(z.string().max(MAX_STATE_CHARS)).max(MAX_OWNERS),
+  codes: projectCodesSchema,
 })
+const codesSchema = z.object({ codes: projectCodesSchema })
 const origins = z.array(z.enum(TICKET_ORIGINS)).length(TICKET_ORIGINS.length)
 const precedenceSchema = z.object({
   title: origins,
@@ -1703,6 +1705,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get(`${PROJECT}/delegations`, { config: { action: 'project.work' } }, (request) =>
     deps.company.delegations(pointOf(request).projectId),
   )
+
+  // The codes of a project, and when the remote reader last published what it reads by them.
+  app.get(`${PROJECT}/company`, { config: { action: 'project.work' } }, async (request) => {
+    const project = await grantedProject(request)
+    return {
+      codes: project.codes,
+      published: await deps.company.publications(project.id),
+    }
+  })
+  app.put(`${PROJECT}/codes`, { config: { action: 'project.configure' } }, async (request) => {
+    const { codes } = sent(codesSchema, request.body, 'shared_project_invalid')
+    const project = await grantedProject(request)
+    return { codes: await deps.company.setCodes(project.id, codes) }
+  })
 
   // The tier of the model each task of a project runs on: chosen by who configures it, the
   // server's own where it chose none.
