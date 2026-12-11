@@ -231,7 +231,11 @@ describe('the configuration of the engine', () => {
   }
 
   it('has no provider and no admin until they are set', () => {
-    expect(serverConfigOf(required).engine).toEqual({ provider: null, admins: [] })
+    expect(serverConfigOf(required).engine).toEqual({
+      provider: null,
+      admins: [],
+      computes: false,
+    })
   })
 
   it('reads the provider and the admins', () => {
@@ -244,6 +248,7 @@ describe('the configuration of the engine', () => {
     expect(engine).toEqual({
       provider: { apiKey: 'k', baseUrl: 'https://provider.example/v1' },
       admins: ['0a1b-oid', '2c3d-oid'],
+      computes: false,
     })
   })
 })
