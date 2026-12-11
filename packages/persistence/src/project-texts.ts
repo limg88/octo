@@ -209,6 +209,20 @@ export function createPgProjectTexts(db: OctoDatabase): ProjectTexts {
       return rows.map(storedOf)
     },
 
+    async within(projectId, kind, span) {
+      const rows = await db
+        .selectFrom('project_text')
+        .selectAll()
+        .where('project_id', '=', projectId)
+        .where('kind', '=', kind)
+        .where('at', '>=', new Date(span.from))
+        .where('at', '<', new Date(span.to))
+        .orderBy('at', 'desc')
+        .orderBy('id')
+        .execute()
+      return rows.map(storedOf)
+    },
+
     async removeByPath(projectId, path) {
       const removed = await db
         .deleteFrom('project_text')

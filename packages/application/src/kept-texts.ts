@@ -8,7 +8,7 @@ import {
 import type { EvidenceReader, ProjectFiles, ProjectTexts } from './ports.ts'
 
 /** What reads the texts a server keeps of a project in place of the files of its folder. */
-export type KeptTexts = Pick<ProjectTexts, 'list' | 'ofFile'>
+export type KeptTexts = Pick<ProjectTexts, 'list' | 'within' | 'ofFile'>
 
 /**
  * A text the server keeps with no file beside it (read from a service, or brought in as a text):
@@ -32,14 +32,29 @@ export async function keptTextOf(
     .concat('\n')
 }
 
-/** The mails kept of a project that were sent in some months (`YYYY-MM`). */
+/** The first instant of the month after a month (`YYYY-MM`), in UTC. */
+function monthAfter(month: string): string {
+  const [year = 0, number = 0] = month.split('-').map(Number)
+  return new Date(Date.UTC(year, number, 1)).toISOString()
+}
+
+/**
+ * The mails kept of a project that were sent in some months (`YYYY-MM`): all of them, asked of
+ * the database for the span the months cover, never a page of the most recent.
+ */
 export async function keptMails(
-  texts: Pick<ProjectTexts, 'list'>,
+  texts: Pick<ProjectTexts, 'within'>,
   projectId: string,
   months: readonly string[],
 ): Promise<StoredMail[]> {
+  if (months.length === 0) return []
   const wanted = new Set(months)
-  return (await texts.list(projectId, 'mail')).flatMap((text) => {
+  const ordered = [...wanted].sort()
+  const span = {
+    from: `${ordered[0]}-01T00:00:00.000Z`,
+    to: monthAfter(ordered[ordered.length - 1] ?? ''),
+  }
+  return (await texts.within(projectId, 'mail', span)).flatMap((text) => {
     const mail = text.at !== null && wanted.has(text.at.slice(0, 7)) ? storedMailOf(text) : null
     return mail ? [mail] : []
   })

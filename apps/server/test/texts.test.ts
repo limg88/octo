@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { keptMails } from '@octo/application'
 import type { ProjectText } from '@octo/domain'
 import { createS3OriginalStore } from '@octo/infrastructure'
 import { createPgAcquisitions, createPgProjectRules, createPgProjectTexts } from '@octo/persistence'
@@ -73,6 +74,33 @@ describe('the texts of the projects in Postgres', () => {
     expect((await texts.read('aurora', 'document', 'contratti/aurora.pdf'))?.passages).toEqual([
       changed,
     ])
+  })
+
+  it('gives «Oggi» every mail of the months it asks, however many the project keeps', async () => {
+    await seedProject(database.db, { id: 'cirro', name: 'Cirro', codes: [], owners: [] })
+    const texts = createPgProjectTexts(database.db)
+    const mail = (id: string, at: string): ProjectText =>
+      text({
+        kind: 'mail',
+        id,
+        title: `Mail ${id}`,
+        at,
+        path: `posta/${id}.eml`,
+        meta: { messageId: `<${id}@example.test>`, from: 'a@example.test', asks: 'no' },
+      })
+    const day = (month: string, index: number) =>
+      `2026-${month}-${String(1 + (index % 28)).padStart(2, '0')}T09:00:00.000Z`
+    const RECENT = 300
+    for (let index = 0; index < RECENT; index += 1) {
+      await texts.put('cirro', mail(`dic-${index}`, day('12', index)), [])
+    }
+    await texts.put('cirro', mail('nov-old', '2026-11-02T09:00:00.000Z'), [])
+    await texts.put('cirro', mail('ott', '2026-10-30T09:00:00.000Z'), [])
+
+    const kept = await keptMails(texts, 'cirro', ['2026-11', '2026-12'])
+
+    expect(kept).toHaveLength(RECENT + 1)
+    expect(kept.map((found) => found.id)).toContain('<nov-old@example.test>')
   })
 
   it('gives the texts read from a file whole, in their order, to be read by a person', async () => {

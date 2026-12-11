@@ -67,6 +67,15 @@ export function createMemoryTexts(): ProjectTexts & { all(): Kept[] } {
         .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
         .slice(0, filter?.limit ?? 50)
     },
+    async within(projectId, kind, span) {
+      return ofProject(projectId)
+        .map(({ text }) => text)
+        .filter(
+          (text) =>
+            text.kind === kind && text.at !== null && text.at >= span.from && text.at < span.to,
+        )
+        .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
+    },
     async ofFile(projectId, path) {
       return ofProject(projectId)
         .filter(({ text }) => text.path === path)

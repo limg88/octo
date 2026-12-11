@@ -139,6 +139,8 @@ describe('the page of the day composed on the server', () => {
       {
         list: async (_project, kind) =>
           kept.filter((one) => one.text.kind === kind).map((one) => one.text),
+        within: async (_project, kind) =>
+          kept.filter((one) => one.text.kind === kind).map((one) => one.text),
         ofFile: async (_project, path) => kept.filter((one) => one.text.path === path),
       },
     )

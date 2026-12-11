@@ -419,6 +419,15 @@ export interface ProjectTexts {
   ): Promise<{ text: StoredText; passages: TextPassage[] } | null>
   /** The texts of a kind, the most recent first. */
   list(projectId: string, kind: TextKind, filter?: TextFilter): Promise<StoredText[]>
+  /**
+   * Every text of a kind dated in a span (`from` included, `to` not, as instants), the most recent
+   * first: what a page sums up of a period, however many there are.
+   */
+  within(
+    projectId: string,
+    kind: TextKind,
+    span: { from: string; to: string },
+  ): Promise<StoredText[]>
   /** The texts read from a file of the folder, whole, each with its passages in their order. */
   ofFile(
     projectId: string,
