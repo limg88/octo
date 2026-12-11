@@ -1,7 +1,7 @@
 # Prossima sessione
 
 Aggiornato l'11/12/2026, dopo la sessione «parità con il desktop e prove vere» (prima, stesso giorno: «chiusura dopo la prova end-to-end», «D1, D2 e D4: la domanda in corso resta sul server», «decisioni piccole dopo la prova», «prova end-to-end dal browser e correzioni» e «installabile su un server Linux»).
-Branch `feat/fonti-e-funzioni-vere` (da `fix/usabilita-web`). **Su origin c'è il lavoro fino a `6439f8b`; i 44 commit della sesta sessione (fino a `54a68e1` e il commit di questa chiusura) sono solo locali.** Nessuna pull request. Obiettivo: parità della web app del server con il desktop. **Inventario, comando per comando, con l'ordine degli incrementi: `output/fonti-e-funzioni.md`**; scelte fatte in autonomia: `output/decisioni.md` (fino alla 138). Esiti di A14: `docs/esiti-a14.md`. Usabilità: `output/usabilita-web.md`.
+Branch `feat/fonti-e-funzioni-vere` (da `fix/usabilita-web`). **Su origin c'è tutto il lavoro, compresi i commit della sesta sessione (fino a `0ba0d41`).** Nessuna pull request. Obiettivo: parità della web app del server con il desktop. **Inventario, comando per comando, con l'ordine degli incrementi: `output/fonti-e-funzioni.md`**; scelte fatte in autonomia: `output/decisioni.md` (fino alla 138). Esiti di A14: `docs/esiti-a14.md`. Usabilità: `output/usabilita-web.md`.
 
 ## Stato
 
