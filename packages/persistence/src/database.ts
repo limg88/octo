@@ -246,6 +246,14 @@ export type Database = {
   }
   /** How the server engine reaches the model: one row, never the credential of the provider. */
   engine_settings: { id: string; settings: unknown; updated_by: string; updated_at: Date }
+  /** What a person (or the server, owner '') keeps of a project, one document per area. */
+  kept_document: {
+    owner: string
+    project_id: string
+    area: string
+    value: unknown
+    updated_at: Date
+  }
 }
 
 export type OctoDatabase = Kysely<Database>

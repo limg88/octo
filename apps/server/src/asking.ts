@@ -24,6 +24,7 @@ import {
   createPgAskedQuestions,
   createPgCompanyRecords,
   createPgCredentialHeld,
+  createPgKeptDocuments,
   createPgModelRequests,
   createPgProjectTexts,
   createPgSharedProjects,
@@ -149,6 +150,7 @@ export function sectionsOf(db: OctoDatabase, dataFolder: string) {
       { points, ...(reader ? { reader } : {}) },
       createPgCredentialHeld(db),
       createPgProjectTexts(db),
+      (owner) => createPgKeptDocuments(db, owner),
     )
   return { points, sections: sectionsWith(), sectionsWith }
 }

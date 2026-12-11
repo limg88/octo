@@ -332,6 +332,13 @@ describe('what a feed of the server reads, set from the web on a project with no
     expect((await call(PAOLA, 'GET', 'feeds/jira')).body.state.lastRun).toMatchObject({
       error: null,
     })
+    // Where the server is with each source is kept in the database, not in its data folder.
+    const states = await database.db
+      .selectFrom('kept_document')
+      .select(['owner', 'area'])
+      .where('project_id', '=', 'boreale')
+      .execute()
+    expect(states).toContainEqual({ owner: '', area: 'sources.states' })
   })
 
   it('says what of the project is set up, and reads all of it when asked', async () => {

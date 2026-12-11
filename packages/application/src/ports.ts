@@ -903,6 +903,16 @@ export interface TodayStore {
   saveEvaluation(projectFolder: string, evaluation: TodayEvaluation): Promise<void>
 }
 
+/**
+ * What one owner keeps of a project, a document per area: read as it was written, null where
+ * nothing was. The owner is a person, or the server itself for what is of no person.
+ */
+export interface KeptDocuments {
+  read(projectId: string, area: string): Promise<unknown>
+  write(projectId: string, area: string, value: unknown): Promise<void>
+  removeProject(projectId: string): Promise<void>
+}
+
 /** The register of the open points of a project, kept with Octo's settings of the project. */
 export interface OpenPointStore {
   load(projectFolder: string): Promise<OpenPointRegister>

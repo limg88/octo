@@ -23,6 +23,7 @@ import {
   filesWithKept,
   type Hours,
   importedMeetings,
+  type KeptDocuments,
   type KeptTexts,
   keptMails,
   keptMeetings,
@@ -67,6 +68,9 @@ import {
   createJsonPersonalSources,
   createJsonSourceStates,
   createJsonTodayStore,
+  createKeptPersonalSources,
+  createKeptSourceStates,
+  createKeptTodayStore,
   createSplitSourceSettings,
   createWarehouseOrdersReader,
   createWarehouseTimesheetReader,
@@ -208,6 +212,12 @@ export function createSectionsOnServer(
    * there and not in its folder, and the page of the day is filled from them.
    */
   texts?: KeptTexts,
+  /**
+   * Where what each person keeps of a project is written (the page of the day, the sources as
+   * they read them, their states): the database. Without, a folder of the person under the data
+   * folder, as an app keeps it.
+   */
+  kept?: (owner: string) => KeptDocuments,
 ): SectionsOnServer {
   const clock = { now }
   const writer = createFsMemoryWriter()
@@ -233,14 +243,19 @@ export function createSectionsOnServer(
     const projectOf = async (folder: string) => (folder === project.folder ? project : null)
     const identity = () => person
     const owner = () => ({ email: person.email, upn: person.username })
+    const documents = kept?.(person.id)
     const settings = settingsOwnedBy(
       createSplitSourceSettings(
         createFsSourceSettings(),
-        createJsonPersonalSources(personFolder, projectOf),
+        documents
+          ? createKeptPersonalSources(documents, projectOf)
+          : createJsonPersonalSources(personFolder, projectOf),
       ),
       identity,
     )
-    const states = createJsonSourceStates(personFolder)
+    const states = documents
+      ? createKeptSourceStates(documents)
+      : createJsonSourceStates(personFolder)
     const readings = createReadings({
       shared: createFsSharedReadings(),
       states,
@@ -407,7 +422,9 @@ export function createSectionsOnServer(
       // Weighing the mail never proposes risks here: they are asked for by themselves, in line.
       risks: { register: risks.register, propose: risks.register },
       files,
-      store: createJsonTodayStore(personFolder, projectOf),
+      store: documents
+        ? createKeptTodayStore(documents, projectOf)
+        : createJsonTodayStore(personFolder, projectOf),
       ...(texts ? { mails: (_of, months) => keptMails(texts, shared.id, months) } : {}),
       judge,
       evidence,

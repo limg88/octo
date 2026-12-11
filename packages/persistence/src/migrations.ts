@@ -430,6 +430,23 @@ const MIGRATIONS: Record<string, Migration> = {
       await sql`CREATE INDEX project_passage_words ON project_passage USING gin (words)`.execute(db)
     },
   },
+  // What a person keeps of a project (the page of the day, the sources as they read them) and
+  // what the server knows of its readings: in the database, where the data folder kept them.
+  '0013_kept_documents': {
+    async up(db) {
+      await db.schema
+        .createTable('kept_document')
+        .addColumn('owner', 'text', (column) => column.notNull())
+        .addColumn('project_id', 'text', (column) =>
+          column.notNull().references('shared_project.id').onDelete('cascade'),
+        )
+        .addColumn('area', 'text', (column) => column.notNull())
+        .addColumn('value', 'jsonb', (column) => column.notNull())
+        .addColumn('updated_at', 'timestamptz', (column) => column.notNull())
+        .addPrimaryKeyConstraint('kept_document_pk', ['owner', 'project_id', 'area'])
+        .execute()
+    },
+  },
 }
 
 /** What the migrator says of a step it ran once and no longer knows: one of a later version. */

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import {
   createFeeds,
   createGalleyDocuments,
@@ -28,7 +28,6 @@ import {
   trackerSource,
 } from '@octo/application'
 import {
-  DomainError,
   type Glossary,
   type HoursPeriod,
   type Identity,
@@ -55,12 +54,13 @@ import {
   createFsTrackerExports,
   createJiraHoursReader,
   createJiraTicketStates,
-  createJsonSourceStates,
+  createKeptSourceStates,
   createLinkedAccess,
   createTrackerReader,
 } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
+  createPgKeptDocuments,
   createPgMemberships,
   createPgProjectTexts,
   createPgReadingLog,
@@ -130,7 +130,8 @@ export const linkReturnPath = (service: string): string => `/links/${service}/ca
 /** Demos and tests only: fake systems on this computer in place of the real ones. */
 export type DevEndpoints = { jira?: string; ado?: string; confluence?: string }
 
-const STATES_FOLDER = 'letture'
+/** The owner of what the server keeps of its own readings: no person. */
+const SERVER_OWNER = ''
 /** The feeds whose account is an address of the person. */
 const WITH_ACCOUNT = ['jira', 'confluence'] as const
 const SEPARATOR = '/'
@@ -173,7 +174,8 @@ export function serverReadingsOf(
   const reader = createConnectorFeedReader({ devEndpoints })
   const indexes = createFsFeedIndexes()
   const shared = createFsSharedReadings()
-  const states = createJsonSourceStates(join(dataFolder, STATES_FOLDER))
+  // What the server knows of its own readings is of no person: the owner '' in the database.
+  const states = createKeptSourceStates(createPgKeptDocuments(db, SERVER_OWNER))
   const contents = createFsEvidenceContents({
     projectFolder: (projectId) => projectFolderOf(dataFolder, projectId),
     contentsFolder: (projectId) => contentsFolderOf(dataFolder, projectId),

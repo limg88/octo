@@ -116,6 +116,12 @@ const stateSchema = z.object({ cursor: z.string().nullable(), lastRun: runSchema
 
 const statesSchema = z.record(z.string(), stateSchema)
 
+/** The states of the sources of a project as they were kept; none where they cannot be read. */
+export function sourceStatesOf(raw: unknown): Record<string, SourceState> {
+  const parsed = statesSchema.safeParse(raw ?? {})
+  return parsed.success ? parsed.data : {}
+}
+
 const sharedSchema = z.object({
   cursor: z.string().nullable().default(null),
   lastRun: runSchema.nullable().default(null),
@@ -125,6 +131,12 @@ const sharedSchema = z.object({
 const personalSchema = z.object({
   feeds: z.record(z.string(), z.record(z.string(), z.string())).optional(),
 })
+
+/** What of the sources is of one person, as it was kept; nothing where it cannot be read. */
+export function personalSourcesOf(raw: unknown): PersonalSources {
+  const parsed = personalSchema.safeParse(raw ?? {})
+  return parsed.success ? parsed.data : NO_PERSONAL_SOURCES
+}
 
 /** Octo's settings of a project: with the rest of what Octo writes, under its own folder. */
 export const PROJECT_SETTINGS_FOLDER = SETTINGS_FOLDER
@@ -322,8 +334,7 @@ export function createJsonPersonalSources(
     async load(projectFolder) {
       const file = await fileOf(projectFolder)
       if (file === null) return NO_PERSONAL_SOURCES
-      const parsed = personalSchema.safeParse(await readJsonOr(file, {}))
-      return parsed.success ? parsed.data : NO_PERSONAL_SOURCES
+      return personalSourcesOf(await readJsonOr(file, {}))
     },
     async save(projectFolder, personal) {
       const file = await fileOf(projectFolder)
