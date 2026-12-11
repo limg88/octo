@@ -256,12 +256,12 @@ const server = started('apps/server/src/main.ts', {
   OCTO_ENGINE_ADMINS: PERSON.id,
   ...(model?.env ?? {}),
 })
-const worker = model
-  ? started('apps/server/src/worker.ts', {
-      ...model.env,
-    })
-  : null
-const processes = worker ? [server, worker] : [server]
+const startedWorker = (): ChildProcess | null =>
+  model ? started('apps/server/src/worker.ts', { ...model.env }) : null
+let worker = startedWorker()
+/** The worker stopped on purpose (`kill -USR2`): its exit closes nothing. */
+let workerPaused = false
+const processes = (): ChildProcess[] => (worker ? [server, worker] : [server])
 
 async function stopped(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null) return
@@ -271,7 +271,7 @@ async function stopped(child: ChildProcess): Promise<void> {
 }
 
 async function close(): Promise<void> {
-  await Promise.all(processes.map(stopped))
+  await Promise.all(processes().map(stopped))
   await entra.close()
   await database.drop()
 }
@@ -284,14 +284,31 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     void close().then(() => process.exit(0))
   })
 }
-for (const child of processes) {
+function watched(child: ChildProcess): void {
   child.on('exit', (code) => {
-    if (closing) return
+    if (closing || (child === worker && workerPaused)) return
     closing = true
     console.error(`${child === server ? 'the server' : 'the worker'} stopped (exit ${code})`)
     void close().then(() => process.exit(1))
   })
 }
+for (const child of processes()) watched(child)
+
+// `kill -USR2 <pid of this script>` stops the worker, and starts it again the next time: a
+// reading asked meanwhile waits in line, as on a server whose worker is down.
+process.on('SIGUSR2', () => {
+  if (!model || closing) return
+  if (!workerPaused && worker) {
+    workerPaused = true
+    const paused = worker
+    void stopped(paused).then(() => console.log(`worker stopped at ${new Date().toISOString()}`))
+    return
+  }
+  worker = startedWorker()
+  workerPaused = false
+  if (worker) watched(worker)
+  console.log(`worker started at ${new Date().toISOString()}`)
+})
 
 const deadline = Date.now() + STARTS_WITHIN_MS
 while (
