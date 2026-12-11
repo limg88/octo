@@ -453,6 +453,17 @@ const MIGRATIONS: Record<string, Migration> = {
       await db.schema.alterTable('shared_project').addColumn('archived_at', 'timestamptz').execute()
     },
   },
+  // The preferences of a person, the same from every browser they sign in from.
+  '0015_person_preferences': {
+    async up(db) {
+      await db.schema
+        .createTable('person_preference')
+        .addColumn('person_id', 'text', (column) => column.primaryKey())
+        .addColumn('value', 'jsonb', (column) => column.notNull())
+        .addColumn('updated_at', 'timestamptz', (column) => column.notNull())
+        .execute()
+    },
+  },
 }
 
 /** What the migrator says of a step it ran once and no longer knows: one of a later version. */

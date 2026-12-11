@@ -12,6 +12,7 @@ import {
   type LinkedSources,
   MAX_PROJECT_RULES_CHARS,
   overviewOf,
+  type PersonPreferences,
   type ProjectOrder,
   type ProjectOverview,
   type ProjectRules,
@@ -33,6 +34,7 @@ import {
 import {
   type Action,
   type Author,
+  cleanPreferences,
   DomainError,
   type DomainErrorCode,
   EVIDENCE_CLASSES,
@@ -97,6 +99,8 @@ export type AppDeps = {
   importArchive?: (projectId: string, archive: Uint8Array) => Promise<ImportReport>
   /** Who administers the server; absent: nobody, and what only they may do is refused. */
   admins?: ServerAdmins
+  /** The preferences of each person; absent: the browser keeps them. */
+  preferences?: PersonPreferences
   today: TodayOnServer
   /** The other sections the server computes from the folder of a project; null: none yet. */
   sections?: SectionsOnServer
@@ -573,6 +577,22 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.put(ENGINE, { config: { signedIn: true } }, (request) =>
     engineOf().save(callerOf(request).identity, request.body),
   )
+
+  // The preferences of a person: the same in every browser they sign in from.
+  const PREFERENCES = `${API}preferences`
+  const preferencesOf = (): PersonPreferences => {
+    if (!deps.preferences) throw new DomainError('not_served')
+    return deps.preferences
+  }
+  app.get(PREFERENCES, { config: { signedIn: true } }, async (request) => {
+    const kept = await preferencesOf().read(callerOf(request).identity.id)
+    return kept === null ? null : cleanPreferences(kept)
+  })
+  app.put(PREFERENCES, { config: { signedIn: true } }, async (request) => {
+    const preferences = cleanPreferences(request.body)
+    await preferencesOf().write(callerOf(request).identity.id, preferences)
+    return preferences
+  })
 
   app.get(`${API}projects`, { config: { action: 'project.see' } }, (request) =>
     sharedProjectsOf(deps.projects, request.granted ?? []),

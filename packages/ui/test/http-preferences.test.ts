@@ -51,3 +51,40 @@ describe('the preferences of the web app, kept by the browser', () => {
     expect((await without.savePreferences({ theme: 'dark' })).ok).toBe(true)
   })
 })
+
+describe('the preferences of the web app, kept by the server for the person', () => {
+  /** A server that keeps one person's preferences. */
+  function serverKeeping(start: unknown = null) {
+    let held = start
+    const asked: string[] = []
+    const fetch = async (address: string | URL | Request, init?: RequestInit) => {
+      asked.push(`${init?.method ?? 'GET'} ${String(address)}`)
+      if (init?.method === 'PUT') held = JSON.parse(String(init.body))
+      return new Response(JSON.stringify(held), { status: 200 })
+    }
+    return { fetch, asked }
+  }
+
+  it('finds in another browser the theme the person chose in one', async () => {
+    const server = serverKeeping()
+    const here = createHttpApi({ origin: '', signIn, fetch: server.fetch, kept: browserStorage() })
+    await here.savePreferences({ theme: 'dark' })
+
+    const elsewhere = createHttpApi({
+      origin: '',
+      signIn,
+      fetch: server.fetch,
+      kept: browserStorage(),
+    })
+    expect(await elsewhere.preferences()).toEqual({ ok: true, value: { theme: 'dark' } })
+    expect(server.asked).toEqual(['PUT /api/preferences', 'GET /api/preferences'])
+  })
+
+  it('keeps what this browser chose while the person never chose on the server', async () => {
+    const server = serverKeeping(null)
+    const kept = browserStorage({ 'octo.preferences': '{"theme":"light"}' })
+    const api = createHttpApi({ origin: '', signIn, fetch: server.fetch, kept })
+
+    expect(await api.preferences()).toEqual({ ok: true, value: { theme: 'light' } })
+  })
+})

@@ -16,6 +16,7 @@ import {
   type DomainErrorCode,
   type HistoryEntry,
   type OpenPoint,
+  type Preferences,
   type Project,
   type QuestionRecord,
   type Versioned,
@@ -438,6 +439,23 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     }
   }
 
+  /** What this browser keeps of the preferences; one that keeps nothing follows the system. */
+  function keptHere(): Preferences {
+    try {
+      const kept = deps.kept?.getItem(PREFERENCES_KEY) ?? null
+      return cleanPreferences(kept === null ? null : JSON.parse(kept))
+    } catch {
+      return DEFAULT_PREFERENCES
+    }
+  }
+  function keepHere(preferences: Preferences): void {
+    try {
+      deps.kept?.setItem(PREFERENCES_KEY, JSON.stringify(preferences))
+    } catch {
+      // The choice still holds for the page that is open.
+    }
+  }
+
   async function projectsWhere(
     wanted: (project: SharedProjectView) => boolean,
   ): Promise<Result<Project[]>> {
@@ -769,23 +787,21 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       const { added, changed, unchanged, skipped } = report.value
       return { ok: true, value: { added, changed, unchanged, skipped: skipped.length } }
     },
-    // Until the server keeps them for the person, the preferences are of this browser: a
-    // browser that keeps nothing (private pages, storage off) follows the system.
+    // The server keeps the preferences of the person; the browser a copy, for the first paint
+    // and for when the server does not answer. Never chosen on the server: the browser's choice.
     async preferences() {
-      try {
-        const kept = deps.kept?.getItem(PREFERENCES_KEY) ?? null
-        return { ok: true, value: cleanPreferences(kept === null ? null : JSON.parse(kept)) }
-      } catch {
-        return { ok: true, value: DEFAULT_PREFERENCES }
-      }
+      const local = keptHere()
+      const kept = await get<unknown>('/api/preferences')
+      if (!kept.ok || kept.value === null) return { ok: true, value: local }
+      const value = cleanPreferences(kept.value)
+      keepHere(value)
+      return { ok: true, value }
     },
     async savePreferences(preferences) {
       const value = cleanPreferences(preferences)
-      try {
-        deps.kept?.setItem(PREFERENCES_KEY, JSON.stringify(value))
-      } catch {
-        // The choice still holds for the page that is open.
-      }
+      keepHere(value)
+      // Not kept on the server, the choice still holds in this browser.
+      await call('PUT', '/api/preferences', value)
       return { ok: true, value }
     },
     // What a person adds to how a kind is written is of a computer, for now: here, nothing.

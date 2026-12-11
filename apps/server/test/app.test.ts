@@ -68,6 +68,7 @@ describe('the API of the server', () => {
   let asked: Array<[Identity, string]>
   let webFolder: string
   let page: TodayView
+  const kept = new Map<string, unknown>()
 
   const call = (url: string, token?: string) =>
     app.inject({ url, ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}) })
@@ -120,6 +121,10 @@ describe('the API of the server', () => {
       publisher: null,
       web: WEB,
       webFolder,
+      preferences: {
+        read: async (personId) => kept.get(personId) ?? null,
+        write: async (personId, value) => void kept.set(personId, value),
+      },
     })
     await app.ready()
   })
@@ -141,6 +146,25 @@ describe('the API of the server', () => {
     const response = await call('/health')
 
     expect([response.statusCode, response.json()]).toEqual([200, { status: 'ok' }])
+  })
+
+  it('keeps the preferences of each person, cleaned, for whoever is signed in', async () => {
+    const put = (token: string, payload: object) =>
+      app.inject({
+        method: 'PUT',
+        url: '/api/preferences',
+        headers: { authorization: `Bearer ${token}` },
+        payload,
+      })
+
+    expect((await call('/api/preferences', entra.accessTokenOf())).json()).toBeNull()
+    const saved = await put(entra.accessTokenOf(), { theme: 'dark', other: 'x' })
+    expect([saved.statusCode, saved.json()]).toEqual([200, { theme: 'dark' }])
+    expect((await call('/api/preferences', entra.accessTokenOf())).json()).toEqual({
+      theme: 'dark',
+    })
+    expect((await call('/api/preferences', entra.accessTokenOf(MARCO.email))).json()).toBeNull()
+    expect((await call('/api/preferences')).statusCode).toBe(401)
   })
 
   it('lists the shared projects only to who has a role, with the role', async () => {

@@ -913,6 +913,12 @@ export interface KeptDocuments {
   removeProject(projectId: string): Promise<void>
 }
 
+/** The preferences of a person on the server, as they were written; null: never written. */
+export interface PersonPreferences {
+  read(personId: string): Promise<unknown>
+  write(personId: string, value: unknown): Promise<void>
+}
+
 /** The register of the open points of a project, kept with Octo's settings of the project. */
 export interface OpenPointStore {
   load(projectFolder: string): Promise<OpenPointRegister>

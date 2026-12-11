@@ -25,6 +25,7 @@ import {
   createPgDelegations,
   createPgEngineSettings,
   createPgMemberships,
+  createPgPersonPreferences,
   createPgProjectRules,
   createPgSharedProjects,
   createPgTicketEvents,
@@ -90,6 +91,7 @@ const app = buildApp({
   advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections, sectionsWith),
   rules: createPgProjectRules(db),
   admins: createServerAdmins(config.engine.admins),
+  preferences: createPgPersonPreferences(db),
   importArchive: archiveImporter(db, config.dataFolder, originals),
   engine: createEngineSettings({
     store: createPgEngineSettings(db),

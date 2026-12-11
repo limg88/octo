@@ -256,6 +256,12 @@ export type Database = {
     value: unknown
     updated_at: Date
   }
+  /** The preferences of a person, as the pages of the server save them. */
+  person_preference: {
+    person_id: string
+    value: unknown
+    updated_at: Date
+  }
 }
 
 export type OctoDatabase = Kysely<Database>
