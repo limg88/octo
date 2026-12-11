@@ -17,7 +17,7 @@ const SEPARATORS = /[\s,;]+/
 type Props = {
   api: Required<Pick<OctoApi, 'projectCompany' | 'saveProjectCodes'>>
   projectId: string
-  /** Who configures the project changes its codes; who works on it reads them. */
+  /** The owner changes the codes, which say whose the project is; who works on it reads them. */
   editable: boolean
 }
 

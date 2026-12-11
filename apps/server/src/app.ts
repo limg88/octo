@@ -1714,7 +1714,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       published: await deps.company.publications(project.id),
     }
   })
-  app.put(`${PROJECT}/codes`, { config: { action: 'project.configure' } }, async (request) => {
+  // The codes say whose the project is: the remote reader makes owners of who manages them.
+  app.put(`${PROJECT}/codes`, { config: { action: 'project.codes' } }, async (request) => {
     const { codes } = sent(codesSchema, request.body, 'shared_project_invalid')
     const project = await grantedProject(request)
     return { codes: await deps.company.setCodes(project.id, codes) }

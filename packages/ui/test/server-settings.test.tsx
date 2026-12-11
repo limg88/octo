@@ -101,6 +101,25 @@ describe('the settings of a shared project', () => {
     expect(tabs()).not.toContain(parts.evidence)
   })
 
+  it('lets only the owner change the codes of the project, which say whose it is', async () => {
+    const withCodes = {
+      ...api,
+      projectCompany: async () =>
+        ok({
+          codes: ['PRJ000101'],
+          published: { timesheets: null, orders: null, economics: null },
+        }),
+      saveProjectCodes: vi.fn(),
+    } as unknown as OctoApi
+    const save = messages.projectCodes.save
+    render(<ServerSettings api={withCodes} project={shared('delegate')} at={null} onAt={vi.fn()} />)
+    await screen.findByLabelText(messages.projectCodes.label)
+    expect(screen.queryByRole('button', { name: save })).toBeNull()
+    cleanup()
+    render(<ServerSettings api={withCodes} project={shared('owner')} at={null} onAt={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: save })).toBeTruthy()
+  })
+
   it('moves along the parts with the arrow keys', () => {
     render(<ServerSettings api={api} project={shared('member')} at={null} onAt={vi.fn()} />)
     fireEvent.keyDown(screen.getByRole('tab', { name: parts.sources }), { key: 'ArrowRight' })

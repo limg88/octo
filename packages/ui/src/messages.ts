@@ -2070,7 +2070,7 @@ export const messages = {
   projectCodes: {
     title: 'Codici di commessa',
     intro:
-      'Il lettore remoto pubblica timesheet, ordini ed economia di questi codici di NetSuite. Un codice di un altro progetto del server non si può prendere.',
+      'Il lettore remoto pubblica timesheet, ordini ed economia di questi codici di NetSuite, e fa titolari del progetto chi li gestisce. Li cambia solo il titolare; un codice di un altro progetto del server non si può prendere.',
     label: 'Codici di commessa del progetto',
     placeholder: 'Per esempio: PRJ000101, PRJ000102',
     save: 'Salva i codici',

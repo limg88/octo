@@ -557,6 +557,14 @@ describe('the company system on the server: owners, delegates, the unit and its 
       (await call(PAOLA, 'PUT', `projects/${id}/codes`, { codes: ['PRJ000406'] })).status,
     ).toBe(403)
     expect((await call(LUCIA, 'GET', `projects/${id}/company`)).body.codes).toHaveLength(2)
+
+    // A delegate reads the codes but does not change them: whose the project is follows them.
+    await call(LUCIA, 'POST', `projects/${id}/delegations`, { delegate: PAOLA.email })
+    expect((await call(PAOLA, 'GET', `projects/${id}/company`)).status).toBe(200)
+    expect(
+      (await call(PAOLA, 'PUT', `projects/${id}/codes`, { codes: ['PRJ000406'] })).status,
+    ).toBe(403)
+    expect((await call(LUCIA, 'GET', `projects/${id}/company`)).body.codes).toHaveLength(2)
   })
 
   it('says when the remote reader last published each thing of a project', async () => {

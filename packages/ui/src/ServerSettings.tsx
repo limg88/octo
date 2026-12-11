@@ -99,7 +99,7 @@ export function ServerSettings({ api, project, ownAddress, at, onAt }: Props) {
           <ProjectCodesView
             api={{ projectCompany: api.projectCompany, saveProjectCodes: api.saveProjectCodes }}
             projectId={project.id}
-            editable={editable}
+            editable={project.role === 'owner'}
           />
         )}
       </>
