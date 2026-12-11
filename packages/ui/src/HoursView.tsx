@@ -47,10 +47,13 @@ const NO_CANDIDATES: HoursCandidates = { timesheets: [], worklogs: [] }
 
 const dayOf = (date: Date): string => date.toISOString().slice(0, 10)
 
-/** The whole month before a day: the last one whose hours can be complete. */
-export function previousMonth(today: Date): HoursPeriod {
-  const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1))
-  const last = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 0))
+/**
+ * The whole month of a day: the page opens on the month that runs, where the hours just logged
+ * are. The month before, the last that can be complete, is one step back.
+ */
+export function currentMonth(today: Date): HoursPeriod {
+  const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1))
+  const last = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0))
   return { from: dayOf(first), to: dayOf(last) }
 }
 
@@ -108,7 +111,7 @@ export function HoursView({
   const [settings, setSettings] = useState<HoursSettings | null>(null)
   const [candidates, setCandidates] = useState<HoursCandidates>(NO_CANDIDATES)
   const [view, setView] = useState<View | null>(null)
-  const [period, setPeriod] = useState<HoursPeriod>(() => previousMonth(now()))
+  const [period, setPeriod] = useState<HoursPeriod>(() => currentMonth(now()))
   const [error, setError] = useState<ErrorCode | null>(null)
   const savedNote = useSavedNote()
   const [reading, setReading] = useState(false)

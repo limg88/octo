@@ -4,11 +4,11 @@ import { DEFAULT_HOURS_SETTINGS, type HoursSettings, type Project } from '@octo/
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OctoApi, Result } from '../src/api.ts'
-import { HoursView, monthPeriod, previousMonth } from '../src/HoursView.tsx'
+import { currentMonth, HoursView, monthPeriod } from '../src/HoursView.tsx'
 import { messages } from '../src/messages.ts'
 
 const project: Project = { id: 'p-1', name: 'Aurora', folder: '/progetti/Aurora', addedAt: '' }
-const NOW = new Date('2026-07-10T10:00:00.000Z')
+const NOW = new Date('2026-06-20T10:00:00.000Z')
 const now = () => NOW
 const ok = <T,>(value: T): Result<T> => ({ ok: true, value })
 const text = messages.hours
@@ -123,15 +123,19 @@ afterEach(cleanup)
 
 describe('hours', () => {
   it('knows the months', () => {
-    expect(previousMonth(new Date('2026-01-15T00:00:00Z'))).toEqual({
-      from: '2025-12-01',
-      to: '2025-12-31',
+    expect(currentMonth(new Date('2026-12-11T00:00:00Z'))).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-31',
+    })
+    expect(currentMonth(new Date('2026-02-28T23:00:00Z'))).toEqual({
+      from: '2026-02-01',
+      to: '2026-02-28',
     })
     expect(monthPeriod('2026-02')).toEqual({ from: '2026-02-01', to: '2026-02-28' })
     expect(monthPeriod('')).toBeNull()
   })
 
-  it('shows the comparison of the last complete month with what was left out', async () => {
+  it('opens on the month that runs, and shows its comparison with what was left out', async () => {
     const api = fakeApi()
     render(<HoursView api={api} project={project} now={now} />)
     expect(await screen.findByText('Bianchi Anna', { selector: 'td' })).toBeTruthy()
