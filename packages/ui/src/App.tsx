@@ -19,7 +19,11 @@ import { Logo } from './Logo.tsx'
 import { errorText, messages } from './messages.ts'
 import { NoProjectEngine } from './NoProjectEngine.tsx'
 import { type SystemNotify, systemNotify } from './notify.ts'
-import { AddProjectDialog, ManageProjectsDialog } from './ProjectDialogs.tsx'
+import {
+  AddProjectDialog,
+  ManageProjectsDialog,
+  NewSharedProjectDialog,
+} from './ProjectDialogs.tsx'
 import { ProjectSettings, type SettingsPart } from './ProjectSettings.tsx'
 import { ProjectSheetView } from './ProjectSheetView.tsx'
 import { ProjectSwitcher } from './ProjectSwitcher.tsx'
@@ -97,7 +101,7 @@ export function App({
   /** The page above the projects, shown in place of a project. */
   const [overview, setOverview] = useState(false)
   const [assignment, setAssignment] = useState<Assignment>('unknown')
-  const [dialog, setDialog] = useState<'add' | 'manage' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'manage' | 'shared' | null>(null)
   const [backupNotes, setBackupNotes] = useState<string[]>([])
   /** The project just taken off the list, while it can still be put back with one click. */
   const [removed, setRemoved] = useState<Project | null>(null)
@@ -197,6 +201,8 @@ export function App({
   }, [selectedId, inView?.role])
 
   /** What a project offers to who looks at it from here. */
+  // Who works on a server makes the projects there from a page, and owns them.
+  const canCreateShared = !served.local && api.createSharedProject !== undefined
   const servedOf = (project: Project): Served =>
     project.shared ? servedByServerAs(project.role) : served
 
@@ -341,7 +347,7 @@ export function App({
     return () => window.removeEventListener('keydown', onKey)
   }, [projects])
 
-  function openDialog(next: 'add' | 'manage') {
+  function openDialog(next: 'add' | 'manage' | 'shared') {
     setError(null)
     setDialog(next)
   }
@@ -366,6 +372,23 @@ export function App({
     const result = await api.addProject()
     if (!result.ok) return setError(result.code)
     if (result.value !== null) enter(result.value)
+  }
+
+  /** On the server: the project is made, its folder brought in if one was chosen, then opened. */
+  async function createSharedProject(name: string, codes: string[], archive: File | null) {
+    if (!api.createSharedProject) return
+    setError(null)
+    const made = await api.createSharedProject(name, codes)
+    if (!made.ok) return setError(made.code)
+    if (archive !== null && api.importArchive) {
+      const imported = await api.importArchive(made.value.id, archive)
+      // The project exists all the same: it is listed, and the failure is said where it was asked.
+      if (!imported.ok) {
+        setProjects((previous) => [...previous, made.value])
+        return setError(imported.code)
+      }
+    }
+    enter(made.value)
   }
 
   async function createProject(name: string) {
@@ -660,7 +683,9 @@ export function App({
                 onManage: () => openDialog('manage'),
                 onOverview: () => setOverview(true),
               }
-            : {})}
+            : canCreateShared
+              ? { onAdd: () => openDialog('shared') }
+              : {})}
         />
         {selected && !overview && (
           <SectionNav
@@ -792,9 +817,13 @@ export function App({
                 <div className="notice">
                   <h2>{messages.noProjectTitle}</h2>
                   <p>{served.local ? messages.noProjectBody : messages.noSharedProjectBody}</p>
-                  {served.local && (
+                  {(served.local || canCreateShared) && (
                     <div className="actions">
-                      <button type="button" className="primary" onClick={() => openDialog('add')}>
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => openDialog(served.local ? 'add' : 'shared')}
+                      >
                         {messages.addProject}
                       </button>
                     </div>
@@ -813,6 +842,13 @@ export function App({
           onClose={closeDialog}
           onAddFolder={() => void addProject()}
           onCreate={(name) => void createProject(name)}
+        />
+      )}
+      {dialog === 'shared' && (
+        <NewSharedProjectDialog
+          error={error}
+          onClose={closeDialog}
+          onCreate={(name, codes, archive) => void createSharedProject(name, codes, archive)}
         />
       )}
       {dialog === 'manage' && (

@@ -5,8 +5,8 @@ import {
   createAccessPolicy,
   createCompany,
   createEngineSettings,
-  createServerAdmins,
   createIngestion,
+  createServerAdmins,
   createTicketLedger,
 } from '@octo/application'
 import { nextCronTime } from '@octo/domain'
@@ -35,6 +35,7 @@ import {
 import { buildApp } from './app.ts'
 import { sectionsOf, sharedAdviceOf, sharedAskOf, sharedDeliverablesOf } from './asking.ts'
 import { serverConfigOf } from './config.ts'
+import { archiveImporter } from './import-folder.ts'
 import { serverReadingsOf } from './readings.ts'
 import { requestedReadingsOf } from './requested.ts'
 import { contentsFolderOf, projectFolderOf } from './today.ts'
@@ -48,6 +49,7 @@ const queue = await openRunQueue(config.databaseUrl)
 const clock = { now: () => new Date() }
 const { points, sections, sectionsWith } = sectionsOf(db, config.dataFolder)
 
+const originals = config.originals === null ? null : createS3OriginalStore(config.originals)
 const sources =
   config.sources.mainKey === null
     ? null
@@ -57,7 +59,7 @@ const sources =
         createEnvelopeCipher(config.sources.mainKey),
         config.sources.devEndpoints,
         config.sources.linked,
-        config.originals === null ? null : createS3OriginalStore(config.originals),
+        originals,
       )
 
 const audit = createPgAuditLog(db)
@@ -88,6 +90,7 @@ const app = buildApp({
   advice: sharedAdviceOf(db, config.dataFolder, config.budget, queue, sections, sectionsWith),
   rules: createPgProjectRules(db),
   admins: createServerAdmins(config.engine.admins),
+  importArchive: archiveImporter(db, config.dataFolder, originals),
   engine: createEngineSettings({
     store: createPgEngineSettings(db),
     catalog: config.engine.provider === null ? null : createChatClient(config.engine.provider),

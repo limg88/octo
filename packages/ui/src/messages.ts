@@ -611,6 +611,18 @@ export const messages = {
     existingChoose: 'Scegli la cartella…',
     newTitle: 'Parto da zero',
   },
+  newSharedProject: {
+    title: 'Nuovo progetto',
+    intro:
+      'Il progetto nasce sul server e ne sei il titolare finché il sistema aziendale non dice chi gestisce i suoi codici.',
+    name: 'Nome del progetto',
+    codes: 'Codici di commessa (facoltativi)',
+    codesPlaceholder: 'Per esempio: PRJ000101, PRJ000102',
+    archive: 'Cartella del progetto (archivio .zip, facoltativo)',
+    archiveHint:
+      'Se il progetto viene da Octo sul computer, comprimi la sua cartella e caricala qui: posta, riunioni, documenti e regole entrano nel progetto.',
+    create: 'Crea il progetto',
+  },
   manage: {
     open: 'Gestisci i progetti…',
     title: 'I tuoi progetti',
@@ -630,7 +642,7 @@ export const messages = {
   placeMissing: 'Questa pagina non c’è o non è tua: ti ho portato alla prima che puoi vedere.',
   noProjectTitle: 'Nessun progetto',
   noSharedProjectBody:
-    'Non hai un ruolo su nessun progetto condiviso. Un progetto compare qui quando ne sei project manager in NetSuite o quando ricevi una delega.',
+    'Non hai un ruolo su nessun progetto condiviso. Un progetto compare qui quando ne sei project manager in NetSuite, quando ricevi una delega o quando lo crei tu.',
   /** For who manages the model of the server and has no project to reach its page through. */
   noProjectEngineHint:
     'Gestisci il modello di questo server e le unità dei suoi progetti: puoi farlo da qui, anche senza progetti.',
@@ -2469,6 +2481,9 @@ const errors: Record<ErrorCode, string> = {
   delegation_invalid:
     'Questa delega non si può dare: serve l’indirizzo aziendale di un’altra persona.',
   publication_invalid: 'Ciò che il lettore remoto ha pubblicato non è leggibile.',
+  archive_invalid:
+    'Il file non è un archivio .zip leggibile, o contiene percorsi fuori dalla cartella del progetto.',
+  archive_too_large: 'L’archivio, una volta aperto, è troppo grande per il server.',
   ticket_change_invalid:
     'Questo ticket non può passare a quello stato: controlla la chiave e gli stati che il tracker ammette.',
   today_decision_invalid: 'Non ho capito che cosa fare di questa segnalazione.',

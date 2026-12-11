@@ -147,6 +147,8 @@ export type ServerApi = Pick<
   | 'takeBackDelegation'
   | 'nameUnit'
   | 'projectUnits'
+  | 'createSharedProject'
+  | 'importArchive'
 >
 
 /** The page of the day as the server sends it: with the version each open point is at. */
@@ -190,7 +192,9 @@ const isDomainCode = (code: unknown): code is DomainErrorCode =>
   DOMAIN_ERROR_CODES.includes(code as DomainErrorCode)
 
 /** A shared project as the interface lists a project; its folder is the server's, not shown. */
-const listed = (project: SharedProjectView): Project => ({
+const ARCHIVE_TYPE = 'application/zip'
+
+const listed = (project: Pick<SharedProjectView, 'id' | 'name' | 'role'>): Project => ({
   id: project.id,
   name: project.name,
   folder: '',
@@ -219,6 +223,8 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
     path: string,
     body?: object,
   ): Promise<Response | { ok: false; code: ErrorCode }> {
+    // A file is sent as it is, a zip; anything else as JSON.
+    const archive = body instanceof Blob
     const token = deps.signIn.token()
     if (token === null) return { ok: false, code: 'not_signed_in' }
     try {
@@ -226,9 +232,11 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
         method,
         headers: {
           authorization: `Bearer ${token}`,
-          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(body === undefined
+            ? {}
+            : { 'content-type': archive ? ARCHIVE_TYPE : 'application/json' }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: archive ? body : JSON.stringify(body) }),
       })
       // A token the server no longer takes is a sign-in that ended: said once, to who listens.
       if (response.status === UNAUTHORIZED) {
@@ -723,6 +731,25 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       call('DELETE', `${of(projectId)}/delegations/${encodeURIComponent(address)}`),
     nameUnit: (projectId, unit) => call('PUT', `${of(projectId)}/unit`, { unit }),
     projectUnits: () => get('/api/units'),
+    async createSharedProject(name, codes) {
+      const made = await call<{ id: string; name: string }>('POST', '/api/projects', {
+        name,
+        codes: [...codes],
+      })
+      // Who makes a project owns it until the company system says who manages its codes.
+      return made.ok ? { ok: true, value: listed({ ...made.value, role: 'owner' }) } : made
+    },
+    async importArchive(projectId, archive) {
+      const report = await call<{
+        added: number
+        changed: number
+        unchanged: number
+        skipped: unknown[]
+      }>('POST', `${of(projectId)}/import`, archive)
+      if (!report.ok) return report
+      const { added, changed, unchanged, skipped } = report.value
+      return { ok: true, value: { added, changed, unchanged, skipped: skipped.length } }
+    },
     // Until the server keeps them for the person, the preferences are of this browser: a
     // browser that keeps nothing (private pages, storage off) follows the system.
     async preferences() {

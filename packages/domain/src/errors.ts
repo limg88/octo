@@ -108,6 +108,8 @@ export const DOMAIN_ERROR_CODES = [
   'project_code_taken',
   'shared_project_invalid',
   'publication_invalid',
+  'archive_invalid',
+  'archive_too_large',
   'today_decision_invalid',
   'risk_invalid',
   'open_point_invalid',

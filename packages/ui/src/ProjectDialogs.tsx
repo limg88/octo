@@ -55,6 +55,77 @@ export function AddProjectDialog({ error, onClose, onAddFolder, onCreate }: AddP
   )
 }
 
+type NewSharedProps = {
+  error: ErrorCode | null
+  onClose: () => void
+  onCreate: (name: string, codes: string[], archive: File | null) => void
+}
+
+/** The codes typed in one field, as a list: separated by commas or spaces, none empty. */
+const codesOf = (typed: string): string[] =>
+  typed
+    .split(/[,\s]+/)
+    .map((code) => code.trim())
+    .filter((code) => code !== '')
+
+/**
+ * A project made on the server from a page: its name, the codes of the company system it is
+ * worked under, and, for who brings one from a computer, the zip of its folder.
+ */
+export function NewSharedProjectDialog({ error, onClose, onCreate }: NewSharedProps) {
+  const [name, setName] = useState('')
+  const [codes, setCodes] = useState('')
+  const [archive, setArchive] = useState<File | null>(null)
+  const text = messages.newSharedProject
+  const ready = name.trim() !== ''
+  return (
+    <Dialog title={text.title} error={error} onClose={onClose}>
+      <form
+        className="dialog-choice"
+        aria-label={text.title}
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (ready) onCreate(name.trim(), codesOf(codes), archive)
+        }}
+      >
+        <p className="hint">{text.intro}</p>
+        <label className="field">
+          {text.name}
+          <input type="text" value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label className="field">
+          {text.codes}
+          <input
+            type="text"
+            value={codes}
+            placeholder={text.codesPlaceholder}
+            onChange={(event) => setCodes(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          {text.archive}
+          <input
+            type="file"
+            accept=".zip,application/zip"
+            onChange={(event) => setArchive(event.target.files?.[0] ?? null)}
+          />
+        </label>
+        <p className="hint">{text.archiveHint}</p>
+        <div className="actions">
+          <button type="submit" disabled={!ready}>
+            {text.create}
+          </button>
+        </div>
+      </form>
+      <footer className="dialog-footer">
+        <button type="button" onClick={onClose}>
+          {messages.cancel}
+        </button>
+      </footer>
+    </Dialog>
+  )
+}
+
 type ManageProps = {
   projects: Project[]
   error: ErrorCode | null

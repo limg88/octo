@@ -6,6 +6,7 @@ import {
   type Caller,
   type Company,
   type EngineSettingsCase,
+  type ImportReport,
   type Ingestion,
   type LinkedSources,
   MAX_PROJECT_RULES_CHARS,
@@ -89,6 +90,8 @@ export type AppDeps = {
   verify: (token: string) => Promise<Caller>
   policy: AccessPolicy
   projects: Pick<SharedProjects, 'byIds'> & Partial<Pick<SharedProjects, 'all'>>
+  /** Brings the zip of a folder sent from a page into a project; absent: not served. */
+  importArchive?: (projectId: string, archive: Uint8Array) => Promise<ImportReport>
   /** Who administers the server; absent: nobody, and what only they may do is refused. */
   admins?: ServerAdmins
   today: TodayOnServer
@@ -140,6 +143,8 @@ export type AppDeps = {
 const API = '/api/'
 /** The largest part of an acquisition the server takes in one piece. */
 const MAX_PART_BYTES = 64 * 1024 * 1024
+/** A project folder sent whole from a page, as a zip. */
+const MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024
 
 /** The longest question taken: far more than a person writes, far less than a document. */
 const MAX_QUESTION_CHARS = 20_000
@@ -701,6 +706,23 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const { projectId, acquisitionId } = acquisitionOf(request)
     return deps.ingestion.open(projectId, acquisitionId, sent(openingSchema, request.body))
   })
+
+  // A folder sent from a page, as a zip: brought into the project for who may configure it.
+  app.addContentTypeParser(
+    'application/zip',
+    { parseAs: 'buffer', bodyLimit: MAX_ARCHIVE_BYTES },
+    (_request, body, done) => done(null, body),
+  )
+  app.post(
+    `${API}projects/:projectId/import`,
+    { config: { action: 'project.configure' }, bodyLimit: MAX_ARCHIVE_BYTES },
+    async (request) => {
+      if (!deps.importArchive) throw new DomainError('not_served')
+      if (!Buffer.isBuffer(request.body)) throw new DomainError('archive_invalid')
+      const { id } = await grantedProject(request)
+      return deps.importArchive(id, new Uint8Array(request.body))
+    },
+  )
 
   // An import brings a whole project, Octo's own settings included: for who may configure it.
   app.put(

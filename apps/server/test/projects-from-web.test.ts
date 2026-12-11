@@ -1,0 +1,179 @@
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  type Company,
+  createAccessPolicy,
+  createCompany,
+  type Ingestion,
+  type SharedAsk,
+  type SharedDeliverables,
+  type SharedPoints,
+  type TicketLedger,
+} from '@octo/application'
+import { createAccessTokenVerifier } from '@octo/infrastructure'
+import {
+  createPgAuditLog,
+  createPgCompanyRecords,
+  createPgDelegations,
+  createPgMemberships,
+  createPgProjectTexts,
+  createPgSharedProjects,
+} from '@octo/persistence'
+import type { FastifyInstance } from 'fastify'
+import { strToU8, zipSync } from 'fflate'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  type FakeEntra,
+  startFakeEntra,
+} from '../../../packages/infrastructure/test/support/fake-entra.ts'
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../../packages/persistence/test/support/test-database.ts'
+import type { SharedAdvice } from '../src/advice.ts'
+import { buildApp } from '../src/app.ts'
+import { archiveImporter } from '../src/import-folder.ts'
+
+const TENANT = '11111111-2222-3333-4444-555555555555'
+const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
+const PAOLA = { id: 'u-paola', name: 'Paola Verdi', email: 'pm@example.test' }
+const LUCIA = { id: 'u-lucia', name: 'Lucia Bruno', email: 'lucia@example.test' }
+/** A mail as Octo keeps it in the folder of a project: a Markdown document with its header. */
+const MAIL = [
+  '---',
+  'tipo: "email"',
+  'oggetto: "Margine della fase due"',
+  'da: "Marco Neri <marco@cliente.example>"',
+  'a: "Paola Verdi <pm@example.test>"',
+  'cc: ""',
+  'data: "2026-12-03T11:05:00.000Z"',
+  'cartella: "INBOX"',
+  'allegati: ""',
+  'id: "<m-1@cliente.example>"',
+  '---',
+  '',
+  '# Margine della fase due',
+  '',
+  'Ci mandi il margine della fase due?',
+  '',
+].join('\n')
+
+describe('a project made and brought in from a page', () => {
+  let entra: FakeEntra
+  let database: TestDatabase
+  let app: FastifyInstance
+  let origin: string
+  let dataFolder: string
+
+  const call = async (
+    person: { email: string },
+    method: string,
+    path: string,
+    body?: object | Uint8Array,
+  ) => {
+    const archive = body instanceof Uint8Array
+    const response = await fetch(`${origin}/api/${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${entra.accessTokenOf(person.email)}`,
+        ...(body ? { 'content-type': archive ? 'application/zip' : 'application/json' } : {}),
+      },
+      ...(body ? { body: archive ? body : JSON.stringify(body) } : {}),
+    })
+    // biome-ignore lint/suspicious/noExplicitAny: what the server answers is read as the test expects it.
+    return { status: response.status, body: (await response.json()) as any }
+  }
+
+  beforeAll(async () => {
+    entra = await startFakeEntra({
+      tenantId: TENANT,
+      clientId: 'octo-test',
+      person: PAOLA,
+      others: [LUCIA],
+      api: API,
+    })
+    database = await createTestDatabase()
+    dataFolder = await mkdtemp(join(tmpdir(), 'octo-web-import-'))
+    const audit = createPgAuditLog(database.db)
+    app = buildApp({
+      verify: createAccessTokenVerifier({
+        config: {
+          authority: entra.authority,
+          tenantId: TENANT,
+          audience: API.audience,
+          scope: 'octo.access',
+        },
+        allowLoopbackAuthority: true,
+      }),
+      policy: createAccessPolicy({
+        memberships: createPgMemberships(database.db),
+        audit,
+        now: () => new Date(),
+      }),
+      projects: createPgSharedProjects(database.db),
+      today: async () => {
+        throw new Error('not asked here')
+      },
+      points: {} as SharedPoints,
+      ingestion: {} as Ingestion,
+      ask: {} as SharedAsk,
+      company: createCompany({
+        projects: createPgSharedProjects(database.db),
+        records: createPgCompanyRecords(database.db),
+        delegations: createPgDelegations(database.db),
+        clock: { now: () => new Date() },
+        suffix: () => randomUUID().slice(0, 8),
+      }) as Company,
+      ledger: {} as TicketLedger,
+      deliverables: {} as SharedDeliverables,
+      advice: {} as SharedAdvice,
+      publisher: null,
+      web: null,
+      webFolder: null,
+      readings: null,
+      tickets: null,
+      audit: audit.record,
+      importArchive: archiveImporter(database.db, dataFolder, null),
+    })
+    await app.listen({ host: '127.0.0.1', port: 0 })
+    origin = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
+  })
+
+  afterAll(async () => {
+    await app.close()
+    await database.drop()
+    await entra.close()
+    await rm(dataFolder, { recursive: true, force: true })
+  })
+
+  it('is made by whoever is signed in, who owns it, and takes the texts of an archive', async () => {
+    const made = await call(PAOLA, 'POST', 'projects', { name: 'Cirro', codes: ['PRJ000909'] })
+    expect(made.status).toBe(201)
+    const id: string = made.body.id
+
+    const archive = zipSync({
+      'Cirro/_octo/posta/2026-12/2026-12-03_1105_margine-della-fase-due_ab12cd.md': strToU8(MAIL),
+      'Cirro/CLAUDE.md': strToU8('Con il cliente si dà del lei.'),
+    })
+    const imported = await call(PAOLA, 'POST', `projects/${id}/import`, archive)
+
+    expect(imported.status).toBe(200)
+    expect(imported.body).toMatchObject({ dryRun: false, rules: 'imported' })
+    expect(imported.body.added).toBeGreaterThanOrEqual(1)
+    const mails = await createPgProjectTexts(database.db).list(id, 'mail')
+    expect(mails.map((mail) => mail.title)).toContain('Margine della fase due')
+  })
+
+  it('is brought in only by who configures it, and only from an archive it can read', async () => {
+    const made = await call(PAOLA, 'POST', 'projects', { name: 'Strato', codes: ['PRJ000910'] })
+    const id: string = made.body.id
+    const archive = zipSync({ 'nota.md': strToU8('# Nota') })
+
+    expect((await call(LUCIA, 'POST', `projects/${id}/import`, archive)).status).toBe(403)
+    const broken = await call(PAOLA, 'POST', `projects/${id}/import`, strToU8('non è uno zip'))
+    expect(broken).toMatchObject({ status: 400, body: { error: 'archive_invalid' } })
+  })
+})

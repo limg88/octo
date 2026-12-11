@@ -3,6 +3,8 @@
 // Usage: node apps/server/src/import-folder.ts --project <id> --folder <path> [--dry-run]
 // The database is OCTO_DATABASE_URL, as for the server; the originals go to the storage of
 // OCTO_S3_URL when it is set, and are left out otherwise.
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   type ClassesOf,
@@ -11,7 +13,7 @@ import {
   type OriginalStore,
 } from '@octo/application'
 import { EVIDENCE_CLASSES, type EvidenceClass } from '@octo/domain'
-import { createFsProjectFiles, createS3OriginalStore } from '@octo/infrastructure'
+import { createFsProjectFiles, createS3OriginalStore, unpackArchive } from '@octo/infrastructure'
 import {
   createPgAcquisitions,
   createPgProjectRules,
@@ -71,6 +73,31 @@ export async function importFolderInto(
     classesOf: classesFromRegister(db),
     ...(originals === null ? {} : { originals }),
   })(args.project, args.folder, { dryRun: args.dryRun })
+}
+
+/** Where an archive sent from a page is unpacked, for the time of its import. */
+const UNPACKED_FOLDER = 'archivi'
+
+/**
+ * Brings into a shared project the zip of a folder sent from a page: unpacked under the data
+ * folder of the server, imported as the command does, then taken away whatever happened.
+ */
+export function archiveImporter(
+  db: OctoDatabase,
+  dataFolder: string,
+  originals: OriginalStore | null,
+): (projectId: string, archive: Uint8Array) => Promise<ImportReport> {
+  return async (projectId, archive) => {
+    const parent = join(dataFolder, UNPACKED_FOLDER)
+    await mkdir(parent, { recursive: true })
+    const folder = await mkdtemp(join(parent, 'import-'))
+    try {
+      await unpackArchive(archive, folder)
+      return await importFolderInto(db, { project: projectId, folder, dryRun: false }, originals)
+    } finally {
+      await rm(folder, { recursive: true, force: true })
+    }
+  }
 }
 
 /** The report as a person reads it, in Italian. */

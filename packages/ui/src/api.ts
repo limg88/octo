@@ -276,6 +276,9 @@ export type SavedBackup = { file: string; projects: number }
 /** A reading asked of a server that has no outcome yet: in line, or being made, and whose it is. */
 export type ReadingWait = { status: 'queued' | 'running'; by: string }
 
+/** What an archive brought into a project: how many texts, and how many files left out. */
+export type ArchiveImported = { added: number; changed: number; unchanged: number; skipped: number }
+
 /** A project of the server and the business unit it is of; empty: of none. */
 export type ProjectUnit = { id: string; name: string; unit: string }
 
@@ -747,6 +750,10 @@ export type OctoApi = {
   delegations?(projectId: string): Promise<Result<Delegation[]>>
   delegate?(projectId: string, address: string): Promise<Result<Delegation[]>>
   takeBackDelegation?(projectId: string, address: string): Promise<Result<Delegation[]>>
+  /** Only on the server: a project made with its codes, owned by who makes it. */
+  createSharedProject?(name: string, codes: readonly string[]): Promise<Result<Project>>
+  /** Only on the server: the zip of a project folder brought into a project. */
+  importArchive?(projectId: string, archive: Blob): Promise<Result<ArchiveImported>>
   /** Every project of the server with its business unit; only for its administrator. */
   projectUnits?(): Promise<Result<ProjectUnit[]>>
   /** Says which business unit a shared project is of; only the administrator of the server. */
