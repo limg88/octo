@@ -1,5 +1,5 @@
 import type { ServerFeedView } from '@octo/application'
-import { type Delegation, isServerFeed, type Project } from '@octo/domain'
+import { type Delegation, isServerFeed, outsideDomainOf, type Project } from '@octo/domain'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { type ErrorCode, type OctoApi, type Result, servedFor } from './api.ts'
 import { Failure } from './Failure.tsx'
@@ -11,7 +11,14 @@ import { messages } from './messages.ts'
 
 const text = messages.serverSources
 
-type Props = { api: OctoApi; project: Project }
+type Props = {
+  api: OctoApi
+  project: Project
+  /** The address of who is signed in: a delegate of another domain is pointed out against it. */
+  ownAddress?: string | undefined
+}
+
+const DELEGATE_OUTSIDE_ID = 'server-delegate-outside'
 
 /**
  * What the server does by itself for a shared project, and who may work on it: the feeds it
@@ -19,7 +26,7 @@ type Props = { api: OctoApi; project: Project }
  * them, how their last reading went, and the delegations of its owners. A credential is typed
  * here once and never shown again, and is asked only for a feed the project says what to read of.
  */
-export function ServerSourcesView({ api, project }: Props) {
+export function ServerSourcesView({ api, project, ownAddress }: Props) {
   const [feeds, setFeeds] = useState<ServerFeedView[]>([])
   const [delegates, setDelegates] = useState<Delegation[]>([])
   const [error, setError] = useState<ErrorCode | null>(null)
@@ -29,9 +36,12 @@ export function ServerSourcesView({ api, project }: Props) {
   const [secret, setSecret] = useState('')
   const [account, setAccount] = useState('')
   const [address, setAddress] = useState('')
+  /** The delegate the owner asked to take the delegation back from, until they confirm. */
+  const [takingBack, setTakingBack] = useState<string | null>(null)
   /** False when this server reads no feed by itself. */
   const [reading, setReading] = useState(true)
   const owner = project.role === 'owner'
+  const outside = outsideDomainOf(ownAddress ?? '', address)
 
   const settable = servedFor(api, project.id, 'saveFeed')
   const readFeeds = useCallback(async () => {
@@ -193,17 +203,35 @@ export function ServerSourcesView({ api, project }: Props) {
                 {one.delegate}
                 <span className="hint"> · {text.givenBy(one.by.name)}</span>
               </span>
-              {owner && (
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={async () =>
-                    taken(await api.takeBackDelegation?.(project.id, one.delegate), setDelegates)
-                  }
-                >
-                  {text.takeBack}
-                </button>
-              )}
+              {owner &&
+                (takingBack === one.delegate ? (
+                  <span className="actions" role="alert">
+                    <span>{text.takeBackConfirm(one.delegate)}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setTakingBack(null)
+                        taken(
+                          await api.takeBackDelegation?.(project.id, one.delegate),
+                          setDelegates,
+                        )
+                      }}
+                    >
+                      {text.takeBackYes}
+                    </button>
+                    <button type="button" className="quiet" onClick={() => setTakingBack(null)}>
+                      {messages.cancel}
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => setTakingBack(one.delegate)}
+                  >
+                    {text.takeBack}
+                  </button>
+                ))}
             </li>
           ))}
         </ul>
@@ -216,8 +244,14 @@ export function ServerSourcesView({ api, project }: Props) {
                 type="email"
                 value={address}
                 onChange={(event) => setAddress(event.target.value)}
+                aria-describedby={outside ? DELEGATE_OUTSIDE_ID : undefined}
               />
             </label>
+            {outside && (
+              <p id={DELEGATE_OUTSIDE_ID} className="hint" role="status">
+                {text.delegateOutside(outside)}
+              </p>
+            )}
             <div className="actions">
               <button type="submit" disabled={address.trim() === ''}>
                 {text.giveDelegation}

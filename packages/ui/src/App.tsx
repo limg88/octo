@@ -745,7 +745,12 @@ export function App({
                 </div>
               ))}
             {section === 'sources' && selected.shared && (
-              <ServerSettings api={api} project={selected} {...itemOf(selected, 'sources')} />
+              <ServerSettings
+                api={api}
+                project={selected}
+                ownAddress={session?.identity?.email || session?.identity?.username}
+                {...itemOf(selected, 'sources')}
+              />
             )}
             {section === 'sources' && !selected.shared && (
               <ProjectSettings api={api} project={selected} part={settingsPart} />

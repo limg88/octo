@@ -2134,6 +2134,12 @@ export const messages = {
     delegate: 'Indirizzo aziendale della persona da delegare',
     giveDelegation: 'Delega',
     takeBack: 'Togli la delega',
+    /** A delegate whose address is of another domain than that of who delegates: said, not refused. */
+    delegateOutside: (domain: string) =>
+      `L’indirizzo è di «${domain}», un dominio diverso dal tuo: controlla che sia la persona giusta. Puoi delegare lo stesso.`,
+    takeBackConfirm: (address: string) =>
+      `Togliere la delega a ${address}? Non potrà più lavorare sul progetto.`,
+    takeBackYes: 'Sì, togli',
   },
   /** Beside the name of a project that lives on the server, in the list of a computer. */
   sharedProject: 'condiviso',

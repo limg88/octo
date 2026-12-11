@@ -37,7 +37,12 @@ const PART_STEPS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowLeft:
 const tabId = (part: ServerSettingsPart) => `server-settings-part-${part}`
 const panelId = (part: ServerSettingsPart) => `server-settings-panel-${part}`
 
-type Props = ItemAt & { api: OctoApi; project: Project }
+type Props = ItemAt & {
+  api: OctoApi
+  project: Project
+  /** The address of who is signed in, where it is known. */
+  ownAddress?: string | undefined
+}
 
 /** Who may configure the project, as the server has it: who owns it and who was delegated. */
 const configures = (project: Project): boolean =>
@@ -63,7 +68,7 @@ function partsFor(api: OctoApi, project: Project): ServerSettingsPart[] {
  * What is set for a shared project, one part at a time: what feeds it and who works on it, its
  * tickets, what may be shown to the client, its rules; and, apart, what is of the whole server.
  */
-export function ServerSettings({ api, project, at, onAt }: Props) {
+export function ServerSettings({ api, project, ownAddress, at, onAt }: Props) {
   const parts = partsFor(api, project)
   const known = (asked: string | null | undefined): ServerSettingsPart =>
     parts.find((part) => part === asked) ?? FIRST
@@ -84,7 +89,7 @@ export function ServerSettings({ api, project, at, onAt }: Props) {
 
   const editable = configures(project)
   const bodies: Record<ServerSettingsPart, () => ReactNode> = {
-    fonti: () => <ServerSourcesView api={api} project={project} />,
+    fonti: () => <ServerSourcesView api={api} project={project} ownAddress={ownAddress} />,
     persone: () => (
       <>
         <TeamSection api={api} project={project} />

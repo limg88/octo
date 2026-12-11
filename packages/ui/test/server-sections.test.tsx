@@ -339,7 +339,40 @@ describe('the sources and the delegations of a shared project', () => {
     expect(api.delegate).toHaveBeenCalledWith('aurora', 'marco@example.test')
 
     fireEvent.click(screen.getAllByRole('button', { name: sources.takeBack })[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('button', { name: sources.takeBackYes }))
     expect(await screen.findByText(sources.noDelegations)).toBeTruthy()
+  })
+
+  it('warns, without stopping, of a delegate outside the domain of who delegates', async () => {
+    const api = setup()
+    render(<ServerSourcesView api={api} project={aurora} ownAddress="pm@example.test" />)
+    await screen.findByText('lucia@example.test')
+    const field = screen.getByLabelText(sources.delegate)
+    fireEvent.change(field, { target: { value: 'marco@example.test' } })
+    expect(screen.queryByText(sources.delegateOutside('example.org'))).toBeNull()
+
+    fireEvent.change(field, { target: { value: 'marco@example.org' } })
+    expect(screen.getByText(sources.delegateOutside('example.org'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: sources.giveDelegation }))
+    await waitFor(() => expect(api.delegate).toHaveBeenCalledWith('aurora', 'marco@example.org'))
+  })
+
+  it('takes a delegation back only once the owner confirmed', async () => {
+    const api = setup()
+    render(<ServerSourcesView api={api} project={aurora} />)
+    await screen.findByText('lucia@example.test')
+
+    fireEvent.click(screen.getByRole('button', { name: sources.takeBack }))
+    expect(screen.getByText(sources.takeBackConfirm('lucia@example.test'))).toBeTruthy()
+    expect(api.takeBackDelegation).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: messages.cancel }))
+    expect(screen.queryByText(sources.takeBackConfirm('lucia@example.test'))).toBeNull()
+    expect(api.takeBackDelegation).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: sources.takeBack }))
+    fireEvent.click(screen.getByRole('button', { name: sources.takeBackYes }))
+    expect(await screen.findByText(sources.noDelegations)).toBeTruthy()
+    expect(api.takeBackDelegation).toHaveBeenCalledWith('aurora', 'lucia@example.test')
   })
 
   it('shows a delegate the delegations, and no way to give or take one', async () => {

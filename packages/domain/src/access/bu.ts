@@ -33,3 +33,16 @@ export function delegateAddress(typed: string): string | null {
   const address = typed.trim().toLowerCase()
   return ADDRESS.test(address) && address.length <= MAX_ADDRESS_CHARS ? address : null
 }
+
+const domainOf = (address: string): string => address.slice(address.lastIndexOf('@') + 1)
+
+/**
+ * The domain of the address typed for a delegate when it is another one than that of who
+ * delegates; null when it is the same, or when one of the two is not an address to compare.
+ */
+export function outsideDomainOf(own: string, typed: string): string | null {
+  const mine = delegateAddress(own)
+  const theirs = delegateAddress(typed)
+  if (mine === null || theirs === null) return null
+  return domainOf(mine) === domainOf(theirs) ? null : domainOf(theirs)
+}

@@ -4,6 +4,7 @@ import {
   allows,
   membershipsAllowing,
   membershipsByProject,
+  outsideDomainOf,
   ROLES,
   strongestRole,
 } from '../src/index.ts'
@@ -61,5 +62,18 @@ describe('the roles a person has', () => {
       'aurora',
     ])
     expect(membershipsAllowing([], 'project.see')).toEqual([])
+  })
+})
+
+describe('the domain of the address of a delegate', () => {
+  it('is another one when it differs from that of who delegates, whatever the case', () => {
+    expect(outsideDomainOf('pm@Example.test', 'marco@Example.org')).toBe('example.org')
+    expect(outsideDomainOf('pm@Example.test', ' Marco@EXAMPLE.TEST ')).toBeNull()
+  })
+
+  it('is said of nothing that cannot be compared: no address typed yet, or none of who delegates', () => {
+    expect(outsideDomainOf('pm@example.test', 'marco@')).toBeNull()
+    expect(outsideDomainOf('', 'marco@example.org')).toBeNull()
+    expect(outsideDomainOf('paola', 'marco@example.org')).toBeNull()
   })
 })
