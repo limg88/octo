@@ -59,6 +59,10 @@ describe('the bundle of a calculation', () => {
   })
 })
 
+// The stand-in is a script the system starts by its first line, and runsc itself is of Linux
+// alone: on Windows there is nothing to start, and no calculation of the server runs there.
+const withStandIn = process.platform === 'win32' ? it.skip : it
+
 describe('a calculation through the adapter (a stand-in for runsc: no isolation is tested)', () => {
   let workRoot: string
   let calculator: ReturnType<typeof createRunscCalculator>
@@ -69,25 +73,28 @@ describe('a calculation through the adapter (a stand-in for runsc: no isolation 
   })
   afterAll(() => rm(workRoot, { recursive: true, force: true }))
 
-  it('gives the files, returns what the script left and throws its folder away', async () => {
-    const done = await calculator.run({
-      script: [
-        "rows = open('dati/ore.csv').read().split()",
-        'total = sum(int(row) for row in rows)',
-        "open('totale.txt', 'w').write(str(total))",
-        'print(total)',
-      ].join('\n'),
-      files: new Map([['dati/ore.csv', bytes('8\n4\n6\n')]]),
-      limits: LIMITS,
-    })
-    expect(done.exit).toEqual({ kind: 'done', code: 0 })
-    expect(done.said.trim()).toBe('18')
-    expect(new TextDecoder().decode(done.files.get('totale.txt'))).toBe('18')
-    expect([...done.files.keys()].sort()).toEqual(['dati/ore.csv', 'totale.txt'])
-    expect(await readdir(workRoot)).toEqual([])
-  })
+  withStandIn(
+    'gives the files, returns what the script left and throws its folder away',
+    async () => {
+      const done = await calculator.run({
+        script: [
+          "rows = open('dati/ore.csv').read().split()",
+          'total = sum(int(row) for row in rows)',
+          "open('totale.txt', 'w').write(str(total))",
+          'print(total)',
+        ].join('\n'),
+        files: new Map([['dati/ore.csv', bytes('8\n4\n6\n')]]),
+        limits: LIMITS,
+      })
+      expect(done.exit).toEqual({ kind: 'done', code: 0 })
+      expect(done.said.trim()).toBe('18')
+      expect(new TextDecoder().decode(done.files.get('totale.txt'))).toBe('18')
+      expect([...done.files.keys()].sort()).toEqual(['dati/ore.csv', 'totale.txt'])
+      expect(await readdir(workRoot)).toEqual([])
+    },
+  )
 
-  it('stops a run at the time, the output and the files allowed', async () => {
+  withStandIn('stops a run at the time, the output and the files allowed', async () => {
     const run = (script: string, limits: Partial<CalculationLimits> = {}) =>
       calculator.run({ script, files: new Map(), limits: { ...LIMITS, ...limits } })
     expect((await run('while True: pass', { timeoutMs: 500 })).exit).toEqual({
@@ -110,7 +117,7 @@ describe('a calculation through the adapter (a stand-in for runsc: no isolation 
 
   afterEach(() => vi.unstubAllEnvs())
 
-  it('never brings back a link the script left, to a file of the worker', async () => {
+  withStandIn('never brings back a link the script left, to a file of the worker', async () => {
     const secret = join(workRoot, '..', `segreto-${process.pid}.txt`)
     await writeFile(secret, 'segreto-del-worker')
     try {
@@ -126,37 +133,43 @@ describe('a calculation through the adapter (a stand-in for runsc: no isolation 
     }
   })
 
-  it('refuses a calculation whose container never started, and gives nothing back', async () => {
-    vi.stubEnv('OCTO_FAKE_RUNSC_START_FAILS', '1')
-    await expect(
-      calculator.run({
-        script: "print('mai')",
-        files: new Map([['dati.txt', bytes('x')]]),
-        limits: LIMITS,
-      }),
-    ).rejects.toMatchObject({ code: 'fence_unavailable' })
-    expect(await readdir(workRoot)).toEqual([])
-  })
+  withStandIn(
+    'refuses a calculation whose container never started, and gives nothing back',
+    async () => {
+      vi.stubEnv('OCTO_FAKE_RUNSC_START_FAILS', '1')
+      await expect(
+        calculator.run({
+          script: "print('mai')",
+          files: new Map([['dati.txt', bytes('x')]]),
+          limits: LIMITS,
+        }),
+      ).rejects.toMatchObject({ code: 'fence_unavailable' })
+      expect(await readdir(workRoot)).toEqual([])
+    },
+  )
 
-  it('takes the network namespace runsc leaves in its state off, before throwing the run away', async () => {
-    const unmounted = join(workRoot, '..', `smontati-${process.pid}.txt`)
-    const umount = join(workRoot, '..', `umount-${process.pid}.sh`)
-    await writeFile(umount, `#!/bin/sh\necho "$1" >> ${unmounted}\n`, { mode: 0o755 })
-    try {
-      const done = await createRunscCalculator({ ...CONFIG(workRoot), umount }).run({
-        script: "print('ciao')",
-        files: new Map(),
-        limits: LIMITS,
-      })
-      expect(done.said.trim()).toBe('ciao')
-      expect(await readFile(unmounted, 'utf8')).toMatch(/\/state\/null-netns\n$/)
-    } finally {
-      await rm(unmounted, { force: true })
-      await rm(umount, { force: true })
-    }
-  })
+  withStandIn(
+    'takes the network namespace runsc leaves in its state off, before throwing the run away',
+    async () => {
+      const unmounted = join(workRoot, '..', `smontati-${process.pid}.txt`)
+      const umount = join(workRoot, '..', `umount-${process.pid}.sh`)
+      await writeFile(umount, `#!/bin/sh\necho "$1" >> ${unmounted}\n`, { mode: 0o755 })
+      try {
+        const done = await createRunscCalculator({ ...CONFIG(workRoot), umount }).run({
+          script: "print('ciao')",
+          files: new Map(),
+          limits: LIMITS,
+        })
+        expect(done.said.trim()).toBe('ciao')
+        expect(await readFile(unmounted, 'utf8')).toMatch(/\/state\/null-netns\n$/)
+      } finally {
+        await rm(unmounted, { force: true })
+        await rm(umount, { force: true })
+      }
+    },
+  )
 
-  it('gives nothing back while the container is not proven gone', async () => {
+  withStandIn('gives nothing back while the container is not proven gone', async () => {
     vi.stubEnv('OCTO_FAKE_RUNSC_DELETE_FAILS', '1')
     await expect(
       calculator.run({

@@ -1,5 +1,5 @@
 import { closeSync, mkdirSync, openSync, writeSync } from 'node:fs'
-import { dirname, isAbsolute, join, normalize, sep } from 'node:path'
+import { dirname, join, posix, sep, win32 } from 'node:path'
 import { DomainError } from '@octo/domain'
 import { Unzip, type UnzipFile, UnzipInflate } from 'fflate'
 
@@ -28,11 +28,15 @@ function eachEntry(archive: Uint8Array, onEntry: (file: UnzipFile) => void): voi
   }
 }
 
-/** A path inside the folder an archive is unpacked into; null for one that leads out of it. */
+/**
+ * A path inside the folder an archive is unpacked into, with `/` between its parts whatever the
+ * system that unpacks it; null for one that leads out of the folder, on any system.
+ */
 function insideOf(entry: string): string | null {
-  const path = normalize(entry.replaceAll('\\', '/'))
-  if (path === '' || isAbsolute(path) || path.split(/[\\/]/).includes('..')) return null
-  return path
+  const path = posix.normalize(entry.replaceAll('\\', '/'))
+  const leadsOut =
+    posix.isAbsolute(path) || win32.isAbsolute(path) || path.split('/').includes('..')
+  return path === '' || leadsOut ? null : path
 }
 
 /** The one folder every entry is under, as a zip of a folder has; null when there is none. */
