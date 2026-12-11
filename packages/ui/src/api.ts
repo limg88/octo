@@ -21,6 +21,7 @@ import type {
   MailSourceView,
   MeetingsSourceView,
   NewClientSpace,
+  PendingQuestion,
   ProjectOverview,
   Published,
   ReadingView,
@@ -102,6 +103,9 @@ export const servedFor = (
   projectId: string,
   operation: keyof OctoApi,
 ): boolean => api.serves?.(projectId, operation) !== false
+
+/** Where a question with no outcome is: in line, taken by a worker, or being stopped. */
+export type AskStanding = Pick<PendingQuestion, 'status' | 'askedAt'>
 
 export type ErrorCode = DomainErrorCode | typeof UNEXPECTED_ERROR | typeof SERVER_UNREACHABLE
 
@@ -353,6 +357,12 @@ export type OctoApi = {
     projectKey: string,
   ): Promise<Result<TicketOutcome[]>>
   cancelAsk(projectId: string): Promise<Result<null>>
+  /** On a server: what who is signed in asked and has no outcome yet, oldest first. */
+  pendingQuestions?(projectId: string): Promise<Result<PendingQuestion[]>>
+  /** On a server: follows a question already asked until its outcome, as `ask` does. */
+  followQuestion?(projectId: string, questionId: string): Promise<Result<QuestionRecord>>
+  /** On a server: told where a question with no outcome is. Returns what stops listening. */
+  onAskState?(listener: (projectId: string, state: AskStanding) => void): () => void
   /**
    * The Word file of an approved deliverable, as the server keeps it: asked of the server only,
    * since on the computer the files of a deliverable are in the folder of the project.

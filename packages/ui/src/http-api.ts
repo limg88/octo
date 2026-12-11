@@ -1,5 +1,6 @@
 import type {
   AgentProgress,
+  PendingQuestion,
   SessionView,
   SharedDeliverable,
   SharedProjectView,
@@ -18,6 +19,7 @@ import {
   type Versioned,
 } from '@octo/domain'
 import {
+  type AskStanding,
   type ErrorCode,
   type OctoApi,
   type PointConflict,
@@ -50,6 +52,10 @@ export type ServerApi = Pick<
   | 'openPointHistory'
   | 'listQuestions'
   | 'ask'
+  | 'cancelAsk'
+  | 'pendingQuestions'
+  | 'followQuestion'
+  | 'onAskState'
   | 'onProgress'
   | 'readEvidence'
   | 'sourceAt'
@@ -142,6 +148,11 @@ const WORD_FILE_NAME = 'deliverable.docx'
 type SharedVersion = Versioned<SharedDeliverable>
 /** How often a writing in line is looked at again. */
 const WRITING_POLL_MS = 700
+/** How long before the line of a question that dropped is taken up again, and how many times. */
+const REATTACH_MS = 2_000
+const REATTACH_TIMES = 5
+/** The answers of a server that is starting, or of what stands before it while it does. */
+const SERVER_ERROR = 500
 const WEB_ADDRESS = /^https?:\/\//i
 
 export type HttpApiDeps = {
@@ -238,20 +249,30 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
   const SOURCES = (projectId: string, path: string, revision?: number): string =>
     `${of(projectId)}/sources?path=${encodeURIComponent(path)}${revision === undefined ? '' : `&revision=${revision}`}`
 
-  /**
-   * Follows a question in line until its outcome: the steps of the run are told to who listens,
-   * the outcome is the answer. A line that drops before the outcome is an unexpected failure.
-   */
-  async function outcomeOf(projectId: string, id: string): Promise<Result<QuestionRecord>> {
-    const path = `${of(projectId)}/questions/${encodeURIComponent(id)}/events`
-    const response = await send('GET', path)
-    if (!(response instanceof Response)) return response
+  const standing = new Set<(projectId: string, state: AskStanding) => void>()
+  /** The question followed in each project: what «Ferma» stops. */
+  const following = new Map<string, string>()
+  const QUESTION = (projectId: string, id: string): string =>
+    `${of(projectId)}/questions/${encodeURIComponent(id)}`
+  /** The line dropped before the outcome was told: the question may still be answered. */
+  const DROPPED = Symbol('dropped')
+
+  /** Listens to a question until its outcome is told, or the line drops. */
+  async function told(
+    projectId: string,
+    id: string,
+  ): Promise<Result<QuestionRecord> | typeof DROPPED> {
+    const response = await send('GET', `${QUESTION(projectId, id)}/events`)
+    if (!(response instanceof Response)) {
+      return response.code === SERVER_UNREACHABLE ? DROPPED : response
+    }
+    if (response.status >= SERVER_ERROR) return DROPPED
     if (!response.ok || response.body === null) return { ok: false, code: UNEXPECTED_ERROR }
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
     let pending = ''
     for (;;) {
       const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }))
-      if (done) return { ok: false, code: UNEXPECTED_ERROR }
+      if (done) return DROPPED
       pending += value
       const events = pending.split('\n\n')
       pending = events.pop() ?? ''
@@ -259,11 +280,31 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
         const name = /^event: (.+)$/m.exec(event)?.[1]
         const data = JSON.parse(/^data: (.+)$/m.exec(event)?.[1] ?? 'null')
         if (name === 'progress') for (const listener of listening) listener(projectId, data)
+        if (name === 'state') for (const listener of standing) listener(projectId, data)
         if (name === 'done') return { ok: true, value: data as QuestionRecord }
         if (name === 'failed') {
           return { ok: false, code: isDomainCode(data?.error) ? data.error : UNEXPECTED_ERROR }
         }
       }
+    }
+  }
+
+  /**
+   * Follows a question in line until its outcome: where it is and the steps of its run are told
+   * to who listens, the outcome is the answer. The question is on the server: a line that drops
+   * (the network, a server that restarts) is taken up again a few times before it is a failure.
+   */
+  async function outcomeOf(projectId: string, id: string): Promise<Result<QuestionRecord>> {
+    following.set(projectId, id)
+    try {
+      for (let dropped = 0; ; dropped += 1) {
+        const outcome = await told(projectId, id)
+        if (outcome !== DROPPED) return outcome
+        if (dropped === REATTACH_TIMES) return { ok: false, code: UNEXPECTED_ERROR }
+        await new Promise((resolve) => setTimeout(resolve, deps.pollMs ?? REATTACH_MS))
+      }
+    } finally {
+      if (following.get(projectId) === id) following.delete(projectId)
     }
   }
 
@@ -390,6 +431,19 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
         compute: compute ?? false,
       })
       return queued.ok ? outcomeOf(projectId, queued.value.id) : queued
+    },
+    pendingQuestions: (projectId) => get<PendingQuestion[]>(`${of(projectId)}/questions/pending`),
+    followQuestion: outcomeOf,
+    async cancelAsk(projectId) {
+      const id = following.get(projectId)
+      // Nothing is being followed: there is nothing to stop.
+      if (id === undefined) return { ok: true, value: null }
+      const stopped = await call('POST', `${QUESTION(projectId, id)}/stop`)
+      return stopped.ok ? { ok: true, value: null } : stopped
+    },
+    onAskState(listener) {
+      standing.add(listener)
+      return () => standing.delete(listener)
     },
     onProgress(listener) {
       listening.add(listener)

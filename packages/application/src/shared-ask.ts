@@ -28,6 +28,7 @@ import type {
   EvidenceContents,
   EvidenceReader,
   IdGenerator,
+  PendingQuestion,
   RunQueue,
   RunViews,
   UsageRegister,
@@ -49,7 +50,12 @@ export type SharedAskDeps = {
   ids: IdGenerator
   /** Told a failure of a run that is not an outcome of the model: ours to look at. */
   report?: (error: unknown) => void
+  /** How often a run looks whether who asked wants it stopped; for the tests. */
+  stopPollMs?: number
 }
+
+/** How often a run looks whether who asked wants it stopped. */
+const STOP_POLL_MS = 1_000
 
 /** What only who runs the model has: the worker, never the server that takes the questions. */
 export type RunDeps = ConsultingDeps & {
@@ -82,6 +88,13 @@ export type SharedAsk = {
   /** Where a question is; `question_not_found` for one of somebody else. */
   state(projectId: string, personId: string, id: string): Promise<AskedState>
   history(projectId: string, personId: string): Promise<QuestionRecord[]>
+  /** The questions of the person that have no outcome yet: in line, being answered or stopped. */
+  pending(projectId: string, personId: string): Promise<PendingQuestion[]>
+  /**
+   * Stops a question for who asked it. One still in line ends at once and its share of the
+   * budget goes back; one being answered ends when its worker lets go, counted as a run is.
+   */
+  stop(projectId: string, personId: string, id: string): Promise<void>
   source(projectId: string, path: string, revision: number | null): Promise<SourcePassage>
   /** Answers a question in line. It never throws for a run that failed: that is its outcome. */
   run(run: { projectId: string; questionId: string }, deps: RunDeps): Promise<void>
@@ -125,14 +138,17 @@ export function withOrigins(answer: CheckedAnswer, outside: ReadonlyMap<string, 
 }
 
 export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
-  const failed = (asked: AskedQuestion): QuestionRecord => ({
+  const failed = (
+    asked: AskedQuestion,
+    error: 'agent_failed' | 'agent_cancelled' = 'agent_failed',
+  ): QuestionRecord => ({
     id: asked.id,
     projectId: asked.projectId,
     question: asked.question,
     askedAt: asked.askedAt,
     durationMs: deps.clock.now().getTime() - new Date(asked.askedAt).getTime(),
     answer: null,
-    error: 'agent_failed',
+    error,
     ...(asked.conversationId === null ? {} : { conversationId: asked.conversationId }),
   })
 
@@ -161,6 +177,16 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
       }
     }
     let record: QuestionRecord | null = null
+    // Who asked may want the run stopped while it goes: the worker looks, and lets go.
+    const stopping = new AbortController()
+    const watch = setInterval(() => {
+      void deps.asked
+        .find(projectId, id)
+        .then((now) => {
+          if (now?.status === 'stopping') stopping.abort()
+        })
+        .catch((error: unknown) => deps.report?.(error))
+    }, deps.stopPollMs ?? STOP_POLL_MS)
     try {
       const askQuestion = createAskQuestion({
         agent: {
@@ -194,12 +220,14 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
         question: asked.question,
         conversationId: asked.conversationId,
         compute: asked.compute,
+        signal: stopping.signal,
         onUsage: (usage) => {
           trace.used = usage
         },
         onProgress: (progress: AgentProgress) => void deps.asked.running(projectId, id, progress),
       })
     } finally {
+      clearInterval(watch)
       desk.close()
       await view.close()
     }
@@ -233,6 +261,22 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     })
   }
 
+  /**
+   * Closes a question nobody is answering any more. Nobody knows how far its run went: it is
+   * counted as one that reached the model.
+   */
+  async function close(asked: AskedQuestion, error: 'agent_failed' | 'agent_cancelled') {
+    const record = failed(asked, error)
+    await count(asked.id, { reached: true, used: null }, record)
+    await deps.asked.finish(asked.projectId, asked.id, record)
+  }
+
+  const state = async (projectId: string, personId: string, id: string): Promise<AskedState> => {
+    const found = await deps.asked.find(projectId, id)
+    if (found?.asked.person.id !== personId) throw new DomainError('question_not_found')
+    return found
+  }
+
   return {
     async ask(projectId, person, role, input) {
       const question = cleanQuestion(input.question)
@@ -254,13 +298,34 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
       return { id }
     },
 
-    async state(projectId, personId, id) {
-      const found = await deps.asked.find(projectId, id)
-      if (found?.asked.person.id !== personId) throw new DomainError('question_not_found')
-      return found
-    },
+    state,
 
     history: (projectId, personId) => deps.asked.answered(projectId, personId),
+
+    async pending(projectId, personId) {
+      const waiting = await deps.asked.pending(projectId, personId)
+      return waiting.flatMap(({ asked, status, progress }) =>
+        status === 'done'
+          ? []
+          : [
+              {
+                id: asked.id,
+                question: asked.question,
+                conversationId: asked.conversationId,
+                askedAt: asked.askedAt,
+                status,
+                progress,
+              },
+            ],
+      )
+    },
+
+    async stop(projectId, personId, id) {
+      const found = await state(projectId, personId, id)
+      const stopped = await deps.asked.stop(projectId, id, failed(found.asked, 'agent_cancelled'))
+      // It never left the line: nothing was spent, and the whole share goes back.
+      if (stopped === 'closed') await deps.usage.release(id)
+    },
 
     async source(projectId, path, revision) {
       if (revision === null) {
@@ -283,7 +348,10 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
     async run({ projectId, questionId }, run) {
       const found = await deps.asked.find(projectId, questionId)
       if (!found || found.status === 'done') return
-      await deps.asked.running(projectId, questionId, null)
+      // Asked to stop while a worker that is gone was answering it: there is nothing to let go.
+      if (found.status === 'stopping') return close(found.asked, 'agent_cancelled')
+      // Stopped while it waited in line: it has its outcome, and is not run.
+      if (!(await deps.asked.running(projectId, questionId, null))) return
       const trace: Trace = { reached: false, used: null }
       let record: QuestionRecord
       try {
@@ -299,12 +367,7 @@ export function createSharedAsk(deps: SharedAskDeps): SharedAsk {
 
     async recover() {
       const left = await deps.asked.interrupted()
-      for (const asked of left) {
-        // Nobody knows how far the run went: it is counted as one that reached the model.
-        const record = failed(asked)
-        await count(asked.id, { reached: true, used: null }, record)
-        await deps.asked.finish(asked.projectId, asked.id, record)
-      }
+      for (const asked of left) await close(asked, 'agent_failed')
       return left.length
     },
   }

@@ -16,7 +16,7 @@ import {
   type TicketLedger,
   type TodayView,
 } from '@octo/application'
-import { type DraftAnswer, PRIVATE_FOLDER } from '@octo/domain'
+import { DomainError, type DraftAnswer, PRIVATE_FOLDER } from '@octo/domain'
 import {
   createAccessTokenVerifier,
   createFsEvidenceContents,
@@ -28,6 +28,7 @@ import {
   createPgAuditLog,
   createPgMemberships,
   createPgSharedProjects,
+  createPgUsageRegister,
   openRunQueue,
   type PgRunQueue,
 } from '@octo/persistence'
@@ -51,6 +52,9 @@ const TENANT = '11111111-2222-3333-4444-555555555555'
 const API = { audience: 'octo-api-test', scope: 'api://octo-api-test/octo.access' }
 const PAOLA = { id: 'u-paola', name: 'Paola Verdi', email: 'pm@example.test' }
 const LUCIA = { id: 'u-lucia', name: 'Lucia Bruno', email: 'lucia@example.test' }
+/** Two people who ask nothing else: what they stop does not move the budget of the others. */
+const CARLA = { id: 'u-carla', name: 'Carla Riva', email: 'carla@example.test' }
+const DARIO = { id: 'u-dario', name: 'Dario Sala', email: 'dario@example.test' }
 const BUDGET = { monthlyCapUsd: 1, reservationUsd: 0.4 }
 const STATE = 'wiki/stato.md'
 const SECRET = `${PRIVATE_FOLDER}/compensi.md`
@@ -84,6 +88,15 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
         folder: request.projectFolder,
       })
       if (request.question.includes('fallisci')) throw new Error('the run broke')
+      // A run that lasts until who asked stops it: it lets go as an engine does.
+      if (request.question.includes('a lungo')) {
+        request.onProgress?.({ kind: 'reading', target: STATE })
+        await new Promise((_resolve, reject) =>
+          request.signal?.addEventListener('abort', () =>
+            reject(new DomainError('agent_cancelled')),
+          ),
+        )
+      }
       request.onModel?.('claude-test')
       request.onProgress?.({ kind: 'reading', target: STATE })
       // Slow enough for who follows the question to be told the step.
@@ -137,7 +150,7 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
       tenantId: TENANT,
       clientId: 'octo-test',
       person: PAOLA,
-      others: [LUCIA],
+      others: [LUCIA, CARLA, DARIO],
       api: API,
     })
     database = await createTestDatabase()
@@ -145,7 +158,7 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
       id: 'aurora',
       name: 'Aurora',
       codes: [],
-      owners: [PAOLA.email, LUCIA.email],
+      owners: [PAOLA.email, LUCIA.email, CARLA.email, DARIO.email],
     })
     queue = await openRunQueue(database.url)
     ask = sharedAskOf(database.db, dataFolder, BUDGET, queue)
@@ -356,6 +369,88 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
     await ask.run({ projectId: 'aurora', questionId: 'q-none' }, { agent, views: noViews })
   })
 
+  it('gives back a question with no outcome to a page opened again, and follows it to its answer', async () => {
+    const asking = pageOf(CARLA).ask('aurora', 'Quanto dura a lungo il collaudo?', null)
+    // Another page of the same person, as after a reload: it knows nothing of the question.
+    const reopened = pageOf(CARLA)
+    const left = await waitingOf(reopened, 'running')
+    expect(left).toMatchObject({
+      question: 'Quanto dura a lungo il collaudo?',
+      conversationId: null,
+      progress: { kind: 'reading', target: STATE },
+    })
+    // What waits is of who asked: nobody else is told of it.
+    expect(await pageOf(LUCIA).pendingQuestions?.('aurora')).toEqual({ ok: true, value: [] })
+
+    const states: string[] = []
+    reopened.onAskState?.((_projectId, state) => states.push(state.status))
+    const followed = reopened.followQuestion?.('aurora', left.id)
+    await until(() => states.includes('running'))
+    // «Ferma» from the page opened again stops the run the worker holds.
+    expect(await reopened.cancelAsk('aurora')).toEqual({ ok: true, value: null })
+
+    const stopped = { ok: true, value: { id: left.id, answer: null, error: 'agent_cancelled' } }
+    expect(await followed).toMatchObject(stopped)
+    expect(await asking).toMatchObject(stopped)
+    expect(await reopened.pendingQuestions?.('aurora')).toEqual({ ok: true, value: [] })
+    // Handed to the model and stopped without saying what it used: counted, no longer set aside.
+    const [usage] = await usageOf(left.id)
+    expect(usage).toMatchObject({ reserved: false })
+  })
+
+  it('says a question is in line while no worker takes it, and stops it there for nothing', async () => {
+    // Nobody works this question: it is put in line by hand, as when every worker is busy.
+    const id = 'q-in-coda'
+    const run = {
+      id,
+      personId: DARIO.id,
+      projectId: 'aurora',
+      purpose: 'ask' as const,
+      at: new Date(),
+    }
+    expect(await createPgUsageRegister(database.db).reserve(run, BUDGET)).toBe(true)
+    await createPgAskedQuestionsOf().queue({
+      id,
+      projectId: 'aurora',
+      person: { id: DARIO.id, name: DARIO.name },
+      role: 'owner',
+      question: 'Chi firma il verbale?',
+      conversationId: 'c-7',
+      compute: false,
+      askedAt: new Date().toISOString(),
+    })
+    const page = pageOf(DARIO)
+    const states: string[] = []
+    page.onAskState?.((projectId, state) => states.push(`${projectId} ${state.status}`))
+
+    const followed = page.followQuestion?.('aurora', id)
+    await until(() => states.length > 0)
+    expect(states).toEqual(['aurora queued'])
+    expect(await page.pendingQuestions?.('aurora')).toMatchObject({
+      ok: true,
+      value: [{ id, status: 'queued', conversationId: 'c-7' }],
+    })
+
+    expect(await page.cancelAsk('aurora')).toEqual({ ok: true, value: null })
+
+    expect(await followed).toMatchObject({ ok: true, value: { id, error: 'agent_cancelled' } })
+    // It never left the line: its whole share is back.
+    expect(await usageOf(id)).toEqual([])
+    // A worker that finds it later does not run it.
+    await ask.run({ projectId: 'aurora', questionId: id }, { agent, views: noViews })
+    expect((await ask.state('aurora', DARIO.id, id)).record?.error).toBe('agent_cancelled')
+  })
+
+  it('stops only the questions of who asks', async () => {
+    const [mine] = (await ask.history('aurora', PAOLA.id)).slice(-1)
+    const stop = await fetch(`${origin}/api/projects/aurora/questions/${mine?.id}/stop`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${entra.accessTokenOf(LUCIA.email)}` },
+    })
+    expect(stop.status).toBe(404)
+    expect(await stop.json()).toEqual({ error: 'question_not_found' })
+  })
+
   it('shows neither history nor sources once the role on the project is taken back', async () => {
     const page = pageOf(LUCIA)
     expect((await page.listQuestions('aurora')).ok).toBe(true)
@@ -376,5 +471,29 @@ describe('«Chiedi» on a shared project, from the page to the worker and back',
       throw new Error('no view is opened for a run that does nothing')
     },
   }
+  /** Waits for something another process does: looked at often, given up after a while. */
+  async function until(holds: () => boolean | Promise<boolean>): Promise<void> {
+    for (let look = 0; look < 200; look += 1) {
+      if (await holds()) return
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    throw new Error('what was waited for did not happen')
+  }
+
+  /** The one question a page finds waiting, once it is where it is expected to be. */
+  async function waitingOf(page: ReturnType<typeof pageOf>, status: string) {
+    const found = async () => {
+      const pending = await page.pendingQuestions?.('aurora')
+      return pending?.ok ? pending.value.find((question) => question.status === status) : undefined
+    }
+    await until(async () => (await found())?.progress != null)
+    const left = await found()
+    if (!left) throw new Error('nothing waits')
+    return left
+  }
+
+  const usageOf = (runId: string) =>
+    database.db.selectFrom('llm_usage').selectAll().where('run_id', '=', runId).execute()
+
   const createPgAskedQuestionsOf = () => createPgAskedQuestions(database.db)
 })

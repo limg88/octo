@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AnswerView } from '../src/AnswerView.tsx'
 import { AskView } from '../src/AskView.tsx'
 import { provenanceOf, sourceTitle } from '../src/answer-text.ts'
-import type { OctoApi, Result } from '../src/api.ts'
+import type { AskStanding, OctoApi, Result } from '../src/api.ts'
 import { errorText, messages } from '../src/messages.ts'
 
 const aurora: Project = { id: 'p-1', name: 'Aurora', folder: '/progetti/Aurora', addedAt: '' }
@@ -60,6 +60,9 @@ type AskApi = Pick<
   | 'ask'
   | 'keepWork'
   | 'cancelAsk'
+  | 'pendingQuestions'
+  | 'followQuestion'
+  | 'onAskState'
   | 'openEvidence'
   | 'onProgress'
   | 'attachToChat'
@@ -311,6 +314,77 @@ describe('the conversation with a project', () => {
     expect(screen.getByRole('button', { name: messages.askSubmit })).toBeTruthy()
   })
 
+  it('takes up again a question found waiting on the server, in its conversation, and shows its answer once', async () => {
+    let finish: (result: Result<QuestionRecord>) => void = () => {}
+    let tell: (projectId: string, state: AskStanding) => void = () => {}
+    const left = {
+      id: 'q-left',
+      question: 'Quando parte il collaudo?',
+      conversationId: 'c-9',
+      askedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+      status: 'queued' as const,
+      progress: null,
+    }
+    const api = askApi({
+      listQuestions: vi.fn(async () => ok([])),
+      pendingQuestions: vi.fn(async () => ok([left])),
+      followQuestion: vi.fn(
+        () => new Promise<Result<QuestionRecord>>((resolve) => (finish = resolve)),
+      ),
+      onAskState: (listener: typeof tell) => {
+        tell = listener
+        return () => {}
+      },
+    })
+    render(<AskView api={api} project={aurora} />)
+
+    // The question is back with where it stands: in line, and for how long.
+    expect(await screen.findByText(left.question)).toBeTruthy()
+    expect(screen.getByText(messages.askQueued(3))).toBeTruthy()
+    expect(api.followQuestion).toHaveBeenCalledWith('p-1', 'q-left')
+    expect(api.ask).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: messages.askSubmit })).toBeNull()
+
+    // A worker takes it: the line is no longer what is said.
+    act(() => tell('p-1', { status: 'running', askedAt: left.askedAt }))
+    expect(screen.getByText(messages.working)).toBeTruthy()
+    // Told of another project, nothing changes here.
+    act(() => tell('p-2', { status: 'queued', askedAt: left.askedAt }))
+    expect(screen.getByText(messages.working)).toBeTruthy()
+
+    // Stopped: the page says so until the outcome comes, and the command cannot be given twice.
+    fireEvent.click(screen.getByRole('button', { name: messages.askCancel }))
+    expect(api.cancelAsk).toHaveBeenCalledWith('p-1')
+    act(() => tell('p-1', { status: 'stopping', askedAt: left.askedAt }))
+    expect(screen.getByText(messages.askStopping)).toBeTruthy()
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: messages.askCancel }).disabled,
+    ).toBe(true)
+
+    const stopped = { ...record, id: 'q-left', question: left.question, conversationId: 'c-9' }
+    await act(async () =>
+      finish(ok({ ...stopped, answer: null, error: 'agent_cancelled' as const })),
+    )
+    expect(screen.getByText(errorText('agent_cancelled'))).toBeTruthy()
+    expect(screen.getAllByText(left.question, { selector: '.question' })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: messages.askSubmit })).toBeTruthy()
+  })
+
+  it('explains why a question could not be stopped', async () => {
+    const api = askApi({
+      listQuestions: vi.fn(async () => ok([])),
+      ask: vi.fn(() => new Promise<Result<QuestionRecord>>(() => {})),
+      cancelAsk: vi.fn(async () => ({ ok: false as const, code: 'question_not_found' as const })),
+    })
+    render(<AskView api={api} project={aurora} />)
+    fireEvent.change(screen.getByLabelText(messages.askPlaceholder), {
+      target: { value: 'Quando consegniamo?' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: messages.askSubmit }))
+    fireEvent.click(await screen.findByRole('button', { name: messages.askCancel }))
+    expect(await screen.findByText(errorText('question_not_found'))).toBeTruthy()
+  })
+
   const asked = (id: string, question: string, conversationId: string, at: string) => ({
     ...record,
     id,
@@ -324,7 +398,9 @@ describe('the conversation with a project', () => {
     const api = askApi({
       listQuestions: vi.fn(async () => ok([record, old])),
       ask: vi.fn(async (_project: string, question: string, conversationId: string | null) =>
-        ok(asked('q-9', question, conversationId ?? 'c-nuova', '2026-11-16T12:00:00.000Z')),
+        ok(
+          asked(`q-${question}`, question, conversationId ?? 'c-nuova', '2026-11-16T12:00:00.000Z'),
+        ),
       ),
     })
     render(<AskView api={api} project={aurora} />)

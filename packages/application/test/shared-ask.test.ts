@@ -33,18 +33,38 @@ function setup() {
       find: async (_project, id) => asked.get(id) ?? null,
       running: async (_project, id, progress) => {
         const state = asked.get(id)
-        if (state) asked.set(id, { ...state, status: 'running', progress })
+        if (state?.status !== 'queued' && state?.status !== 'running') return false
+        asked.set(id, { ...state, status: 'running', progress })
+        return true
       },
       finish: async (_project, id, record) => {
         const state = asked.get(id)
-        if (state) asked.set(id, { ...state, status: 'done', progress: null, record })
+        if (state && state.status !== 'done') {
+          asked.set(id, { ...state, status: 'done', progress: null, record })
+        }
       },
+      stop: async (_project, id, record) => {
+        const state = asked.get(id)
+        if (!state || state.status === 'done') return null
+        if (state.status === 'queued') {
+          asked.set(id, { ...state, status: 'done', progress: null, record })
+          return 'closed'
+        }
+        asked.set(id, { ...state, status: 'stopping' })
+        return 'stopping'
+      },
+      pending: async (_project, personId) =>
+        [...asked.values()].filter(
+          (state) => state.asked.person.id === personId && state.status !== 'done',
+        ),
       answered: async (_project, personId) =>
         [...asked.values()]
           .filter((state) => state.asked.person.id === personId && state.record !== null)
           .map((state) => state.record as QuestionRecord),
       interrupted: async () =>
-        [...asked.values()].filter((state) => state.status === 'running').map((s) => s.asked),
+        [...asked.values()]
+          .filter((state) => state.status === 'running' || state.status === 'stopping')
+          .map((state) => state.asked),
     },
     usage: {
       reserve: async (run, budget) => {
@@ -90,6 +110,7 @@ function setup() {
     projectFolder: (projectId) => `/dati/${projectId}`,
     clock: { now: () => new Date('2026-11-21T10:00:00Z') },
     ids: { next: () => `id-${++next}` },
+    stopPollMs: 5,
   })
   const runWith = (agent: Partial<AgentRunner>, work?: RunDeps['work']): RunDeps => ({
     agent: {
@@ -474,5 +495,90 @@ describe('«Chiedi» on a shared project', () => {
     // Nobody knows how far that run went: it is counted for what was set aside.
     expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
     expect(await ask.recover()).toBe(0)
+  })
+
+  it('says what a person asked and has no outcome yet, and to nobody else', async () => {
+    const { ask, put, asked } = setup()
+    const waiting = await put({ question: 'Che cosa manca?' })
+    const going = await put()
+    const state = asked.get(going.id) as AskedState
+    const step = { kind: 'reading', target: STATE } as const
+    asked.set(going.id, { ...state, status: 'running', progress: step })
+
+    expect(await ask.pending('aurora', PAOLA.id)).toEqual([
+      {
+        id: waiting.id,
+        question: 'Che cosa manca?',
+        conversationId: null,
+        askedAt: '2026-11-21T10:00:00.000Z',
+        status: 'queued',
+        progress: null,
+      },
+      expect.objectContaining({ id: going.id, status: 'running', progress: step }),
+    ])
+    expect(await ask.pending('aurora', 'u-altro')).toEqual([])
+  })
+
+  it('stops a question still in line at once, gives its share back and never runs it', async () => {
+    const { ask, put, asked, usage, runWith } = setup()
+    const { id } = await put()
+    let reached = false
+
+    await ask.stop('aurora', PAOLA.id, id)
+
+    expect(asked.get(id)).toMatchObject({ status: 'done', record: { error: 'agent_cancelled' } })
+    expect(usage.has(id)).toBe(false)
+    const agent = runWith({
+      ask: async () => {
+        reached = true
+        return DRAFT
+      },
+    })
+    await ask.run({ projectId: 'aurora', questionId: id }, agent)
+    expect(reached).toBe(false)
+    expect(await ask.pending('aurora', PAOLA.id)).toEqual([])
+    // Stopping it again, or stopping one of somebody else, changes nothing.
+    await ask.stop('aurora', PAOLA.id, id)
+    await expect(ask.stop('aurora', 'u-altro', id)).rejects.toMatchObject({
+      code: 'question_not_found',
+    })
+    expect(asked.get(id)?.record?.error).toBe('agent_cancelled')
+  })
+
+  it('tells the run to let go when who asked stops it, and counts what was handed to the model', async () => {
+    const { ask, put, asked, usage, runWith } = setup()
+    const { id } = await put()
+    const agent = runWith({
+      ask: (request) =>
+        new Promise((_resolve, reject) => {
+          request.onProgress?.({ kind: 'reading', target: STATE })
+          request.signal?.addEventListener('abort', () =>
+            reject(new DomainError('agent_cancelled')),
+          )
+          void ask.stop('aurora', PAOLA.id, id)
+        }),
+    })
+
+    await ask.run({ projectId: 'aurora', questionId: id }, agent)
+
+    expect(asked.get(id)).toMatchObject({ status: 'done', record: { error: 'agent_cancelled' } })
+    // The run reached the model and did not say what it used: counted for what was set aside.
+    expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
+  })
+
+  it('closes a question asked to stop that no worker holds any more', async () => {
+    const { ask, put, asked, usage, runWith } = setup()
+    const { id } = await put()
+    const state = asked.get(id) as AskedState
+    asked.set(id, { ...state, status: 'running' })
+    await ask.stop('aurora', PAOLA.id, id)
+    expect(asked.get(id)?.status).toBe('stopping')
+    // A step told late does not bring it back.
+    expect(asked.get(id)?.progress).toBeNull()
+
+    await ask.run({ projectId: 'aurora', questionId: id }, runWith({}))
+
+    expect(asked.get(id)).toMatchObject({ status: 'done', record: { error: 'agent_cancelled' } })
+    expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
   })
 })

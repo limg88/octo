@@ -3,79 +3,21 @@
 // lets one choose who enters, the fake provider answers a question out of the texts of the
 // project, and each person sees what their role allows. No model is called.
 // Usage: node demo/126-scena-di-prova/demo.ts <work folder>
-import { type ChildProcess, spawn } from 'node:child_process'
-import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { chromium, type Page } from 'playwright'
+import { chromium } from 'playwright'
+import { checking, enterAs, leave, SIGN_IN, startStage } from '../lib/scene.ts'
 
 const [work] = process.argv.slice(2)
 if (!work) throw new Error('usage: demo.ts <work folder>')
 
-const STAGE = fileURLToPath(new URL('../../deploy/prove/scena.ts', import.meta.url))
-const READY = 'STAGE READY'
-const STARTS_WITHIN_MS = 60_000
 const ANSWERS_WITHIN_MS = 60_000
 const DESK = { width: 1440, height: 900 }
-const SIGN_IN = 'Entra con l’utente aziendale'
-const SIGN_OUT = 'Esci'
 const PEOPLE = ['Paola Verdi', 'Dario Delegato', 'Bruna Unità', 'Nino Nessuno', 'Ada Admin']
 const QUESTION = 'Quando parte il collaudo del magazzino?'
+const { check, close } = checking()
 
-async function freePort(): Promise<number> {
-  const probe = createServer()
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
-  const { port } = probe.address() as { port: number }
-  await new Promise((resolve) => probe.close(resolve))
-  return port
-}
-
-/** Starts the stage and waits for the line that says it is ready. */
-async function startStage(port: number, controlPort: number): Promise<ChildProcess> {
-  const stage = spawn(process.execPath, [STAGE], {
-    env: {
-      ...process.env,
-      OCTO_PORT: String(port),
-      OCTO_SCENE_CONTROL_PORT: String(controlPort),
-      OCTO_SIM_DELAY_MS: '300',
-    },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
-  await new Promise<void>((resolve, reject) => {
-    const late = setTimeout(
-      () => reject(new Error('the stage did not start in time')),
-      STARTS_WITHIN_MS,
-    )
-    stage.stdout?.on('data', (chunk: Buffer) => {
-      if (!chunk.toString().includes(READY)) return
-      clearTimeout(late)
-      resolve()
-    })
-    stage.once('exit', () => reject(new Error('the stage stopped while starting')))
-  })
-  return stage
-}
-
-let failed = 0
-const check = (what: string, right: boolean, found = ''): void => {
-  if (!right) failed += 1
-  console.log(`   ${right ? 'OK' : 'NON ATTESO'}  ${what}${found ? ` (${found})` : ''}`)
-}
-
-/** Signs in as one of the people of the stage, from the page of the fake sign-in. */
-async function enterAs(page: Page, name: string): Promise<void> {
-  await page.getByRole('button', { name: SIGN_IN }).click()
-  await page.getByRole('link', { name: `Entra come ${name}` }).click()
-  await page.getByText(`Sei ${name}`).waitFor()
-}
-const leave = async (page: Page): Promise<void> => {
-  await page.getByRole('button', { name: SIGN_OUT }).click()
-  await page.getByRole('button', { name: SIGN_IN }).waitFor()
-}
-
-const port = await freePort()
-const origin = `http://localhost:${port}`
-const stage = await startStage(port, await freePort())
+const stage = await startStage({ OCTO_SIM_DELAY_MS: '300' })
+const { origin } = stage
 const browser = await chromium.launch()
 try {
   const context = await browser.newContext({ viewport: DESK, locale: 'it-IT' })
@@ -153,9 +95,7 @@ try {
   await context.close()
 } finally {
   await browser.close()
-  stage.kill('SIGTERM')
-  await new Promise((resolve) => stage.once('exit', resolve))
+  await stage.stop()
 }
 
-console.log(failed === 0 ? '\nTutto come atteso.' : `\n${failed} controlli non attesi.`)
-process.exitCode = failed === 0 ? 0 : 1
+close()

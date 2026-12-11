@@ -3,7 +3,7 @@ import type { AgentProgress } from '@octo/application'
 import type { Project } from '@octo/domain'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OctoApi, ServerBridge } from '../src/api.ts'
+import type { AskStanding, OctoApi, ServerBridge } from '../src/api.ts'
 import { createBridgedFetch, createCombinedApi, isSharedId } from '../src/combined-api.ts'
 import { messages } from '../src/messages.ts'
 import { SharingPanel } from '../src/SharingPanel.tsx'
@@ -88,6 +88,29 @@ describe('the projects of this computer and those of the server, in one list', (
     expect(told).toEqual(['p-1 a.md', 'server:aurora b.md'])
     expect(heard.here).toEqual([])
     expect(heard.there).toEqual([])
+  })
+
+  it('listens to the server alone for what this computer never tells', () => {
+    const { here, there } = apis()
+    let tell: (projectId: string, state: AskStanding) => void = () => {}
+    const stopped = vi.fn()
+    const combined = createCombinedApi(here, {
+      ...there,
+      onAskState: (listener) => {
+        tell = listener
+        return stopped
+      },
+    })
+    const told: string[] = []
+
+    const stop = combined.onAskState?.((projectId, state) =>
+      told.push(`${projectId} ${state.status}`),
+    )
+    tell('aurora', { status: 'queued', askedAt: '2026-12-11T08:00:00Z' })
+    stop?.()
+
+    expect(told).toEqual(['server:aurora queued'])
+    expect(stopped).toHaveBeenCalled()
   })
 })
 

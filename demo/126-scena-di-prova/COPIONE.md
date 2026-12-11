@@ -32,7 +32,7 @@ La scena resta accesa su `http://localhost:18190` fino a Ctrl-C e scrive chi son
 - `[lenta]` in una domanda la fa durare un minuto per chiamata al fornitore; `[errore]` la fa fallire.
 - Jira finto da «Impostazioni» › «Fonti»: account `pm@example.test`, token `demo-token`, progetto `AUR`.
 - Brainy e Galley finti si collegano da «Impostazioni»; in Brainy c'è una riunione di Aurora e una di un altro progetto, che deve restare fuori.
-- La porta di chi prova, `http://127.0.0.1:18195/`: `slow?ms=28000` rallenta Jira, `publish?period=2026-11` pubblica un mese del sistema aziendale (Commessa con cifre), `as?email=…&method=…&path=…&body=…` fa una richiesta come un'altra persona, `calls` elenca le chiamate a Brainy e Galley.
+- La porta di chi prova, `http://127.0.0.1:18195/`: `slow?ms=28000` rallenta Jira, `worker?on=0` ferma il worker (ciò che si chiede resta in coda) e `worker?on=1` lo riavvia, `publish?period=2026-11` pubblica un mese del sistema aziendale (Commessa con cifre), `as?email=…&method=…&path=…&body=…` fa una richiesta come un'altra persona, `calls` elenca le chiamate a Brainy e Galley.
 
 ## Che cosa prova
 Che il web del server si può provare per ruolo e con risposte, fonti e attese visibili, senza un modello né un'organizzazione: l'accesso finto offre più persone, il fornitore finto porta una domanda fino alla risposta con le citazioni riscontrate, e la scena dà a ognuno il suo ruolo (titolare, delegato, responsabile di unità, nessuno, chi gestisce il modello).

@@ -658,6 +658,12 @@ export const messages = {
   askPlaceholder: 'Chiedi qualcosa su questo progetto…',
   askSubmit: 'Chiedi',
   askCancel: 'Ferma',
+  /** A question the server has not taken yet: others are before it, or no worker is there. */
+  askQueued: (minutes: number) =>
+    minutes < 1
+      ? 'In coda: il server non ha ancora preso la domanda…'
+      : `In coda da ${minutes === 1 ? '1 minuto' : `${minutes} minuti`}: il server non ha ancora preso la domanda…`,
+  askStopping: 'Fermo la domanda…',
   /** A second question written while one runs: it is not queued, and it is not lost. */
   askWait:
     'Aspetta che finisca la risposta in corso, poi chiedi: quello che hai scritto resta qui.',

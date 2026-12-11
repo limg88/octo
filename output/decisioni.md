@@ -96,3 +96,16 @@ Piano: `output/piano-prova-end-to-end-octo-2026-12-11.md` §5.
 58. **La scena riparte da zero a ogni avvio** (database tolto e cartella svuotata alla chiusura), a differenza di `deploy/prove/brainy-galley.ts` che tiene i dati. *Perché:* una prova ripetibile parte dagli stessi dati. *Scartata:* un'opzione per tenerli.
 59. **Cinque persone, come nella prova:** titolare, delegato, responsabile di unità, nessun ruolo, chi gestisce il modello senza progetti. La delega e l'unità la scena le dà all'avvio con le rotte del server, come farebbe la titolare.
 
+## 11/12/2026 — D1, D2 e D4: la domanda in corso resta sul server
+
+Piano: `output/piano-prova-end-to-end-octo-2026-12-11.md` §7. Demo 127.
+
+60. **«Ferma» su una domanda in corso non scrive l'esito dal server: la segna `stopping` e l'esito lo scrive il worker che la lascia.** *Perché:* solo il worker sa se la corsa era arrivata al modello, e quindi che cosa contare. Nessuna migrazione: lo stato è una parola in più nella colonna che c'è. *Scartata:* chiuderla subito dal server (la quota di un worker morto resterebbe messa da parte per sempre).
+61. **Una domanda in coda fermata si chiude subito e rende tutta la sua parte**; il lavoro rimasto nella coda la trova chiusa e non la esegue.
+62. **Il worker guarda ogni secondo se la domanda che sta rispondendo va fermata.** *Scartata:* un canale di notifica di Postgres (più veloce, ma un pezzo in più per un secondo di attesa).
+63. **Una domanda fermata dopo essere arrivata al modello è contata per l'intera parte messa da parte**, come ogni corsa interrotta che non dice l'uso. Il piano diceva «restituisce la quota non spesa»: per farlo il motore deve dire l'uso a ogni chiamata. Lasciata a te.
+64. **Lo stato viaggia negli eventi che c'erano** (un evento `state` in più), non in una rotta da interrogare.
+65. **La pagina riprende l'ultima domanda senza esito e apre la sua conversazione**, a meno che l'indirizzo ne nomini un'altra. Con due domande in corso (due schede) l'altra si vede solo quando ha l'esito.
+66. **La linea che cade si riprende fino a cinque volte, a due secondi l'una**, poi è un errore: copre un riavvio del server, non un server spento.
+67. **«In coda» dice i minuti dal secondo minuto in poi** e non distingue «altri prima di te» da «worker fermo»: il server oggi non sa quale dei due.
+68. **Gli aiuti delle demo che usano la scena sono in `demo/lib/scene.ts`**, e la demo 126 ora li usa (rilanciata: otto controlli riusciti).

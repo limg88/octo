@@ -41,13 +41,14 @@ export function createCombinedApi(local: OctoApi, server: OctoApi): OctoApi {
       if (name.startsWith('on')) {
         // What is told while the app runs comes from both, each with its own projects.
         return (listener: Listener) => {
-          const stopHere = (here as (heard: Listener) => () => void)(listener)
+          // What only the server tells has nobody to listen to on this computer.
+          const stopHere = (here as ((heard: Listener) => () => void) | undefined)?.(listener)
           const there = Reflect.get(server, name) as (heard: Listener) => () => void
           const stopThere = there((projectId, ...rest) =>
             listener(`${SHARED}${projectId}`, ...rest),
           )
           return () => {
-            stopHere()
+            stopHere?.()
             stopThere()
           }
         }

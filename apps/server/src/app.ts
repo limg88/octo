@@ -754,6 +754,21 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.status(ACCEPTED).send(queued)
   })
 
+  // What the person asked and has no outcome yet: a page opened again takes it up from here.
+  app.get(`${QUESTIONS}/pending`, { config: { action: 'project.work' } }, (request) =>
+    deps.ask.pending(pointOf(request).projectId, callerOf(request).identity.id),
+  )
+
+  app.post(
+    `${QUESTIONS}/:questionId/stop`,
+    { config: { action: 'project.work' } },
+    async (request, reply) => {
+      const { projectId, questionId } = request.params as { projectId: string; questionId: string }
+      await deps.ask.stop(projectId, callerOf(request).identity.id, questionId)
+      return reply.status(ACCEPTED).send({ id: questionId })
+    },
+  )
+
   app.get(
     `${QUESTIONS}/:questionId/events`,
     { config: { action: 'project.work' } },
@@ -771,8 +786,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         gone = true
       })
       let told = ''
+      let standing = ''
       try {
         while (state.status !== 'done' && !gone) {
+          // Where the question is: in line, taken by a worker, or being stopped.
+          if (state.status !== standing) {
+            tell('state', { status: state.status, askedAt: state.asked.askedAt })
+          }
+          standing = state.status
           const step = JSON.stringify(state.progress)
           if (state.progress !== null && step !== told) tell('progress', state.progress)
           told = step

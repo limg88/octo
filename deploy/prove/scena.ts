@@ -1,9 +1,9 @@
 // A stage to try the web app of the server as a person would, on this computer and with nothing
 // real: the server and the worker of Octo with a fake sign-in that lets one choose among five
 // synthetic people, a fake provider that answers without a model, a fake Jira that can be slowed,
-// a fake Brainy, a fake Galley and a fake company warehouse read by the remote reader. The
-// project is «Aurora» (deploy/prove/aurora.ts). It runs until Ctrl-C and starts from nothing
-// every time: its database is dropped and its folder emptied.
+// a worker that can be stopped and started again, a fake Brainy, a fake Galley and a fake company
+// warehouse read by the remote reader. The project is «Aurora» (deploy/prove/aurora.ts). It runs
+// until Ctrl-C and starts from nothing every time: its database is dropped and its folder emptied.
 // Needs `pnpm db:setup` and `pnpm --filter @octo/web build`.
 // Usage: node deploy/prove/scena.ts
 //        OCTO_PORT changes the port of the web app (default 18190); the door of who runs the
@@ -324,8 +324,28 @@ const server = started('apps/server/src/main.ts', {
   OCTO_PORT: String(port),
   OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
 })
-const worker = started('apps/server/src/worker.ts', {})
-const processes = [server, worker]
+const startWorker = (): ChildProcess => started('apps/server/src/worker.ts', {})
+/** Null while who runs the trial keeps it stopped: what is asked then waits in line. */
+let worker: ChildProcess | null = startWorker()
+/** The workers stopped on purpose: their going is not the stage breaking. */
+const halted = new Set<ChildProcess>()
+
+/** Stops or starts the worker, as when all are busy or one is restarted. */
+async function setWorker(on: boolean): Promise<string> {
+  if (!on && worker !== null) {
+    const leaving = worker
+    worker = null
+    halted.add(leaving)
+    const gone = new Promise((resolve) => leaving.once('exit', resolve))
+    leaving.kill('SIGTERM')
+    await gone
+  }
+  if (on && worker === null) {
+    worker = startWorker()
+    watch(worker)
+  }
+  return `worker ${worker === null ? 'stopped' : 'running'}`
+}
 
 /** Asks the server something as one of the people of the stage. */
 async function as(
@@ -367,7 +387,8 @@ function publish(period: string): string {
 }
 
 // --- a door for who runs the trial: slow Jira down, publish a period, act as another person
-const CONTROL_HELP = 'slow?ms= | publish?period= | as?email=&method=&path=&body= | calls'
+const CONTROL_HELP =
+  'slow?ms= | worker?on=0|1 | publish?period= | as?email=&method=&path=&body= | calls'
 const control = createServer(async (asked, answer) => {
   const url = new URL(asked.url ?? '/', 'http://stage')
   const say = (text: string) =>
@@ -377,6 +398,7 @@ const control = createServer(async (asked, answer) => {
     slowMs = Number(param('ms') ?? 0)
     return say(`jira answers after ${slowMs} ms`)
   }
+  if (url.pathname === '/worker') return say(await setWorker(param('on') !== '0'))
   if (url.pathname === '/publish') return say(publish(param('period') ?? DEFAULT_PERIOD))
   if (url.pathname === '/as') {
     return say(
@@ -399,7 +421,7 @@ await listening(control, controlPort)
 let closing = false
 async function close(code: number): Promise<never> {
   closing = true
-  for (const child of processes) child.kill('SIGTERM')
+  for (const child of [server, worker]) child?.kill('SIGTERM')
   control.close()
   jiraDoor.close()
   jira.server.close()
@@ -415,13 +437,16 @@ async function close(code: number): Promise<never> {
   process.exit(code)
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void close(0))
-for (const child of processes) {
+/** A process that stops on its own takes the stage down with it. */
+function watch(child: ChildProcess): void {
   child.on('exit', (code) => {
-    if (closing) return
+    if (closing || halted.has(child)) return
     console.error(`a process of the stage stopped (exit ${code})`)
     void close(1)
   })
 }
+watch(server)
+watch(worker)
 
 const deadline = Date.now() + STARTS_WITHIN_MS
 const healthy = (): Promise<boolean> =>

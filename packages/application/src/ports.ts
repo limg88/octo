@@ -1278,20 +1278,42 @@ export type AskedQuestion = {
 /** Where a question asked of the server is: waiting, being answered, or with its outcome. */
 export type AskedState = {
   asked: AskedQuestion
-  status: 'queued' | 'running' | 'done'
+  /** `stopping`: who asked wants it stopped, and the worker answering it has not let go yet. */
+  status: 'queued' | 'running' | 'stopping' | 'done'
   progress: AgentProgress | null
   record: QuestionRecord | null
+}
+
+/** A question with no outcome yet, as who asked it finds it when the page is opened again. */
+export type PendingQuestion = {
+  id: string
+  question: string
+  conversationId: string | null
+  askedAt: string
+  status: Exclude<AskedState['status'], 'done'>
+  progress: AgentProgress | null
 }
 
 /** The questions people ask of the shared projects: each is of who asked it, and of nobody else. */
 export interface AskedQuestions {
   queue(asked: AskedQuestion): Promise<void>
   find(projectId: string, id: string): Promise<AskedState | null>
-  /** Says the run started, or what it is doing now. */
-  running(projectId: string, id: string, progress: AgentProgress | null): Promise<void>
+  /**
+   * Says the run started, or what it is doing now. False when the question is not there to be
+   * run: it has an outcome, or it is being stopped.
+   */
+  running(projectId: string, id: string, progress: AgentProgress | null): Promise<boolean>
+  /** Writes the outcome of a question that has none: an outcome is never written over. */
   finish(projectId: string, id: string, record: QuestionRecord): Promise<void>
+  /**
+   * Stops a question: one still in line is closed with `record`, one being answered is marked
+   * for its worker to let go. Null when it already has an outcome.
+   */
+  stop(projectId: string, id: string, record: QuestionRecord): Promise<'closed' | 'stopping' | null>
   /** The questions of one person on a project that have an outcome, oldest first. */
   answered(projectId: string, personId: string): Promise<QuestionRecord[]>
+  /** The questions of one person on a project that have no outcome yet, oldest first. */
+  pending(projectId: string, personId: string): Promise<AskedState[]>
   /** The questions a run left without an outcome: what a worker that stopped was answering. */
   interrupted(): Promise<AskedQuestion[]>
 }

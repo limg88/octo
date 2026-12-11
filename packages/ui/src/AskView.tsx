@@ -12,7 +12,7 @@ import {
 } from '@octo/domain'
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { AnswerView } from './AnswerView.tsx'
-import { type ErrorCode, type OctoApi, servedFor } from './api.ts'
+import { type AskStanding, type ErrorCode, type OctoApi, type Result, servedFor } from './api.ts'
 import { CitationPanel } from './CitationPanel.tsx'
 import { Consulted } from './Consulted.tsx'
 import type { Handoff } from './context.ts'
@@ -29,6 +29,9 @@ type AskApi = Pick<
   | 'ask'
   | 'keepWork'
   | 'cancelAsk'
+  | 'pendingQuestions'
+  | 'followQuestion'
+  | 'onAskState'
   | 'openEvidence'
   | 'onProgress'
   | 'attachToChat'
@@ -56,6 +59,23 @@ type Pending = { question: string; chat: string | null }
 /** With fewer conversations than this all are in sight: a filter would only take room. */
 const FILTER_FROM_CHATS = 6
 const chats = messages.askChats
+/** How often the time a question has waited in line is counted again. */
+const QUEUE_TICK_MS = 15_000
+const MINUTE_MS = 60_000
+
+/** What a question with no outcome is doing, in words: where it stands, then the step of its run. */
+function waitingText(
+  standing: AskStanding | null,
+  progress: AgentProgress | null,
+  now: number,
+): string {
+  if (standing?.status === 'stopping') return messages.askStopping
+  if (standing?.status === 'queued') {
+    const waited = Math.max(0, now - new Date(standing.askedAt).getTime())
+    return messages.askQueued(Math.floor(waited / MINUTE_MS))
+  }
+  return progress ? progressText(progress) : messages.working
+}
 /** The field grows with the words up to here, then scrolls. */
 const MAX_FIELD_PX = 200
 
@@ -106,6 +126,17 @@ export function AskView({
   const viewing = useRef<string | null>(null)
   viewing.current = chatId
   const [progress, setProgress] = useState<AgentProgress | null>(null)
+  /** Where the question stands on a server (in line, taken, being stopped); null: nobody says. */
+  const [standing, setStanding] = useState<AskStanding | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const queued = standing?.status === 'queued'
+  // The time waited in line is said in minutes: counted again only while the question waits.
+  useEffect(() => {
+    if (!queued) return
+    setNow(Date.now())
+    const tick = setInterval(() => setNow(Date.now()), QUEUE_TICK_MS)
+    return () => clearInterval(tick)
+  }, [queued])
   const [error, setError] = useState<ErrorCode | null>(null)
   /** What is attached to the conversation in view. */
   const [attached, setAttached] = useState<ChatAttachment[]>([])
@@ -130,12 +161,18 @@ export function AskView({
     onSeedUsed?.()
   }, [seed])
 
+  /** What the address names now: a question found waiting does not take the page away from it. */
+  const named = useRef(at)
+  named.current = at
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once for each project; an outcome is shown by what the page is then.
   useEffect(() => {
     let current = true
     setRecords([])
     setError(null)
     setPending(null)
     setProgress(null)
+    setStanding(null)
     setChatId(null)
     setSought('')
     void api.listQuestions(project.id).then((result) => {
@@ -143,12 +180,31 @@ export function AskView({
       if (result.ok) setRecords(result.value)
       else setError(result.code)
     })
+    // A question asked before the page was opened again is still on the server: it is taken up
+    // where it is, in its conversation unless the address names another.
+    const projectId = project.id
+    const resume = async () => {
+      const waiting = await api.pendingQuestions?.(projectId)
+      const left = waiting?.ok ? waiting.value.at(-1) : undefined
+      if (!current || left === undefined) return
+      setPending({ question: left.question, chat: left.conversationId })
+      setStanding({ status: left.status, askedAt: left.askedAt })
+      setProgress(left.progress)
+      if (named.current === undefined || named.current === null) setChatId(left.conversationId)
+      const outcome = await api.followQuestion?.(projectId, left.id)
+      if (outcome) settle(projectId, left.conversationId, outcome)
+    }
+    void resume()
     const stop = api.onProgress((projectId, step) => {
       if (projectId === project.id) setProgress(step)
+    })
+    const stopStanding = api.onAskState?.((projectId, state) => {
+      if (projectId === project.id) setStanding(state)
     })
     return () => {
       current = false
       stop()
+      stopStanding?.()
     }
   }, [api, project.id])
   // The conversation in view is what the address names inside «Chiedi»: said after the page of
@@ -232,16 +288,29 @@ export function AskView({
     setQuestion('')
     setError(null)
     const projectId = project.id
-    const result = await api.ask(projectId, asked, chat, compute && canCompute)
+    settle(projectId, chat, await api.ask(projectId, asked, chat, compute && canCompute))
+  }
+
+  /** Shows the outcome of a question, asked from this page or found waiting on the server. */
+  function settle(projectId: string, chat: string | null, result: Result<QuestionRecord>) {
     if (live.current !== projectId) return
     setPending(null)
     setProgress(null)
+    setStanding(null)
     if (!result.ok) return setError(result.code)
-    setRecords((previous) => [...previous, result.value])
+    const record = result.value
+    // A question followed twice (asked here, then found again on the server) is shown once.
+    setRecords((known) => (known.some((one) => one.id === record.id) ? known : [...known, record]))
     // The source in view follows the answer that just came.
     setChosen(null)
     // The conversation just started is now one of the list: the page stays on it.
-    if (viewing.current === chat) setChatId(conversationOf(result.value))
+    if (viewing.current === chat) setChatId(conversationOf(record))
+  }
+
+  /** Stops the question being answered: its outcome then says it was stopped. */
+  async function stopAsking() {
+    const result = await api.cancelAsk(project.id)
+    if (!result.ok) setError(result.code)
   }
 
   const fresh = shown.length === 0 && !pendingHere
@@ -362,7 +431,7 @@ export function AskView({
             {pending !== null && pendingHere && (
               <article className="exchange">
                 <p className="question">{pending.question}</p>
-                <Waiting>{progress ? progressText(progress) : messages.working}</Waiting>
+                <Waiting>{waitingText(standing, progress, now)}</Waiting>
               </article>
             )}
             {error && (
@@ -473,7 +542,8 @@ export function AskView({
                   className="composer-round"
                   aria-label={messages.askCancel}
                   title={messages.askCancel}
-                  onClick={() => void api.cancelAsk(project.id)}
+                  disabled={standing?.status === 'stopping'}
+                  onClick={() => void stopAsking()}
                 >
                   <Glyph path="M4.5 4.5h7v7h-7z" />
                 </button>
