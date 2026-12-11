@@ -1769,6 +1769,7 @@ export const messages = {
   deliverableChangeSubmit: 'Chiedi modifica',
   deliverableApprove: 'Approva',
   deliverableFiles: 'File pronti',
+  deliverableWord: 'Scarica il Word',
   deliverableFailed: 'La scrittura non è riuscita.',
   deliverableLastChangeFailed: 'L’ultima modifica non è riuscita: la bozza è rimasta com’era.',
   deliverableRounds: (rounds: number) => (rounds === 1 ? '1 giro' : `${rounds} giri`),

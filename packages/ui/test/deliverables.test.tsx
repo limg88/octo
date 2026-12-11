@@ -115,6 +115,10 @@ type DeliverablesApi = Pick<
   | 'importedMeetings'
 >
 
+// A file is saved by the browser: here only that it was asked, with its name.
+const saved = vi.hoisted(() => ({ file: vi.fn() }))
+vi.mock('../src/save-file.ts', () => ({ saveFile: saved.file }))
+
 // The deliverables with a script stand under the catalog and have their own tests.
 vi.mock('../src/ScriptedDeliverables.tsx', () => ({ ScriptedDeliverables: () => null }))
 
@@ -316,6 +320,31 @@ describe('DeliverablesView', () => {
     // With nothing typed, how to correct is left to Claude.
     expect(messages.review.fixRequest('a', 'b', '')).not.toContain('Che cosa cambiare')
     expect(messages.review.proposed([])).toBe('')
+  })
+
+  it('gives the Word file of an approved deliverable where the server keeps it, and of no other', async () => {
+    const file = new Blob(['docx'])
+    const word = vi.fn(async () => ok({ name: 'SAL di novembre.docx', file }))
+    const onServer: Deliverable = { ...approved, files: [] }
+    const open = async (all: Deliverable[], withWord: boolean) => {
+      cleanup()
+      const { api } = fakeApi({ listDeliverables: vi.fn(async () => ok(all)) })
+      const served = withWord ? ({ ...api, deliverableWord: word } as OctoApi) : api
+      render(<DeliverablesView api={served} project={project} />)
+      fireEvent.click(await screen.findByRole('button', { name: /Collaudo/ }))
+    }
+    await open([onServer], true)
+    fireEvent.click(await screen.findByRole('button', { name: messages.deliverableWord }))
+    await waitFor(() => expect(saved.file).toHaveBeenCalledWith('SAL di novembre.docx', file))
+    expect(word).toHaveBeenCalledWith('p-1', onServer.id)
+
+    // A draft still in review has no file yet; nor has anything where the file is not served.
+    await open([review], true)
+    await screen.findByRole('button', { name: messages.deliverableApprove })
+    expect(screen.queryByRole('button', { name: messages.deliverableWord })).toBeNull()
+    await open([onServer], false)
+    await screen.findAllByText(onServer.title)
+    expect(screen.queryByRole('button', { name: messages.deliverableWord })).toBeNull()
   })
 
   it('says in the past what the reading asked to correct, once the PM approved', async () => {

@@ -110,6 +110,36 @@ describe('the deliverables of a shared project, as the interface asks for them',
     expect(asked.find((one) => one.path.endsWith('/approval'))?.body).toEqual({ expected: 4 })
   })
 
+  it('fetches the Word file of an approved deliverable with the name the server gives it', async () => {
+    const answers: Response[] = [
+      new Response('docx', {
+        headers: { 'content-disposition': "attachment; filename*=UTF-8''SAL%20di%20novembre.docx" },
+      }),
+      Response.json({ error: 'deliverable_not_approved' }, { status: 400 }),
+    ]
+    const paths: string[] = []
+    const api = createHttpApi({
+      origin: '',
+      fetch: (async (input: RequestInfo | URL) => {
+        paths.push(String(input))
+        return answers.shift() as Response
+      }) as typeof fetch,
+      pollMs: 1,
+      signIn: {
+        token: () => 't',
+        start: async () => undefined,
+        complete: async () => null,
+        signOut: () => undefined,
+      },
+    })
+    expect(api.serves?.('p-1', 'deliverableWord')).toBe(true)
+    const word = await api.deliverableWord?.('p-1', 'd 1')
+    expect(paths).toEqual(['/api/projects/p-1/deliverables/d%201/word'])
+    expect(word?.ok && word.value.name).toBe('SAL di novembre.docx')
+    expect(word?.ok && (await word.value.file.text())).toBe('docx')
+    expect((await api.deliverableWord?.('p-1', 'd 1'))?.ok).toBe(false)
+  })
+
   it('says a conflict when somebody moved first, and why nothing was read when the server refuses', async () => {
     const { api, kept } = server()
     await api.startDeliverable('aurora', 'stato-avanzamento', {})

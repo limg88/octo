@@ -36,6 +36,7 @@ import { MeetingField } from './MeetingField.tsx'
 import { dateText, errorText, messages, progressText } from './messages.ts'
 import { ScriptedDeliverables } from './ScriptedDeliverables.tsx'
 import { BusyButton, Waiting } from './Spinner.tsx'
+import { saveFile } from './save-file.ts'
 import { type ItemAt, useItemAt } from './use-item-at.ts'
 import { useReentry } from './use-reentry.ts'
 
@@ -180,6 +181,16 @@ export function DeliverablesView({
     },
     [project.id],
   )
+
+  /** The Word file of an approved deliverable is asked only of who serves it: the server. */
+  const word = servedFor(api, project.id, 'deliverableWord') ? api.deliverableWord : undefined
+  async function saveWord(deliverableId: string) {
+    if (!word) return
+    setError(null)
+    const result = await word(project.id, deliverableId)
+    if (result.ok) saveFile(result.value.name, result.value.file)
+    else setError(result.code)
+  }
 
   /** Changes the kinds of the project, then shows the catalog as it is now. */
   async function changeCatalog(step: () => Promise<Result<unknown>>) {
@@ -345,6 +356,7 @@ export function DeliverablesView({
               void run('revise', () => api.reviseDeliverable(project.id, one.id, request))
             }
             onApprove={() => void run('approve', () => api.approveDeliverable(project.id, one.id))}
+            onWord={word ? () => void saveWord(one.id) : null}
           />
         )}
       </div>
@@ -640,11 +652,14 @@ function Review({
   onOpen,
   onRevise,
   onApprove,
+  onWord,
 }: {
   deliverable: Deliverable
   kind: DeliverableKind | undefined
   step: Step | null
   onOpen: OpenSource
+  /** Saves the Word file the server keeps of the approved text; null where there is none to ask. */
+  onWord: (() => void) | null
   onRevise: (request: string) => void
   onApprove: () => void
 }) {
@@ -793,6 +808,16 @@ function Review({
         <p className="warning" role="alert">
           {messages.deliverableLastChangeFailed} {errorText(lastFailed)}
         </p>
+      )}
+      {deliverable.status === 'approved' && deliverable.files.length === 0 && onWord && (
+        <div className="panel">
+          <div className="list-row files-row">
+            <h4>{messages.deliverableFiles}</h4>
+            <button type="button" onClick={onWord}>
+              {messages.deliverableWord}
+            </button>
+          </div>
+        </div>
       )}
       {deliverable.files.length > 0 && (
         <div className="panel">

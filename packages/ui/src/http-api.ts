@@ -58,6 +58,7 @@ export type ServerApi = Pick<
   | 'startDeliverable'
   | 'reviseDeliverable'
   | 'approveDeliverable'
+  | 'deliverableWord'
   | 'deliverableInstructions'
   | 'projectIndicators'
   | 'projectSheets'
@@ -133,6 +134,9 @@ export type ServerApi = Pick<
 
 /** The page of the day as the server sends it: with the version each open point is at. */
 type ServedToday = TodayView & { pointVersions?: Record<string, number> }
+
+/** The name a Word file is saved with when the server gives none. */
+const WORD_FILE_NAME = 'deliverable.docx'
 
 /** A deliverable as the server sends it: with the version it is at. */
 type SharedVersion = Versioned<SharedDeliverable>
@@ -412,6 +416,19 @@ export function createHttpApi(deps: HttpApiDeps): OctoApi {
       const expected = versionOf(projectId, deliverableId)
       const path = `${DELIVERABLES(projectId, deliverableId)}/revisions`
       return writtenOf(projectId, await call('POST', path, { request, expected }))
+    },
+    async deliverableWord(projectId, deliverableId) {
+      const response = await send('GET', `${DELIVERABLES(projectId, deliverableId)}/word`)
+      if (!(response instanceof Response)) return response
+      if (!response.ok) {
+        const answer = (await response.json().catch(() => null)) as { error?: unknown } | null
+        return { ok: false, code: isDomainCode(answer?.error) ? answer.error : UNEXPECTED_ERROR }
+      }
+      const named = /filename\*=UTF-8''([^;]+)/.exec(
+        response.headers.get('content-disposition') ?? '',
+      )
+      const name = named?.[1] ? decodeURIComponent(named[1]) : WORD_FILE_NAME
+      return { ok: true, value: { name, file: await response.blob() } }
     },
     async approveDeliverable(projectId, deliverableId) {
       const expected = versionOf(projectId, deliverableId)

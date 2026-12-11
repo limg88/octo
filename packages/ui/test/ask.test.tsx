@@ -64,6 +64,7 @@ type AskApi = Pick<
   | 'onProgress'
   | 'attachToChat'
   | 'chatFiles'
+  | 'serves'
 >
 
 const askApi = (overrides: Partial<AskApi> = {}): AskApi => ({

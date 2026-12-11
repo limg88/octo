@@ -105,6 +105,9 @@ export const servedFor = (
 
 export type ErrorCode = DomainErrorCode | typeof UNEXPECTED_ERROR | typeof SERVER_UNREACHABLE
 
+/** A file the server gives to be saved, with the name it goes by. */
+export type NamedFile = { name: string; file: Blob }
+
 /** Two versions of an open point: the one on the server, and what the person meant to write. */
 export type PointConflict = Conflict<OpenPoint>
 
@@ -350,6 +353,11 @@ export type OctoApi = {
     projectKey: string,
   ): Promise<Result<TicketOutcome[]>>
   cancelAsk(projectId: string): Promise<Result<null>>
+  /**
+   * The Word file of an approved deliverable, as the server keeps it: asked of the server only,
+   * since on the computer the files of a deliverable are in the folder of the project.
+   */
+  deliverableWord?(projectId: string, deliverableId: string): Promise<Result<NamedFile>>
   /**
    * Opens a source of the project. Inside the app a text is read in Octo, on the sentence quoted
    * when one is given; any other file, or the original on request, goes to the system.
