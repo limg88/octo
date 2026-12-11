@@ -165,24 +165,24 @@ Riscontro: `ProjectSettings.tsx` (desktop) contro `ServerSettings.tsx` (web: Fon
 ## 4. Ordine degli incrementi
 
 1. ~~**Configurare dal web che cosa legge una fonte**~~ — **fatto il 5/12/2026** (demo 123). Resta la prova con credenziali vere.
-2. **La cartella dei dati sul server e «Leggi ora»** (`fill` fatto il 5/12): «Oggi» pieno su un progetto importato, `readTrackerSnapshot`, `readTrackerHours`, `refreshTrackerSnapshot`, `nextReading` veri.
-3. **Progetto e persone**: creare, importare, archiviare un progetto dal web; persone, glossario, modello per progetto, preferenze, «Tutti i progetti», stato del modello.
-4. **DWSI dal web**: codici di commessa, stato dell'ultima pubblicazione, ore e timesheet, tariffe.
-5. **Posta, riunioni e documenti caricati dal web**; regole della posta; lettura della casella quando l'IT la consente.
+2. ~~**La cartella dei dati sul server e «Leggi ora»**~~ — **fatto l'11/12/2026** (demo 131, 132; `dashboardCandidates` chiuso senza codice). (`fill` fatto il 5/12): «Oggi» pieno su un progetto importato, `readTrackerSnapshot`, `readTrackerHours`, `refreshTrackerSnapshot`, `nextReading` veri.
+3. ~~**Progetto e persone**~~ — **fatto l'11/12/2026** (demo 133): creare, importare, archiviare un progetto dal web; persone, glossario, modello per progetto, preferenze, «Tutti i progetti», stato del modello.
+4. ~~**DWSI dal web**~~ — **fatto l'11/12/2026** (demo 134; D6 dall'amministratore; `readTimesheets` e `hoursCandidates` chiusi senza codice): codici di commessa, stato dell'ultima pubblicazione, ore e timesheet, tariffe.
+5. ~~**Posta, riunioni e documenti caricati dal web**; regole della posta~~ — **fatto l'11/12/2026** (demo 135; `.msg` fuori, decisione 127). Resta la lettura della casella, quando l'IT la consente.
 6. **Allegati in «Chiedi» e «Apri la fonte»** (lettore del testo e scaricamento dell'originale).
 7. **Eventi dal server**: passi delle corse, fine lettura, segnale nuovo; fermare una corsa.
 8. **Deliverable completi**: tipi propri, correzioni, istruzioni, modelli e carta intestata, deliverable con script, ticket mancanti.
 9. **Previsionale compilato e copia dei dati**.
 
-Prove trasversali ancora da fare: modello vero (`--worker`) su «Chiedi», deliverable, «Oggi», rischi e cruscotto; ruoli delegato e responsabile di BU.
+Prove trasversali: modello vero su «Chiedi», deliverable e chiusura della giornata **fatte l'11/12/2026** (`output/prova-servizi-veri-2026-12-11.md`); restano rischi e cruscotto con il modello vero, e i ruoli delegato e responsabile di BU.
 
 ## 5. In attesa di una credenziale di Giovanni
 
 | Che cosa | Fin dove è provato |
 |---|---|
-| Credenziale vera di Jira, Confluence, Azure DevOps | solo con i sistemi finti dei test |
+| Credenziale vera di Jira, Confluence, Azure DevOps | **provata l'11/12/2026**: lettura in coda dal server di prova, 183,8 s (Jira 483, Azure DevOps 3.196, Confluence 55) |
 | «Leggi da <tracker>» del «Cruscotto» e lettura delle ore dal tracker in «Ore», dal web | cruscotto a schermo con il Jira finto (demo 123); ore solo nei test |
-| Collegamento a Brainy e a Galley dal web di questa revisione | provato il 5/12 sul motore (`docs/Prossima-sessione.md`), non il ritorno dall'accesso |
+| Collegamento a Brainy e a Galley dal web di questa revisione | **provato l'11/12/2026** dall'utente, ritorno dall'accesso compreso; «Leggi ora» e R55 con il Brainy vero |
 | DWSI / NetSuite | non provato |
 | Posta | non provato |
 
@@ -198,3 +198,4 @@ Prove trasversali ancora da fare: modello vero (`--worker`) su «Chiedi», deliv
 | 5/12/2026 | incremento 1 (fonti Jira, Confluence, Azure DevOps dal web) e «Leggi ora» dell'incremento 2: 6 comandi in più serviti; demo 123; suite verde (2.117 test su `77de4b2`, copertura 97,02% righe e 89,4% rami) | 78 comandi non serviti (10 senza equivalente), 6 finti; incrementi 2 (resto) – 9 |
 | 5/12/2026 | persone, calendario e glossario dal web (parte dell'incremento 3): 4 comandi in più; demo 124 | 74 comandi non serviti (10 senza equivalente), 6 finti. Ordine: resto dell'incremento 2 (dati di «Oggi» su Postgres, `readTrackerSnapshot`, `readTrackerHours`, `nextReading`), resto del 3, poi 4–9 |
 | 5/12/2026 | letture del tracker e delle ore chieste dal web (incremento 2): 2 comandi in più serviti, `refreshTrackerSnapshot` non più finto; corretto un difetto che precedeva la sessione: il «Cruscotto» di un progetto condiviso dal web rispondeva sempre 400 (fine del periodo mandata come istante) | 72 comandi non serviti (10 senza equivalente), 5 finti. Ordine: resto dell'incremento 2 (dati di «Oggi» su Postgres, `nextReading`, lettura in coda), resto del 3, poi 4–9 |
+| 11/12/2026 | incrementi 2 (resto), 3, 4 e 5 (demo 131–135), D6 dal web; prove con i servizi veri (modello, tracker, Brainy, Entra, originali, desktop): nove difetti corretti, decisioni 130–138. Misura grezza, da rifare con lo script: `ServerApi` elenca 127 comandi su circa 190 righe di `OctoApi` (il conto di `OctoApi` è cresciuto con i comandi nuovi) | incrementi 6–9; lettura della casella con l'IT; voci annotate in `output/prova-servizi-veri-2026-12-11.md` |
