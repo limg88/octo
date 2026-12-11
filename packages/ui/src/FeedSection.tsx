@@ -134,6 +134,8 @@ export function FeedSection({
   const [saved, setSaved] = useState(false)
   const [choices, setChoices] = useState<FeedChoices | null>(null)
   const [error, setError] = useState<ErrorCode | null>(null)
+  /** True after a reading asked here went well: how it went is said beside the command. */
+  const [read, setRead] = useState(false)
   /** What the last attempt to save found empty. */
   const [missing, setMissing] = useState<{ fields: FieldKey[]; secret: boolean }>(NOTHING_MISSING)
   /** True while the PM is asked whether the system is really to be unlinked. */
@@ -229,6 +231,7 @@ export function FeedSection({
     const result = await api.syncFeed(project.id, feed)
     setBusy(false)
     if (!result.ok) setError(result.code)
+    setRead(result.ok)
     await reload(false)
     onChanged?.()
   }
@@ -291,7 +294,8 @@ export function FeedSection({
           </button>
         )}
       </SourceHeader>
-      {error && <Alert code={error} />}
+      {/* Folded, the row is all there is to say it on; open, it is said beside the commands. */}
+      {error && !open && <Alert code={error} />}
       {open && <p className="hint">{messages.feedIntro[feed]}</p>}
       <form className="source-form" hidden={!open} onSubmit={submit}>
         <h4>{messages.feedSteps.access}</h4>
@@ -366,6 +370,16 @@ export function FeedSection({
             </span>
           )}
         </div>
+        {error && <Alert code={error} />}
+        {read && !error && view.state.lastRun && !view.state.lastRun.error && (
+          <p className="hint" role="status">
+            {messages.feedLastRun(
+              dateTimeText(view.state.lastRun.at),
+              view.state.lastRun.written,
+              view.state.lastRun.unchanged,
+            )}
+          </p>
+        )}
         {leaving && (
           <div className="actions" role="alert">
             <span>{messages.feedOffConfirm(label)}</span>

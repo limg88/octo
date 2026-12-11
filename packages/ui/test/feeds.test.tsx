@@ -141,6 +141,23 @@ describe('FeedSection', () => {
     await waitFor(() => expect(api.saveFeed).toHaveBeenCalledWith('p-1', 'ado', null, null))
   })
 
+  it('says how saving or reading went beside the commands, where the person is looking', async () => {
+    const { api } = fakeApi({
+      saveFeed: vi.fn(async () => ({ ok: false as const, code: 'feed_not_found' as const })),
+    })
+    render(<FeedSection api={api} project={project} feed="ado" now={now} />)
+    await screen.findByText(/4 aggiornati, 120 invariati/)
+    const commands = screen.getByRole('button', { name: messages.feedSave }).closest('.actions')
+
+    fireEvent.click(screen.getByRole('button', { name: messages.feedSave }))
+    const refusal = await screen.findByRole('alert')
+    expect(commands?.nextElementSibling).toBe(refusal)
+
+    fireEvent.click(screen.getByRole('button', { name: messages.readSavedSource }))
+    await waitFor(() => expect(commands?.nextElementSibling?.getAttribute('role')).toBe('status'))
+    expect(commands?.nextElementSibling?.textContent).toMatch(/4 aggiornati, 120 invariati/)
+  })
+
   it('explains beside the credential how to get one, on request', async () => {
     const { api } = fakeApi()
     render(<FeedSection api={api} project={project} feed="ado" now={now} />)
