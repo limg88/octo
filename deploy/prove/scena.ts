@@ -312,40 +312,49 @@ const started = (entry: string, env: Record<string, string>): ChildProcess =>
     env: { ...shared, ...env },
     stdio: ['ignore', 'inherit', 'inherit'],
   })
-const server = started('apps/server/src/main.ts', {
-  OCTO_ENTRA_AUTHORITY: entra.authority,
-  OCTO_ENTRA_TENANT_ID: TENANT,
-  OCTO_API_AUDIENCE: API.audience,
-  OCTO_WEB_CLIENT_ID: WEB_CLIENT,
-  OCTO_WEB_API_SCOPE: API.scope,
-  OCTO_WEB_FOLDER: root('apps/web/dist'),
-  OCTO_PUBLISHER_KEY: publisherKey,
-  OCTO_HOST: '127.0.0.1',
-  OCTO_PORT: String(port),
-  OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
-})
+const startServer = (): ChildProcess =>
+  started('apps/server/src/main.ts', {
+    OCTO_ENTRA_AUTHORITY: entra.authority,
+    OCTO_ENTRA_TENANT_ID: TENANT,
+    OCTO_API_AUDIENCE: API.audience,
+    OCTO_WEB_CLIENT_ID: WEB_CLIENT,
+    OCTO_WEB_API_SCOPE: API.scope,
+    OCTO_WEB_FOLDER: root('apps/web/dist'),
+    OCTO_PUBLISHER_KEY: publisherKey,
+    OCTO_HOST: '127.0.0.1',
+    OCTO_PORT: String(port),
+    OCTO_ALLOW_LOOPBACK_AUTHORITY: 'true',
+  })
 const startWorker = (): ChildProcess => started('apps/server/src/worker.ts', {})
-/** Null while who runs the trial keeps it stopped: what is asked then waits in line. */
-let worker: ChildProcess | null = startWorker()
-/** The workers stopped on purpose: their going is not the stage breaking. */
+/** The processes stopped on purpose: their going is not the stage breaking. */
 const halted = new Set<ChildProcess>()
 
-/** Stops or starts the worker, as when all are busy or one is restarted. */
-async function setWorker(on: boolean): Promise<string> {
-  if (!on && worker !== null) {
-    const leaving = worker
-    worker = null
-    halted.add(leaving)
-    const gone = new Promise((resolve) => leaving.once('exit', resolve))
-    leaving.kill('SIGTERM')
-    await gone
+/** A process of Octo that who runs the trial stops and starts again, as a restart does. */
+function switchable(name: string, start: () => ChildProcess) {
+  /** Null while it is kept stopped. */
+  let running: ChildProcess | null = start()
+  return {
+    current: () => running,
+    async set(on: boolean): Promise<string> {
+      if (!on && running !== null) {
+        const leaving = running
+        running = null
+        halted.add(leaving)
+        const gone = new Promise((resolve) => leaving.once('exit', resolve))
+        leaving.kill('SIGTERM')
+        await gone
+      }
+      if (on && running === null) {
+        running = start()
+        watch(running)
+      }
+      return `${name} ${running === null ? 'stopped' : 'running'}`
+    },
   }
-  if (on && worker === null) {
-    worker = startWorker()
-    watch(worker)
-  }
-  return `worker ${worker === null ? 'stopped' : 'running'}`
 }
+const server = switchable('server', startServer)
+/** While the worker is stopped, what is asked waits in line. */
+const worker = switchable('worker', startWorker)
 
 /** Asks the server something as one of the people of the stage. */
 async function as(
@@ -388,7 +397,7 @@ function publish(period: string): string {
 
 // --- a door for who runs the trial: slow Jira down, publish a period, act as another person
 const CONTROL_HELP =
-  'slow?ms= | worker?on=0|1 | publish?period= | as?email=&method=&path=&body= | calls'
+  'slow?ms= | worker?on=0|1 | server?on=0|1 | publish?period= | as?email=&method=&path=&body= | calls'
 const control = createServer(async (asked, answer) => {
   const url = new URL(asked.url ?? '/', 'http://stage')
   const say = (text: string) =>
@@ -398,7 +407,8 @@ const control = createServer(async (asked, answer) => {
     slowMs = Number(param('ms') ?? 0)
     return say(`jira answers after ${slowMs} ms`)
   }
-  if (url.pathname === '/worker') return say(await setWorker(param('on') !== '0'))
+  if (url.pathname === '/worker') return say(await worker.set(param('on') !== '0'))
+  if (url.pathname === '/server') return say(await server.set(param('on') !== '0'))
   if (url.pathname === '/publish') return say(publish(param('period') ?? DEFAULT_PERIOD))
   if (url.pathname === '/as') {
     return say(
@@ -421,7 +431,7 @@ await listening(control, controlPort)
 let closing = false
 async function close(code: number): Promise<never> {
   closing = true
-  for (const child of [server, worker]) child?.kill('SIGTERM')
+  for (const child of [server, worker]) child.current()?.kill('SIGTERM')
   control.close()
   jiraDoor.close()
   jira.server.close()
@@ -445,8 +455,10 @@ function watch(child: ChildProcess): void {
     void close(1)
   })
 }
-watch(server)
-watch(worker)
+for (const child of [server, worker]) {
+  const running = child.current()
+  if (running) watch(running)
+}
 
 const deadline = Date.now() + STARTS_WITHIN_MS
 const healthy = (): Promise<boolean> =>

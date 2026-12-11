@@ -566,6 +566,33 @@ describe('«Chiedi» on a shared project', () => {
     expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.4 })
   })
 
+  it('counts a stopped run for what it said it used before it let go, not for the whole share', async () => {
+    const { ask, put, usage, runWith } = setup()
+    const { id } = await put()
+    const used = {
+      inputTokens: 1200,
+      outputTokens: 80,
+      cacheWriteTokens: 0,
+      cacheReadTokens: 0,
+      costUsd: 0.05,
+    }
+    const agent = runWith({
+      ask: (request) =>
+        new Promise((_resolve, reject) => {
+          request.signal?.addEventListener('abort', () => {
+            // As the engine does when a run falls after a call that came back.
+            request.onUsage?.(used)
+            reject(new DomainError('agent_cancelled'))
+          })
+          void ask.stop('aurora', PAOLA.id, id)
+        }),
+    })
+
+    await ask.run({ projectId: 'aurora', questionId: id }, agent)
+
+    expect(usage.get(id)).toMatchObject({ reserved: false, costUsd: 0.05 })
+  })
+
   it('closes a question asked to stop that no worker holds any more', async () => {
     const { ask, put, asked, usage, runWith } = setup()
     const { id } = await put()

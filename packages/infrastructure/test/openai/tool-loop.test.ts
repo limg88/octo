@@ -462,6 +462,32 @@ describe('caps and costs', () => {
     ])
   })
 
+  it('tells what the calls that came back used when the run is stopped during a later one', async () => {
+    const config = await engine([writes('prosa'), { hang: true }])
+    const controller = new AbortController()
+    const told: AgentUsage[] = []
+    const asked = runTools(config, {
+      input: 'q',
+      systemPrompt: 's',
+      schema,
+      tools: [],
+      tier: 'standard',
+      signal: controller.signal,
+      onUsage: (used) => told.push(used),
+    })
+    setTimeout(() => controller.abort(), 100)
+    await expect(asked).rejects.toMatchObject({ code: 'agent_cancelled' })
+    expect(told).toEqual([
+      {
+        inputTokens: 50,
+        outputTokens: 5,
+        cacheWriteTokens: 0,
+        cacheReadTokens: 0,
+        costUsd: (50 * 1 + 5 * 2) / 1_000_000,
+      },
+    ])
+  })
+
   it('tells no use of a run the provider never answered', async () => {
     const config = await engine([{ status: 500, body: { error: { message: 'down' } } }])
     const told: AgentUsage[] = []
